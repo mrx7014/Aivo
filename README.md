@@ -4,42 +4,29 @@
     <img alt="Aivo — Calm, open-source native AI chat for Android" src="docs/banner-light.svg" width="100%">
   </picture>
 
-  <h3>A calm, privacy-first native AI chat client for Android — bilingual in Arabic (full RTL) and English.</h3>
+  <h3>A calm, privacy-first native AI chat client for Android — Arabic (RTL) &amp; English.</h3>
 
   <p>
-    <a href="https://github.com/MRX7014/Aivo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/get-github-dark.svg"><img alt="Get it on GitHub Releases" src="docs/badges/pill/get-github-light.svg" height="56"></picture></a>
-    <a href="#build-from-source"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/build-source-dark.svg"><img alt="Build from Source" src="docs/badges/pill/build-source-light.svg" height="56"></picture></a>
-    <a href="https://github.com/MRX7014/Aivo/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ci-builds-dark.svg"><img alt="CI and Artifacts" src="docs/badges/pill/ci-builds-light.svg" height="56"></picture></a>
-    <a href="README.ar.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/lang-ar-dark.svg"><img alt="اقرأ بالعربية" src="docs/badges/pill/lang-ar-light.svg" height="56"></picture></a>
+    <a href="https://github.com/MRX7014/Aivo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/get-github-dark.svg"><img alt="Get it on GitHub Releases" src="docs/badges/pill/get-github-light.svg" height="52"></picture></a>
+    <a href="#features"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/features-dark.svg"><img alt="Explore Features" src="docs/badges/pill/features-light.svg" height="52"></picture></a>
+    <a href="#build-from-source"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/docs-dark.svg"><img alt="Read Docs & Build" src="docs/badges/pill/docs-light.svg" height="52"></picture></a>
   </p>
 
   <p>
-    <picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/android-dark.svg"><img alt="Android 8.0+ (API 26)" src="docs/badges/split/android-light.svg" height="32"></picture>
-    <picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/m3-dark.svg"><img alt="Material 3 Expressive" src="docs/badges/split/m3-light.svg" height="32"></picture>
-    <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/license-dark.svg"><img alt="License: GPL-3.0" src="docs/badges/split/license-light.svg" height="32"></picture></a>
-    <a href="#privacy--security"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/privacy-dark.svg"><img alt="Privacy: Zero Telemetry" src="docs/badges/split/privacy-light.svg" height="32"></picture></a>
-    <a href="#privacy--security"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/keystore-dark.svg"><img alt="Keys: Keystore AES-256" src="docs/badges/split/keystore-light.svg" height="32"></picture></a>
-    <a href="README.ar.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/rtl-dark.svg"><img alt="Languages: EN and Arabic RTL" src="docs/badges/split/rtl-light.svg" height="32"></picture></a>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/android-dark.svg"><img alt="Android 8.0+" src="docs/badges/split/android-light.svg" height="28"></picture>
+    <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/license-dark.svg"><img alt="License: GPL-3.0" src="docs/badges/split/license-light.svg" height="28"></picture></a>
+    <a href="https://github.com/MRX7014/Aivo/releases"><img src="https://img.shields.io/github/v/release/MRX7014/Aivo?style=flat&label=Release&color=006A64&labelColor=1B2827" height="28" alt="Latest Release"></a>
+    <a href="https://github.com/MRX7014/Aivo/releases"><img src="https://img.shields.io/github/downloads/MRX7014/Aivo/total?style=flat&label=Downloads&color=47607A&labelColor=1B2827" height="28" alt="Downloads"></a>
   </p>
 
   <p>
-    <a href="https://github.com/MRX7014/Aivo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MRX7014/Aivo/ci.yml?branch=main&style=flat-square&label=CI&color=006A64&labelColor=1B2827" alt="CI Status"></a>
-    <a href="https://github.com/MRX7014/Aivo/releases"><img src="https://img.shields.io/github/v/release/MRX7014/Aivo?style=flat-square&label=Release&color=006A64&labelColor=1B2827" alt="Latest Release"></a>
-    <a href="https://github.com/MRX7014/Aivo/releases"><img src="https://img.shields.io/github/downloads/MRX7014/Aivo/total?style=flat-square&label=Downloads&color=47607A&labelColor=1B2827" alt="Downloads"></a>
-    <a href="https://github.com/MRX7014/Aivo/stargazers"><img src="https://img.shields.io/github/stars/MRX7014/Aivo?style=flat-square&label=Stars&color=4A6360&labelColor=1B2827" alt="GitHub Stars"></a>
+    Built natively with Kotlin, Jetpack Compose, and Material 3 Expressive.<br>
+    Connect any OpenAI-compatible provider with Keystore encryption, automatic fallback, tools, and explicit-tap Termux integration — zero tracking.
   </p>
 
   <p>
-    Aivo is built natively with Kotlin, Jetpack Compose, and Material 3 Expressive.<br>
-    Connect any OpenAI-compatible provider with on-device Keystore encryption, automatic fallback, live <code>/models</code> browsing, tools, and explicit-tap Termux integration — with zero tracking.
-  </p>
-
-  <p>
-    <a href="#download"><b>Download</b></a> ·
-    <a href="#features"><b>Features</b></a> ·
     <a href="#providers"><b>Providers</b></a> ·
     <a href="#privacy--security"><b>Privacy</b></a> ·
-    <a href="#build-from-source"><b>Build from Source</b></a> ·
     <a href="#contributing"><b>Contributing</b></a> ·
     <a href="README.ar.md"><b>العربية</b></a>
   </p>
@@ -146,8 +133,7 @@ Most mobile AI chat apps either lock you into a single vendor's cloud and teleme
 ## Download & Install
 
 <div align="center">
-  <a href="https://github.com/MRX7014/Aivo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/get-github-dark.svg"><img alt="Get it on GitHub Releases" src="docs/badges/pill/get-github-light.svg" height="56"></picture></a>
-  <a href="https://github.com/MRX7014/Aivo/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ci-builds-dark.svg"><img alt="CI and Artifacts" src="docs/badges/pill/ci-builds-light.svg" height="56"></picture></a>
+  <a href="https://github.com/MRX7014/Aivo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/get-github-dark.svg"><img alt="Get it on GitHub Releases" src="docs/badges/pill/get-github-light.svg" height="52"></picture></a>
 </div>
 
 > **TODO:** Signed release APKs will appear on [GitHub Releases](https://github.com/MRX7014/Aivo/releases/latest) once release signing secrets are configured and the first `v*` tag is pushed. In the meantime, debug APK artifacts are built automatically on every push in [GitHub Actions](https://github.com/MRX7014/Aivo/actions/workflows/ci.yml).

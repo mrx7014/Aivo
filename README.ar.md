@@ -4,42 +4,29 @@
     <img alt="Aivo — تطبيق محادثة ذكاء اصطناعي هادئ ومفتوح المصدر لأندرويد" src="docs/banner-ar-light.svg" width="100%">
   </picture>
 
-  <h3>تطبيق محادثة ذكاء اصطناعي هادئ وأصلي يحترم الخصوصية لأندرويد — بالعربية (RTL كامل) والإنجليزية.</h3>
+  <h3>تطبيق محادثة ذكاء اصطناعي هادئ وأصلي يحترم الخصوصية لأندرويد — بالعربية (RTL) والإنجليزية.</h3>
 
   <p>
-    <a href="https://github.com/MRX7014/Aivo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-github-dark.svg"><img alt="إصدارات GitHub" src="docs/badges/pill/ar-get-github-light.svg" height="56"></picture></a>
-    <a href="#build-from-source"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-build-source-dark.svg"><img alt="البناء من المصدر" src="docs/badges/pill/ar-build-source-light.svg" height="56"></picture></a>
-    <a href="https://github.com/MRX7014/Aivo/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-ci-builds-dark.svg"><img alt="تقارير وملفات CI" src="docs/badges/pill/ar-ci-builds-light.svg" height="56"></picture></a>
-    <a href="README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/lang-en-dark.svg"><img alt="English README" src="docs/badges/pill/lang-en-light.svg" height="56"></picture></a>
+    <a href="https://github.com/MRX7014/Aivo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-github-dark.svg"><img alt="إصدارات GitHub" src="docs/badges/pill/ar-get-github-light.svg" height="52"></picture></a>
+    <a href="#features"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-features-dark.svg"><img alt="استكشف المزايا" src="docs/badges/pill/ar-features-light.svg" height="52"></picture></a>
+    <a href="#build-from-source"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-docs-dark.svg"><img alt="التوثيق والبناء" src="docs/badges/pill/ar-docs-light.svg" height="52"></picture></a>
   </p>
 
   <p>
-    <picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/android-dark.svg"><img alt="أندرويد 8.0+" src="docs/badges/split/android-light.svg" height="32"></picture>
-    <picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/m3-dark.svg"><img alt="Material 3 Expressive" src="docs/badges/split/m3-light.svg" height="32"></picture>
-    <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/license-dark.svg"><img alt="رخصة GPL-3.0" src="docs/badges/split/license-light.svg" height="32"></picture></a>
-    <a href="#privacy"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/privacy-dark.svg"><img alt="بدون أي تتبع" src="docs/badges/split/privacy-light.svg" height="32"></picture></a>
-    <a href="#privacy"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/keystore-dark.svg"><img alt="تشفير Keystore AES-256" src="docs/badges/split/keystore-light.svg" height="32"></picture></a>
-    <a href="README.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/rtl-dark.svg"><img alt="العربية RTL والإنجليزية" src="docs/badges/split/rtl-light.svg" height="32"></picture></a>
-  </p>
-
-  <p>
-    <a href="https://github.com/MRX7014/Aivo/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/MRX7014/Aivo/ci.yml?branch=main&style=flat-square&label=CI&color=006A64&labelColor=1B2827" alt="حالة CI"></a>
-    <a href="https://github.com/MRX7014/Aivo/releases"><img src="https://img.shields.io/github/v/release/MRX7014/Aivo?style=flat-square&label=Release&color=006A64&labelColor=1B2827" alt="أحدث إصدار"></a>
-    <a href="https://github.com/MRX7014/Aivo/releases"><img src="https://img.shields.io/github/downloads/MRX7014/Aivo/total?style=flat-square&label=Downloads&color=47607A&labelColor=1B2827" alt="التحميلات"></a>
-    <a href="https://github.com/MRX7014/Aivo/stargazers"><img src="https://img.shields.io/github/stars/MRX7014/Aivo?style=flat-square&label=Stars&color=4A6360&labelColor=1B2827" alt="نجوم GitHub"></a>
+    <picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/android-dark.svg"><img alt="أندرويد 8.0+" src="docs/badges/split/android-light.svg" height="28"></picture>
+    <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/license-dark.svg"><img alt="رخصة GPL-3.0" src="docs/badges/split/license-light.svg" height="28"></picture></a>
+    <a href="https://github.com/MRX7014/Aivo/releases"><img src="https://img.shields.io/github/v/release/MRX7014/Aivo?style=flat&label=Release&color=006A64&labelColor=1B2827" height="28" alt="أحدث إصدار"></a>
+    <a href="https://github.com/MRX7014/Aivo/releases"><img src="https://img.shields.io/github/downloads/MRX7014/Aivo/total?style=flat&label=Downloads&color=47607A&labelColor=1B2827" height="28" alt="التحميلات"></a>
   </p>
 
   <p dir="rtl">
-    تطبيق <b>Aivo</b> مبني أصلياً بلغة Kotlin وJetpack Compose وتصميم Material 3 Expressive.<br>
-    اربط أي مزوّد متوافق مع OpenAI مع تشفير المفاتيح محلياً عبر Keystore، تحويل تلقائي عند الفشل، متصفح <code>/models</code> مباشر، أدوات، وتكامل Termux بموافقة يدوية صريحة — بدون أي تتبع.
+    مبني أصلياً بلغة Kotlin وJetpack Compose وتصميم Material 3 Expressive.<br>
+    اربط أي مزوّد متوافق مع OpenAI مع تشفير Keystore، تحويل تلقائي، أدوات، وتكامل Termux بنقرة صريحة — بدون أي تتبع.
   </p>
 
   <p>
-    <a href="#download"><b>التحميل</b></a> ·
-    <a href="#features"><b>المزايا</b></a> ·
     <a href="#providers"><b>المزوّدون</b></a> ·
     <a href="#privacy"><b>الخصوصية</b></a> ·
-    <a href="#build-from-source"><b>البناء من المصدر</b></a> ·
     <a href="#contributing"><b>المساهمة</b></a> ·
     <a href="README.md"><b>English</b></a>
   </p>
@@ -151,8 +138,7 @@
 </div>
 
 <div align="center">
-  <a href="https://github.com/MRX7014/Aivo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-github-dark.svg"><img alt="إصدارات GitHub" src="docs/badges/pill/ar-get-github-light.svg" height="56"></picture></a>
-  <a href="https://github.com/MRX7014/Aivo/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-ci-builds-dark.svg"><img alt="تقارير وملفات CI" src="docs/badges/pill/ar-ci-builds-light.svg" height="56"></picture></a>
+  <a href="https://github.com/MRX7014/Aivo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-github-dark.svg"><img alt="إصدارات GitHub" src="docs/badges/pill/ar-get-github-light.svg" height="52"></picture></a>
 </div>
 
 <div dir="rtl">
