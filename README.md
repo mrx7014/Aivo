@@ -8,7 +8,7 @@
 
   <p>
   <a href="https://github.com/MRX7014/Aivo/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/get-github-dark.svg"><img alt="Get it on GitHub" src="docs/badges/pill/get-github-light.svg" height="56"></picture></a>
-  <a href="https://github.com/MRX7014/Aivo/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/get-actions-dark.svg"><img alt="Latest Actions APKs" src="docs/badges/pill/get-actions-light.svg" height="56"></picture></a>
+  <a href="https://github.com/MRX7014/Aivo/actions/workflows/android-build.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/get-actions-dark.svg"><img alt="Latest Actions APKs" src="docs/badges/pill/get-actions-light.svg" height="56"></picture></a>
   <a href="#features"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/features-dark.svg"><img alt="Explore Features" src="docs/badges/pill/features-light.svg" height="56"></picture></a>
   <a href="#building-from-source"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/docs-dark.svg"><img alt="Read Docs" src="docs/badges/pill/docs-light.svg" height="56"></picture></a>
   </p>
@@ -118,22 +118,22 @@ Most mobile AI chat apps either lock you into a single vendor with telemetry, wr
 
 <div align="center">
   <a href="https://github.com/MRX7014/Aivo/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/get-github-dark.svg"><img alt="Get it on GitHub" src="docs/badges/pill/get-github-light.svg" height="56"></picture></a>
-  <a href="https://github.com/MRX7014/Aivo/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/get-actions-dark.svg"><img alt="Latest Actions APKs" src="docs/badges/pill/get-actions-light.svg" height="56"></picture></a>
+  <a href="https://github.com/MRX7014/Aivo/actions/workflows/android-build.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/get-actions-dark.svg"><img alt="Latest Actions APKs" src="docs/badges/pill/get-actions-light.svg" height="56"></picture></a>
 </div>
 
 #### Which APK should I download?
 
-Signed releases (`.github/workflows/release.yml`) ship four APK variants on every `v*` tag:
+Aivo ships four installable release APKs on every `v*` tag or manual release run:
 
-| Your device | APK variant |
+| Your device | APK file |
 | :--- | :--- |
-| Most modern phones and tablets (64-bit, `arm64-v8a`) | `app-arm64-v8a-release.apk` |
-| Older 32-bit ARM phones (`armeabi-v7a`) | `app-armeabi-v7a-release.apk` |
-| Chromebooks & x86_64 emulators (`x86_64`) | `app-x86_64-release.apk` |
-| Any device (universal, larger download) | `app-universal-release.apk` |
+| Most modern phones and tablets (64-bit, `arm64-v8a`) | `Aivo-v1.0.0-arm64-v8a.apk` |
+| Older 32-bit ARM phones (`armeabi-v7a`) | `Aivo-v1.0.0-armeabi-v7a.apk` |
+| Chromebooks & x86_64 emulators (`x86_64`) | `Aivo-v1.0.0-x86_64.apk` |
+| Any device (universal, larger download) | `Aivo-v1.0.0-universal.apk` |
 
 - **Not sure?** Choose `arm64-v8a` for almost all modern phones, or `universal` if unsure.
-- **TODO:** Signed release APKs and the official SHA-256 signing certificate fingerprint will be published once release signing secrets are added and `v1.0.0` is tagged. Debug APKs are built automatically on every push in [GitHub Actions](https://github.com/MRX7014/Aivo/actions/workflows/ci.yml).
+- Every release includes `checksums.txt` (SHA-256) and full release notes in [CHANGELOG.md](CHANGELOG.md).
 
 ### Requirements
 **Minimum Requirement:** Android 8.0+ (API 26) · **Target SDK:** 36 *(Optional: [Termux](https://github.com/termux/termux-app) with `allow-external-apps=true` in `~/.termux/termux.properties`)*
@@ -151,7 +151,7 @@ cd Aivo
 
 ./gradlew testDebugUnitTest   # Run unit tests (45 tests)
 ./gradlew assembleDebug       # Build Debug APK
-./gradlew assembleRelease     # Build R8-minified Release APK (add -Paivo.enableAbiSplits=true for split APKs)
+./gradlew -Paivo.enableAbiSplits=true assembleRelease  # Build R8-minified Release APKs
 ```
 
 <details>
@@ -164,7 +164,7 @@ keytool -genkey -v -keystore aivo-release.jks -alias aivo \
   -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-Add these secrets under **Settings → Secrets and variables → Actions** for `.github/workflows/release.yml`:
+Add these secrets under **Settings → Secrets and variables → Actions** for `.github/workflows/android-build.yml`:
 - `KEYSTORE_BASE64`: output of `base64 -w 0 aivo-release.jks`
 - `KEYSTORE_PASSWORD`: keystore password
 - `KEY_ALIAS`: key alias (e.g. `aivo`)

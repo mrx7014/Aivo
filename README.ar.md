@@ -8,7 +8,7 @@
 
   <p>
   <a href="https://github.com/MRX7014/Aivo/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-github-dark.svg"><img alt="احصل عليه من GitHub" src="docs/badges/pill/ar-get-github-light.svg" height="56"></picture></a>
-  <a href="https://github.com/MRX7014/Aivo/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-actions-dark.svg"><img alt="أحدث بناءات Actions APKs" src="docs/badges/pill/ar-get-actions-light.svg" height="56"></picture></a>
+  <a href="https://github.com/MRX7014/Aivo/actions/workflows/android-build.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-actions-dark.svg"><img alt="أحدث بناءات Actions APKs" src="docs/badges/pill/ar-get-actions-light.svg" height="56"></picture></a>
   <a href="#features"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-features-dark.svg"><img alt="استكشف المزايا" src="docs/badges/pill/ar-features-light.svg" height="56"></picture></a>
   <a href="#building-from-source"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-docs-dark.svg"><img alt="اقرأ التوثيق" src="docs/badges/pill/ar-docs-light.svg" height="56"></picture></a>
   </p>
@@ -122,24 +122,24 @@
 
 <div align="center">
   <a href="https://github.com/MRX7014/Aivo/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-github-dark.svg"><img alt="احصل عليه من GitHub" src="docs/badges/pill/ar-get-github-light.svg" height="56"></picture></a>
-  <a href="https://github.com/MRX7014/Aivo/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-actions-dark.svg"><img alt="أحدث بناءات Actions APKs" src="docs/badges/pill/ar-get-actions-light.svg" height="56"></picture></a>
+  <a href="https://github.com/MRX7014/Aivo/actions/workflows/android-build.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-actions-dark.svg"><img alt="أحدث بناءات Actions APKs" src="docs/badges/pill/ar-get-actions-light.svg" height="56"></picture></a>
 </div>
 
 <div dir="rtl">
 
 #### أي نسخة APK أختار؟
 
-تُنتج الإصدارات الموقّعة (`.github/workflows/release.yml`) أربع نسخ APK مع كل وسم `v*`:
+يوفّر Aivo أربع نسخ APK قابلة للتثبيت عند كل وسم `v*` أو تشغيل إصدار يدوي:
 
 | جهازك | ملف APK |
 | :--- | :--- |
-| معظم الهواتف والأجهزة اللوحية الحديثة (64-bit, `arm64-v8a`) | `app-arm64-v8a-release.apk` |
-| هواتف أندرويد الأقدم بمعمارية 32-bit ARM (`armeabi-v7a`) | `app-armeabi-v7a-release.apk` |
-| أجهزة Chromebook ومحاكيات x86_64 (`x86_64`) | `app-x86_64-release.apk` |
-| جميع الأجهزة (نسخة شاملة بحجم أكبر) | `app-universal-release.apk` |
+| معظم الهواتف والأجهزة اللوحية الحديثة (64-bit, `arm64-v8a`) | `Aivo-v1.0.0-arm64-v8a.apk` |
+| هواتف أندرويد الأقدم بمعمارية 32-bit ARM (`armeabi-v7a`) | `Aivo-v1.0.0-armeabi-v7a.apk` |
+| أجهزة Chromebook ومحاكيات x86_64 (`x86_64`) | `Aivo-v1.0.0-x86_64.apk` |
+| جميع الأجهزة (نسخة شاملة بحجم أكبر) | `Aivo-v1.0.0-universal.apk` |
 
 - **غير متأكد؟** اختر `arm64-v8a` لمعظم الهواتف الحديثة، أو `universal` إن لم تكن متأكداً.
-- **TODO:** ستُنشر ملفات APK الموقّعة وبصمة SHA-256 الرسمية بعد إضافة أسرار التوقيع ودفع وسم `v1.0.0`. تتوفر حزم Debug تلقائياً عبر [GitHub Actions](https://github.com/MRX7014/Aivo/actions/workflows/ci.yml).
+- يرفق كل إصدار ملف `checksums.txt` (بصمات SHA-256) وسجل التغييرات الكامل في [CHANGELOG.md](CHANGELOG.md).
 
 ### المتطلبات
 **الحد الأدنى:** أندرويد 8.0+ (API 26) · **Target SDK:** 36 *(اختياري: [Termux](https://github.com/termux/termux-app) مع `allow-external-apps=true` داخل `~/.termux/termux.properties`)*
@@ -159,7 +159,7 @@ cd Aivo
 
 ./gradlew testDebugUnitTest   # Run unit tests (45 tests)
 ./gradlew assembleDebug       # Build Debug APK
-./gradlew assembleRelease     # Build R8-minified Release APK (add -Paivo.enableAbiSplits=true for split APKs)
+./gradlew -Paivo.enableAbiSplits=true assembleRelease  # Build R8-minified Release APKs
 ```
 
 <div dir="rtl">
@@ -174,7 +174,7 @@ keytool -genkey -v -keystore aivo-release.jks -alias aivo \
   -keyalg RSA -keysize 4096 -validity 10000
 ```
 
-أضف الأسرار التالية في **Settings → Secrets and variables → Actions** لمسار `.github/workflows/release.yml`:
+أضف الأسرار التالية في **Settings → Secrets and variables → Actions** لمسار `.github/workflows/android-build.yml`:
 - `KEYSTORE_BASE64`: ناتج `base64 -w 0 aivo-release.jks`
 - `KEYSTORE_PASSWORD`: كلمة مرور ملف keystore
 - `KEY_ALIAS`: الاسم المستعار للمفتاح (مثل `aivo`)
