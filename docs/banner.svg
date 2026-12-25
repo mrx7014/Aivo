@@ -1,106 +1,102 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-labelledby="aivo-title aivo-desc">
-  <title id="aivo-title">Aivo — Calm, open-source native AI chat for Android</title>
-  <desc id="aivo-desc">Material 3 Expressive banner featuring bold rounded tonal shapes, the Aivo emblem, and tagline.</desc>
-
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-label="Aivo — Calm, open-source native AI chat for Android">
   <defs>
-    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#071B1A" />
-      <stop offset="52%" stop-color="#0D2C2A" />
-      <stop offset="100%" stop-color="#082022" />
+    <linearGradient id="bg-dark" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0D1514" />
+      <stop offset="100%" stop-color="#122322" />
     </linearGradient>
-
-    <radialGradient id="glow-primary" cx="22%" cy="35%" r="55%">
-      <stop offset="0%" stop-color="#26A69A" stop-opacity="0.34" />
-      <stop offset="60%" stop-color="#006A64" stop-opacity="0.10" />
-      <stop offset="100%" stop-color="#006A64" stop-opacity="0" />
+    <radialGradient id="g1-dark" cx="16%" cy="28%" r="52%">
+      <stop offset="0%" stop-color="#26B5A8" stop-opacity="0.25" />
+      <stop offset="100%" stop-color="#26B5A8" stop-opacity="0" />
     </radialGradient>
-
-    <radialGradient id="glow-tertiary" cx="85%" cy="72%" r="48%">
-      <stop offset="0%" stop-color="#9DF2EA" stop-opacity="0.22" />
-      <stop offset="65%" stop-color="#4A6360" stop-opacity="0.06" />
-      <stop offset="100%" stop-color="#4A6360" stop-opacity="0" />
+    <radialGradient id="g2-dark" cx="86%" cy="76%" r="48%">
+      <stop offset="0%" stop-color="#6DA6E6" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#6DA6E6" stop-opacity="0" />
     </radialGradient>
-
-    <linearGradient id="pill-accent" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#9DF2EA" />
-      <stop offset="100%" stop-color="#4DD0C4" />
-    </linearGradient>
-
-    <linearGradient id="pill-secondary" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1E4B47" />
-      <stop offset="100%" stop-color="#133532" />
-    </linearGradient>
-
-    <linearGradient id="chip-coral" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#B8D4F5" />
-      <stop offset="100%" stop-color="#7EAEDB" />
-    </linearGradient>
-
-    <clipPath id="card-clip">
-      <rect x="16" y="16" width="1168" height="368" rx="44" ry="44" />
+    <clipPath id="clip-dark">
+      <rect x="12" y="12" width="1256" height="396" rx="46" />
     </clipPath>
+    <filter id="elev-dark" x="-12%" y="-12%" width="124%" height="130%">
+      <feDropShadow dx="0" dy="10" stdDeviation="16" flood-color="rgba(0, 0, 0, 0.38)" />
+    </filter>
   </defs>
 
-  <!-- Outer rounded container -->
-  <g clip-path="url(#card-clip)">
-    <rect x="16" y="16" width="1168" height="368" rx="44" ry="44" fill="url(#bg-grad)" />
-    <rect x="16" y="16" width="1168" height="368" rx="44" ry="44" fill="url(#glow-primary)" />
-    <rect x="16" y="16" width="1168" height="368" rx="44" ry="44" fill="url(#glow-tertiary)" />
+  <g clip-path="url(#clip-dark)">
+    <!-- Tonal M3 Expressive Canvas -->
+    <rect x="12" y="12" width="1256" height="396" rx="46" fill="url(#bg-dark)" />
+    <rect x="12" y="12" width="1256" height="396" rx="46" fill="url(#g1-dark)" />
+    <rect x="12" y="12" width="1256" height="396" rx="46" fill="url(#g2-dark)" />
 
-    <!-- Expressive bold rounded background shapes (right composition) -->
-    <rect x="850" y="-42" width="230" height="230" rx="76" transform="rotate(16 965 73)" fill="#123A37" opacity="0.88" />
-    <rect x="965" y="148" width="250" height="170" rx="85" transform="rotate(-12 1090 233)" fill="#184D48" opacity="0.72" />
-    <circle cx="885" cy="296" r="68" fill="#1F5E58" opacity="0.55" />
+    <!-- Expressive Background Geometry -->
+    <path d="M 1185.07 170.70 C 1184.52 174.32, 1181.94 177.86, 1178.73 180.83 C 1175.53 183.80, 1170.19 186.21, 1165.85 188.52 C 1161.51 190.83, 1156.15 192.48, 1152.70 194.70 C 1149.25 196.91, 1146.41 198.91, 1145.13 201.84 C 1143.85 204.76, 1144.32 208.20, 1145.04 212.24 C 1145.75 216.28, 1148.19 221.33, 1149.44 226.08 C 1150.70 230.84, 1152.56 236.39, 1152.56 240.76 C 1152.55 245.13, 1151.71 249.44, 1149.43 252.29 C 1147.15 255.15, 1143.14 256.93, 1138.88 257.90 C 1134.62 258.87, 1128.79 258.28, 1123.88 258.12 C 1118.96 257.95, 1113.50 256.69, 1109.40 256.89 C 1105.30 257.08, 1101.85 257.39, 1099.28 259.29 C 1096.71 261.18, 1095.39 264.39, 1093.99 268.25 C 1092.59 272.11, 1092.18 277.70, 1090.89 282.44 C 1089.60 287.18, 1088.43 292.93, 1086.25 296.71 C 1084.06 300.49, 1081.18 303.80, 1077.77 305.14 C 1074.37 306.47, 1070.01 306.00, 1065.83 304.71 C 1061.66 303.42, 1056.90 300.00, 1052.73 297.40 C 1048.56 294.80, 1044.46 290.98, 1040.81 289.10 C 1037.16 287.22, 1034.01 285.76, 1030.84 286.11 C 1027.67 286.47, 1024.92 288.59, 1021.78 291.24 C 1018.64 293.88, 1015.49 298.51, 1012.00 301.97 C 1008.51 305.43, 1004.63 309.82, 1000.85 312.01 C 997.06 314.19, 992.91 315.61, 989.30 315.07 C 985.68 314.52, 982.14 311.94, 979.17 308.73 C 976.20 305.53, 973.79 300.19, 971.48 295.85 C 969.17 291.51, 967.52 286.15, 965.30 282.70 C 963.09 279.25, 961.09 276.41, 958.16 275.13 C 955.24 273.85, 951.80 274.32, 947.76 275.04 C 943.72 275.75, 938.67 278.19, 933.92 279.44 C 929.16 280.70, 923.61 282.56, 919.24 282.56 C 914.87 282.55, 910.56 281.71, 907.71 279.43 C 904.85 277.15, 903.07 273.14, 902.10 268.88 C 901.13 264.62, 901.72 258.79, 901.88 253.88 C 902.05 248.96, 903.31 243.50, 903.11 239.40 C 902.92 235.30, 902.61 231.85, 900.71 229.28 C 898.82 226.71, 895.61 225.39, 891.75 223.99 C 887.89 222.59, 882.30 222.18, 877.56 220.89 C 872.82 219.60, 867.07 218.43, 863.29 216.25 C 859.51 214.06, 856.20 211.18, 854.86 207.77 C 853.53 204.37, 854.00 200.01, 855.29 195.83 C 856.58 191.66, 860.00 186.90, 862.60 182.73 C 865.20 178.56, 869.02 174.46, 870.90 170.81 C 872.78 167.16, 874.24 164.01, 873.89 160.84 C 873.53 157.67, 871.41 154.92, 868.76 151.78 C 866.12 148.64, 861.49 145.49, 858.03 142.00 C 854.57 138.51, 850.18 134.63, 847.99 130.85 C 845.81 127.06, 844.39 122.91, 844.93 119.30 C 845.48 115.68, 848.06 112.14, 851.27 109.17 C 854.47 106.20, 859.81 103.79, 864.15 101.48 C 868.49 99.17, 873.85 97.52, 877.30 95.30 C 880.75 93.09, 883.59 91.09, 884.87 88.16 C 886.15 85.24, 885.68 81.80, 884.96 77.76 C 884.25 73.72, 881.81 68.67, 880.56 63.92 C 879.30 59.16, 877.44 53.61, 877.44 49.24 C 877.45 44.87, 878.29 40.56, 880.57 37.71 C 882.85 34.85, 886.86 33.07, 891.12 32.10 C 895.38 31.13, 901.21 31.72, 906.12 31.88 C 911.04 32.05, 916.50 33.31, 920.60 33.11 C 924.70 32.92, 928.15 32.61, 930.72 30.71 C 933.29 28.82, 934.61 25.61, 936.01 21.75 C 937.41 17.89, 937.82 12.30, 939.11 7.56 C 940.40 2.82, 941.57 -2.93, 943.75 -6.71 C 945.94 -10.49, 948.82 -13.80, 952.23 -15.14 C 955.63 -16.47, 959.99 -16.00, 964.17 -14.71 C 968.34 -13.42, 973.10 -10.00, 977.27 -7.40 C 981.44 -4.80, 985.54 -0.98, 989.19 0.90 C 992.84 2.78, 995.99 4.24, 999.16 3.89 C 1002.33 3.53, 1005.08 1.41, 1008.22 -1.24 C 1011.36 -3.88, 1014.51 -8.51, 1018.00 -11.97 C 1021.49 -15.43, 1025.37 -19.82, 1029.15 -22.01 C 1032.94 -24.19, 1037.09 -25.61, 1040.70 -25.07 C 1044.32 -24.52, 1047.86 -21.94, 1050.83 -18.73 C 1053.80 -15.53, 1056.21 -10.19, 1058.52 -5.85 C 1060.83 -1.51, 1062.48 3.85, 1064.70 7.30 C 1066.91 10.75, 1068.91 13.59, 1071.84 14.87 C 1074.76 16.15, 1078.20 15.68, 1082.24 14.96 C 1086.28 14.25, 1091.33 11.81, 1096.08 10.56 C 1100.84 9.30, 1106.39 7.44, 1110.76 7.44 C 1115.13 7.45, 1119.44 8.29, 1122.29 10.57 C 1125.15 12.85, 1126.93 16.86, 1127.90 21.12 C 1128.87 25.38, 1128.28 31.21, 1128.12 36.12 C 1127.95 41.04, 1126.69 46.50, 1126.89 50.60 C 1127.08 54.70, 1127.39 58.15, 1129.29 60.72 C 1131.18 63.29, 1134.39 64.61, 1138.25 66.01 C 1142.11 67.41, 1147.70 67.82, 1152.44 69.11 C 1157.18 70.40, 1162.93 71.57, 1166.71 73.75 C 1170.49 75.94, 1173.80 78.82, 1175.14 82.23 C 1176.47 85.63, 1176.00 89.99, 1174.71 94.17 C 1173.42 98.34, 1170.00 103.10, 1167.40 107.27 C 1164.80 111.44, 1160.98 115.54, 1159.10 119.19 C 1157.22 122.84, 1155.76 125.99, 1156.11 129.16 C 1156.47 132.33, 1158.59 135.08, 1161.24 138.22 C 1163.88 141.36, 1168.51 144.51, 1171.97 148.00 C 1175.43 151.49, 1179.82 155.37, 1182.01 159.15 C 1184.19 162.94, 1185.61 167.09, 1185.07 170.70 Z" fill="#14423E" opacity="0.74" />
+    <path d="M 877.23 388.23 C 873.35 392.10, 867.36 394.83, 861.77 396.00 C 856.19 397.18, 849.36 396.20, 843.70 395.29 C 838.05 394.38, 832.62 391.76, 827.84 390.54 C 823.05 389.33, 819.28 388.00, 815.00 388.00 C 810.72 388.00, 806.95 389.33, 802.16 390.54 C 797.38 391.76, 791.95 394.38, 786.30 395.29 C 780.64 396.20, 773.81 397.18, 768.23 396.00 C 762.64 394.83, 756.65 392.10, 752.77 388.23 C 748.90 384.35, 746.17 378.36, 745.00 372.77 C 743.82 367.19, 744.80 360.36, 745.71 354.70 C 746.62 349.05, 749.24 343.62, 750.46 338.84 C 751.67 334.05, 753.00 330.28, 753.00 326.00 C 753.00 321.72, 751.67 317.95, 750.46 313.16 C 749.24 308.38, 746.62 302.95, 745.71 297.30 C 744.80 291.64, 743.82 284.81, 745.00 279.23 C 746.17 273.64, 748.90 267.65, 752.77 263.77 C 756.65 259.90, 762.64 257.17, 768.23 256.00 C 773.81 254.82, 780.64 255.80, 786.30 256.71 C 791.95 257.62, 797.38 260.24, 802.16 261.46 C 806.95 262.67, 810.72 264.00, 815.00 264.00 C 819.28 264.00, 823.05 262.67, 827.84 261.46 C 832.62 260.24, 838.05 257.62, 843.70 256.71 C 849.36 255.80, 856.19 254.82, 861.77 256.00 C 867.36 257.17, 873.35 259.90, 877.23 263.77 C 881.10 267.65, 883.83 273.64, 885.00 279.23 C 886.18 284.81, 885.20 291.64, 884.29 297.30 C 883.38 302.95, 880.76 308.38, 879.54 313.16 C 878.33 317.95, 877.00 321.72, 877.00 326.00 C 877.00 330.28, 878.33 334.05, 879.54 338.84 C 880.76 343.62, 883.38 349.05, 884.29 354.70 C 885.20 360.36, 886.18 367.19, 885.00 372.77 C 883.83 378.36, 881.10 384.35, 877.23 388.23 Z" fill="#1E364D" opacity="0.82" />
+    <rect x="1088" y="254" width="210" height="142" rx="71" transform="rotate(-14 1193 325)" fill="#1A3735" opacity="0.72" />
+    <circle cx="52" cy="392" r="78" fill="#14423E" opacity="0.45" />
+    <rect x="148" y="366" width="132" height="52" rx="26" fill="#1E364D" opacity="0.42" />
 
-    <!-- Expressive floating chat-bubble & pill cluster on the right -->
-    <g transform="translate(835, 92)">
-      <!-- Top-left tonal pill -->
-      <rect x="14" y="16" width="194" height="58" rx="29" fill="url(#pill-secondary)" stroke="#2E6B65" stroke-width="1.5" />
-      <circle cx="46" cy="45" r="11" fill="#9DF2EA" />
-      <rect x="70" y="37" width="84" height="8" rx="4" fill="#9DF2EA" opacity="0.78" />
-      <rect x="70" y="50" width="52" height="6" rx="3" fill="#6AA8A2" opacity="0.65" />
+    <!-- Right-side Expressive Chat Surface Preview -->
+    <g transform="translate(838, 62)" filter="url(#elev-dark)">
+      <rect x="0" y="0" width="356" height="296" rx="36" fill="#1B2827" stroke="#324946" stroke-opacity="0.45" stroke-width="1.5" />
 
-      <!-- Expressive bright response bubble -->
-      <rect x="52" y="92" width="236" height="72" rx="34" fill="url(#pill-accent)" />
-      <rect x="78" y="114" width="136" height="10" rx="5" fill="#062724" opacity="0.85" />
-      <rect x="78" y="133" width="96" height="9" rx="4.5" fill="#062724" opacity="0.55" />
-      <circle cx="252" cy="128" r="15" fill="#062724" opacity="0.14" />
-      <path d="M252 119 L254.4 125.6 L261 128 L254.4 130.4 L252 137 L249.6 130.4 L243 128 L249.6 125.6 Z" fill="#062724" />
+      <!-- Mini Top App Bar inside card -->
+      <circle cx="34" cy="34" r="14" fill="#00504B" />
+      <path d="M34 26 L36.1 31.9 L42 34 L36.1 36.1 L34 42 L31.9 36.1 L26 34 L31.9 31.9 Z" fill="#9DF2EA" />
+      <rect x="58" y="24" width="76" height="9" rx="4.5" fill="#E5EEEC" opacity="0.85" />
+      <rect x="58" y="38" width="112" height="7" rx="3.5" fill="#80D5CD" opacity="0.75" />
+      <!-- Persona pill on top-right -->
+      <rect x="258" y="20" width="76" height="28" rx="14" fill="#2B4441" />
+      <text x="296" y="38.5" text-anchor="middle" fill="#D4EFEA" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="700">✦ Aivo</text>
 
-      <!-- Bottom-left soft tertiary pill -->
-      <rect x="2" y="182" width="152" height="44" rx="22" fill="url(#chip-coral)" opacity="0.92" />
-      <rect x="24" y="199" width="76" height="10" rx="5" fill="#0B2239" opacity="0.75" />
-      <circle cx="128" cy="204" r="9" fill="#0B2239" opacity="0.22" />
+      <!-- User expressive chat bubble (right aligned) -->
+      <path d="M148 72 H310 C323 72 334 83 334 96 V100 C334 111 325 118 314 118 H148 C135 118 124 107 124 94 V96 C124 83 135 72 148 72 Z" fill="#80D5CD" />
+      <rect x="144" y="88" width="144" height="8" rx="4" fill="#003734" opacity="0.92" />
+      <rect x="184" y="102" width="104" height="6.5" rx="3.25" fill="#003734" opacity="0.62" />
 
-      <!-- Small expressive accent pebble -->
-      <rect x="174" y="184" width="98" height="42" rx="21" fill="#173F3C" stroke="#367972" stroke-width="1.5" />
-      <text x="223" y="210" text-anchor="middle" fill="#9DF2EA" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="600">SSE · RTL</text>
+      <!-- Assistant expressive card with aligned M3 Expressive wavy indicator -->
+      <rect x="22" y="132" width="286" height="92" rx="24" fill="#16201F" />
+      <path d="M 38.00 152.00 L 41.57 153.69 L 45.14 154.96 L 48.71 155.49 L 52.29 155.15 L 55.86 154.03 L 59.43 152.39 L 63.00 150.66 L 66.57 149.26 L 70.14 148.55 L 73.71 148.70 L 77.29 149.67 L 80.86 151.22 L 84.43 152.97 L 88.00 154.47 L 91.57 155.36 L 95.14 155.41 L 98.71 154.61 L 102.29 153.16 L 105.86 151.41 L 109.43 149.82 L 113.00 148.77 L 116.57 148.52 L 120.14 149.15 L 123.71 150.48 L 127.29 152.20 L 130.86 153.86 L 134.43 155.06 L 138.00 155.50 L 141.57 155.06 L 145.14 153.86 L 148.71 152.20 L 152.29 150.48 L 155.86 149.15 L 159.43 148.52 L 163.00 148.77 L 166.57 149.82 L 170.14 151.41 L 173.71 153.16 L 177.29 154.61 L 180.86 155.41 L 184.43 155.36 L 188.00 154.47 L 191.57 152.97 L 195.14 151.22 L 198.71 149.67 L 202.29 148.70 L 205.86 148.55 L 209.43 149.26 L 213.00 150.66 L 216.57 152.39 L 220.14 154.03 L 223.71 155.15 L 227.29 155.49 L 230.86 154.96 L 234.43 153.69 L 238.00 152.00" fill="none" stroke="#80D5CD" stroke-width="3.2" stroke-linecap="round" />
+      <rect x="38" y="169" width="198" height="8" rx="4" fill="#E5EEEC" opacity="0.72" />
+      <rect x="38" y="184" width="148" height="7" rx="3.5" fill="#B5C5C2" opacity="0.52" />
+
+      <!-- Mini terminal / tool chip inside card -->
+      <rect x="38" y="199" width="164" height="19" rx="9.5" fill="#0A1212" />
+      <text x="120" y="212" text-anchor="middle" fill="#88E7DE" font-family="ui-monospace, SFMono-Regular, 'JetBrains Mono', Menlo, Consolas, monospace" font-size="9.5" font-weight="600">$ SSE · Tools · Termux</text>
+
+      <!-- Expressive floating bottom input bar -->
+      <rect x="22" y="238" width="258" height="40" rx="20" fill="#243533" />
+      <circle cx="44" cy="258" r="10" fill="#2B4441" />
+      <rect x="64" y="254" width="118" height="8" rx="4" fill="#B5C5C2" opacity="0.40" />
+      <circle cx="312" cy="258" r="20" fill="#80D5CD" />
+      <!-- Crisp right-pointing send arrow -->
+      <path d="M306 251.5 L320 258 L306 264.5 L309.2 258 Z" fill="#003734" />
     </g>
 
-    <!-- Subtle decorative rounded shapes on bottom-left -->
-    <circle cx="66" cy="368" r="72" fill="#133D39" opacity="0.55" />
-    <rect x="150" y="346" width="110" height="44" rx="22" fill="#1A4E49" opacity="0.45" />
+    <!-- Left-side Hero Typography & Scalloped M3 Expressive Emblem -->
+    <g transform="translate(76, 80)">
+      <!-- Signature 10-sided Scalloped Cookie Emblem -->
+      <path d="M 113.16 75.92 C 112.70 77.34, 111.68 78.65, 110.50 79.75 C 109.33 80.85, 107.59 81.68, 106.11 82.52 C 104.64 83.35, 102.91 83.92, 101.63 84.74 C 100.35 85.55, 99.24 86.31, 98.45 87.39 C 97.66 88.47, 97.29 89.77, 96.91 91.23 C 96.53 92.70, 96.52 94.52, 96.18 96.18 C 95.85 97.85, 95.59 99.76, 94.91 101.21 C 94.23 102.67, 93.29 104.05, 92.09 104.92 C 90.89 105.80, 89.29 106.26, 87.69 106.45 C 86.10 106.65, 84.20 106.31, 82.52 106.11 C 80.83 105.92, 79.09 105.37, 77.58 105.28 C 76.07 105.18, 74.72 105.14, 73.45 105.55 C 72.18 105.97, 71.11 106.79, 69.95 107.76 C 68.78 108.72, 67.70 110.19, 66.45 111.34 C 65.20 112.48, 63.87 113.88, 62.46 114.65 C 61.05 115.43, 59.49 116.00, 58.00 116.00 C 56.51 116.00, 54.95 115.43, 53.54 114.65 C 52.13 113.88, 50.80 112.48, 49.55 111.34 C 48.30 110.19, 47.22 108.72, 46.05 107.76 C 44.89 106.79, 43.82 105.97, 42.55 105.55 C 41.28 105.14, 39.93 105.18, 38.42 105.28 C 36.91 105.37, 35.17 105.92, 33.48 106.11 C 31.80 106.31, 29.90 106.65, 28.31 106.45 C 26.71 106.26, 25.11 105.80, 23.91 104.92 C 22.71 104.05, 21.77 102.67, 21.09 101.21 C 20.41 99.76, 20.15 97.85, 19.82 96.18 C 19.48 94.52, 19.47 92.70, 19.09 91.23 C 18.71 89.77, 18.34 88.47, 17.55 87.39 C 16.76 86.31, 15.65 85.55, 14.37 84.74 C 13.09 83.92, 11.36 83.35, 9.89 82.52 C 8.41 81.68, 6.67 80.85, 5.50 79.75 C 4.32 78.65, 3.30 77.34, 2.84 75.92 C 2.38 74.51, 2.44 72.85, 2.74 71.27 C 3.05 69.69, 3.96 67.99, 4.66 66.45 C 5.37 64.91, 6.43 63.42, 6.99 62.01 C 7.54 60.61, 8.00 59.34, 8.00 58.00 C 8.00 56.66, 7.54 55.39, 6.99 53.99 C 6.43 52.58, 5.37 51.09, 4.66 49.55 C 3.96 48.01, 3.05 46.31, 2.74 44.73 C 2.44 43.15, 2.38 41.49, 2.84 40.08 C 3.30 38.66, 4.32 37.35, 5.50 36.25 C 6.67 35.15, 8.41 34.32, 9.89 33.48 C 11.36 32.65, 13.09 32.08, 14.37 31.26 C 15.65 30.45, 16.76 29.69, 17.55 28.61 C 18.34 27.53, 18.71 26.23, 19.09 24.77 C 19.47 23.30, 19.48 21.48, 19.82 19.82 C 20.15 18.15, 20.41 16.24, 21.09 14.79 C 21.77 13.33, 22.71 11.95, 23.91 11.08 C 25.11 10.20, 26.71 9.74, 28.31 9.55 C 29.90 9.35, 31.80 9.69, 33.48 9.89 C 35.17 10.08, 36.91 10.63, 38.42 10.72 C 39.93 10.82, 41.28 10.86, 42.55 10.45 C 43.82 10.03, 44.89 9.21, 46.05 8.24 C 47.22 7.28, 48.30 5.81, 49.55 4.66 C 50.80 3.52, 52.13 2.12, 53.54 1.35 C 54.95 0.57, 56.51 0.00, 58.00 0.00 C 59.49 -0.00, 61.05 0.57, 62.46 1.35 C 63.87 2.12, 65.20 3.52, 66.45 4.66 C 67.70 5.81, 68.78 7.28, 69.95 8.24 C 71.11 9.21, 72.18 10.03, 73.45 10.45 C 74.72 10.86, 76.07 10.82, 77.58 10.72 C 79.09 10.63, 80.83 10.08, 82.52 9.89 C 84.20 9.69, 86.10 9.35, 87.69 9.55 C 89.29 9.74, 90.89 10.20, 92.09 11.08 C 93.29 11.95, 94.23 13.33, 94.91 14.79 C 95.59 16.24, 95.85 18.15, 96.18 19.82 C 96.52 21.48, 96.53 23.30, 96.91 24.77 C 97.29 26.23, 97.66 27.53, 98.45 28.61 C 99.24 29.69, 100.35 30.45, 101.63 31.26 C 102.91 32.08, 104.64 32.65, 106.11 33.48 C 107.59 34.32, 109.33 35.15, 110.50 36.25 C 111.68 37.35, 112.70 38.66, 113.16 40.08 C 113.62 41.49, 113.56 43.15, 113.26 44.73 C 112.95 46.31, 112.04 48.01, 111.34 49.55 C 110.63 51.09, 109.57 52.58, 109.01 53.99 C 108.46 55.39, 108.00 56.66, 108.00 58.00 C 108.00 59.34, 108.46 60.61, 109.01 62.01 C 109.57 63.42, 110.63 64.91, 111.34 66.45 C 112.04 67.99, 112.95 69.69, 113.26 71.27 C 113.56 72.85, 113.62 74.51, 113.16 75.92 Z" fill="#80D5CD" />
+      <!-- Inner rounded chat-spark symbol -->
+      <path d="M32 58 C32 41, 44 30, 59 30 C74 30, 85 41, 85 55 C85 69, 74 80, 59 80 L40 80 C35.5 80, 32 76.5, 32 72 Z" fill="#003734" />
+      <path d="M58.5 39 L62.2 50.8 L74 54.5 L62.2 58.2 L58.5 70 L54.8 58.2 L43 54.5 L54.8 50.8 Z" fill="#80D5CD" />
 
-    <!-- Left composition: Emblem + App Name + One-line Tagline -->
-    <g transform="translate(86, 108)">
-      <!-- Expressive rounded squircle app emblem -->
-      <rect x="0" y="4" width="104" height="104" rx="34" fill="url(#pill-accent)" />
-      <!-- Stylized conversation wave + 4-point spark inside emblem -->
-      <path d="M28 56 C28 38, 41 26, 56 26 C71 26, 82 37, 82 52 C82 67, 71 78, 56 78 L36 78 C31.5 78, 28 74.5, 28 70 Z" fill="#062825" />
-      <path d="M55 37 L58.6 48.4 L70 52 L58.6 55.6 L55 67 L51.4 55.6 L40 52 L51.4 48.4 Z" fill="#9DF2EA" />
+      <!-- M3 Expressive Overline Capsule -->
+      <rect x="142" y="8" width="214" height="30" rx="15" fill="#274159" />
+      <text x="249" y="27.5" text-anchor="middle" fill="#D4E8FF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', 'Helvetica Neue', Arial, sans-serif" font-size="12" font-weight="800" letter-spacing="0.9">MATERIAL 3 EXPRESSIVE</text>
 
-      <!-- App title -->
-      <text x="132" y="70" fill="#EFFAF8" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="78" font-weight="800" letter-spacing="-2">Aivo</text>
+      <!-- Bold Wordmark -->
+      <text x="140" y="108" fill="#E5EEEC" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', 'Helvetica Neue', Arial, sans-serif" font-size="82" font-weight="800" letter-spacing="-2.5">Aivo</text>
 
-      <!-- Material 3 Expressive capsule label -->
-      <rect x="330" y="28" width="128" height="32" rx="16" fill="#164440" stroke="#39857E" stroke-width="1.2" />
-      <text x="394" y="49" text-anchor="middle" fill="#9DF2EA" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="600" letter-spacing="0.4">ANDROID · M3</text>
+      <!-- One-line Tagline -->
+      <text x="4" y="176" text-anchor="start"  fill="#B5C5C2" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', 'Helvetica Neue', Arial, sans-serif" font-size="25" font-weight="500">Calm, open-source native AI chat for Android</text>
 
-      <!-- One-line tagline -->
-      <text x="4" y="154" fill="#BEE4DF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="25" font-weight="500">Calm, open-source native AI chat for Android</text>
+      <!-- Expressive Feature Chips -->
+      <g transform="translate(0, 206)">
+      <rect x="0" y="0" width="168" height="38" rx="19" fill="#00504B" /><text x="84.0" y="24" text-anchor="middle"  fill="#9DF2EA" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="700">OpenAI-Compatible</text>
+      <rect x="180" y="0" width="176" height="38" rx="19" fill="#2B4441" /><text x="268.0" y="24" text-anchor="middle"  fill="#D4EFEA" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="700">Arabic RTL &amp; English</text>
+      <rect x="368" y="0" width="158" height="38" rx="19" fill="#274159" /><text x="447.0" y="24" text-anchor="middle"  fill="#D4E8FF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', 'Helvetica Neue', Arial, sans-serif" font-size="13.5" font-weight="700">Keystore AES-256</text>
+      </g>
     </g>
   </g>
 
-  <!-- Subtle tonal border -->
-  <rect x="16.75" y="16.75" width="1166.5" height="366.5" rx="43.25" ry="43.25" fill="none" stroke="#2D6A64" stroke-opacity="0.5" stroke-width="1.5" />
+  <!-- Crisp tonal outline -->
+  <rect x="12.75" y="12.75" width="1254.5" height="394.5" rx="45.25" fill="none" stroke="#324946" stroke-opacity="0.55" stroke-width="1.5" />
 </svg>
