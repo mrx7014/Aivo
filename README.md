@@ -14,9 +14,9 @@
 
   <p>
     <picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/android-dark.svg"><img alt="Android 8.0+" src="docs/badges/split/android-light.svg" height="28"></picture>
+    <a href="https://github.com/MRX7014/Aivo/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/release-dark.svg"><img alt="Latest Release" src="docs/badges/split/release-light.svg" height="28"></picture></a>
+    <a href="https://github.com/MRX7014/Aivo/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/downloads-dark.svg"><img alt="Downloads" src="docs/badges/split/downloads-light.svg" height="28"></picture></a>
     <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/license-dark.svg"><img alt="License: GPL-3.0" src="docs/badges/split/license-light.svg" height="28"></picture></a>
-    <a href="https://github.com/MRX7014/Aivo/releases"><img src="https://img.shields.io/github/v/release/MRX7014/Aivo?style=flat&label=Release&color=006A64&labelColor=1B2827" height="28" alt="Latest Release"></a>
-    <a href="https://github.com/MRX7014/Aivo/releases"><img src="https://img.shields.io/github/downloads/MRX7014/Aivo/total?style=flat&label=Downloads&color=47607A&labelColor=1B2827" height="28" alt="Downloads"></a>
   </p>
 
   <p>

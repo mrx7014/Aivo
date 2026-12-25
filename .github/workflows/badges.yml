@@ -1,0 +1,45 @@
+name: Update Badges
+
+on:
+  release:
+    types: [published, edited, deleted]
+  schedule:
+    - cron: "0 0 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-badges:
+    name: Refresh Release & Downloads M3 Badges
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Query latest release and total downloads
+        id: stats
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LATEST=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq '.[0].tag_name // "Soon"')
+          DOWNLOADS=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq '[.[].assets[].download_count] | add // 0')
+          echo "release=${LATEST}" >> "$GITHUB_OUTPUT"
+          echo "downloads=${DOWNLOADS}" >> "$GITHUB_OUTPUT"
+
+      - name: Regenerate Material 3 Expressive split SVGs
+        run: python3 scripts/update_badges.py "${{ steps.stats.outputs.release }}" "${{ steps.stats.outputs.downloads }}"
+
+      - name: Commit updated badges if changed
+        run: |
+          if [ -n "$(git status --porcelain docs/badges/split/)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add docs/badges/split/release-*.svg docs/badges/split/downloads-*.svg
+            git commit -m "chore(badges): update release & downloads M3 badges"
+            git push
+          else
+            echo "Badges already up to date."
+          fi

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 136 30" width="136" height="30" role="img" aria-label="Release: Soon">
+  <defs>
+    <clipPath id="sp-dark-release">
+      <rect x="1" y="1" width="134" height="28" rx="14" />
+    </clipPath>
+  </defs>
+  <g clip-path="url(#sp-dark-release)">
+    <rect x="0" y="0" width="74" height="30" fill="#274159" />
+    <rect x="74" y="0" width="62" height="30" fill="#1B2827" />
+  </g>
+  <rect x="1" y="1" width="134" height="28" rx="14" fill="none" stroke="#324946" stroke-opacity="0.55" stroke-width="1.2" />
+  <text x="37.0" y="19.5" text-anchor="middle" fill="#D4E8FF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="700">Release</text>
+  <text x="105.0" y="19.5" text-anchor="middle" fill="#E5EEEC" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="700">Soon</text>
+</svg>
