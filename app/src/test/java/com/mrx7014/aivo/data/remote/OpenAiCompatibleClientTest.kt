@@ -2,6 +2,7 @@ package com.mrx7014.aivo.data.remote
 
 import com.mrx7014.aivo.data.remote.dto.ChatCompletionRequestDto
 import com.mrx7014.aivo.data.remote.dto.ChatMessageDto
+import com.mrx7014.aivo.data.remote.dto.UncensoredChatRequestDto
 import com.mrx7014.aivo.domain.model.HealthStatus
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -13,6 +14,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -79,6 +81,49 @@ class OpenAiCompatibleClientTest {
         assertEquals("Thinking...", reasoning)
         assertEquals("stop", completed.finishReason)
         assertEquals(14, completed.usage?.totalTokens)
+    }
+
+    @Test
+    fun streamsUncensoredChatWithQueueStatusAndNoAuthHeader() = runTest {
+        val sseBody = buildString {
+            appendLine("""data: {"queue_status": {"state": "processing", "position": 0}}""")
+            appendLine()
+            appendLine("""data: {"choices":[{"delta":{"content":"dark "}}]}""")
+            appendLine()
+            appendLine("""data: {"choices":[{"delta":{"content":"online"}}]}""")
+            appendLine()
+            appendLine("data: [DONE]")
+        }
+        server.enqueue(
+            MockResponse()
+                .setResponseCode(200)
+                .addHeader("Content-Type", "text/event-stream")
+                .setBody(sseBody)
+        )
+
+        val events = client.streamUncensoredChat(
+            requestDto = UncensoredChatRequestDto(
+                messages = listOf(ChatMessageDto("user", JsonPrimitive("ping"))),
+                stream = true,
+                web = true
+            ),
+            endpointUrl = server.url("/v1/chat/completions").toString()
+        ).toList()
+
+        val recorded = server.takeRequest()
+        assertEquals("/v1/chat/completions", recorded.path)
+        assertNull(recorded.getHeader("Authorization"))
+        val sentBody = recorded.body.readUtf8()
+        assertTrue(sentBody.contains("\"stream\":true"))
+        assertTrue(sentBody.contains("\"web\":true"))
+
+        val queueEvent = events.filterIsInstance<ChatStreamEvent.QueueStatus>().single()
+        assertEquals("processing", queueEvent.state)
+        assertEquals(0, queueEvent.position)
+
+        val content = events.filterIsInstance<ChatStreamEvent.ContentDelta>().joinToString("") { it.text }
+        assertEquals("dark online", content)
+        assertEquals(1, events.filterIsInstance<ChatStreamEvent.Completed>().size)
     }
 
     @Test

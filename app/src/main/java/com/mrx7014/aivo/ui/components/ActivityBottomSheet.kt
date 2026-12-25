@@ -55,6 +55,15 @@ import androidx.compose.ui.unit.sp
 import com.mrx7014.aivo.R
 import com.mrx7014.aivo.domain.model.ActivityEvent
 import com.mrx7014.aivo.domain.model.ActivityEventType
+import com.mrx7014.aivo.ui.theme.DarkwebBlood
+import com.mrx7014.aivo.ui.theme.DarkwebBorder
+import com.mrx7014.aivo.ui.theme.DarkwebCrimson
+import com.mrx7014.aivo.ui.theme.DarkwebCrimsonBright
+import com.mrx7014.aivo.ui.theme.DarkwebObsidian
+import com.mrx7014.aivo.ui.theme.DarkwebSurface
+import com.mrx7014.aivo.ui.theme.DarkwebTextMuted
+import com.mrx7014.aivo.ui.theme.DarkwebTextPrimary
+import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -82,6 +91,13 @@ fun ActivityBottomSheet(
 ) {
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
+    val isUncensored = LocalUncensoredMode.current
+    val bgColor = if (isUncensored) DarkwebObsidian else TerminalBg
+    val cardColor = if (isUncensored) DarkwebSurface else TerminalCard
+    val textColor = if (isUncensored) DarkwebTextPrimary else TerminalText
+    val mutedColor = if (isUncensored) DarkwebTextMuted else TerminalMuted
+    val accentColor = if (isUncensored) DarkwebCrimson else Color(0xFF66E2D5)
+
     val sheetState = rememberBottomSheetState(
         SheetValue.Hidden,
         setOf(SheetValue.Hidden, SheetValue.Expanded)
@@ -109,8 +125,8 @@ fun ActivityBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = TerminalBg,
-        contentColor = TerminalText
+        containerColor = bgColor,
+        contentColor = textColor
     ) {
         Column(
             modifier = Modifier
@@ -127,14 +143,14 @@ fun ActivityBottomSheet(
                 Icon(
                     imageVector = Icons.Rounded.Terminal,
                     contentDescription = null,
-                    tint = Color(0xFF66E2D5),
+                    tint = accentColor,
                     modifier = Modifier.size(20.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = stringResource(R.string.activity_title),
                     style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
-                    color = TerminalText,
+                    color = textColor,
                     modifier = Modifier.weight(1f)
                 )
                 IconButton(
@@ -144,14 +160,14 @@ fun ActivityBottomSheet(
                     Icon(
                         imageVector = Icons.Rounded.ContentCopy,
                         contentDescription = stringResource(R.string.activity_copy_log),
-                        tint = TerminalText
+                        tint = textColor
                     )
                 }
                 IconButton(onClick = onClear, enabled = events.isNotEmpty()) {
                     Icon(
                         imageVector = Icons.Rounded.DeleteSweep,
                         contentDescription = stringResource(R.string.activity_clear),
-                        tint = TerminalText
+                        tint = textColor
                     )
                 }
             }
@@ -175,16 +191,16 @@ fun ActivityBottomSheet(
                             )
                         },
                         colors = FilterChipDefaults.filterChipColors(
-                            containerColor = TerminalCard,
-                            labelColor = TerminalMuted,
-                            selectedContainerColor = Color(0xFF1D3E3B),
-                            selectedLabelColor = Color(0xFF8FF2E8)
+                            containerColor = cardColor,
+                            labelColor = mutedColor,
+                            selectedContainerColor = if (isUncensored) DarkwebBlood else Color(0xFF1D3E3B),
+                            selectedLabelColor = if (isUncensored) DarkwebCrimsonBright else Color(0xFF8FF2E8)
                         )
                     )
                 }
             }
 
-            HorizontalDivider(color = Color(0xFF223030))
+            HorizontalDivider(color = if (isUncensored) DarkwebBorder else Color(0xFF223030))
 
             if (filtered.isEmpty()) {
                 Box(
@@ -196,7 +212,7 @@ fun ActivityBottomSheet(
                     Text(
                         text = stringResource(R.string.activity_empty),
                         style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = TerminalMuted
+                        color = mutedColor
                     )
                 }
             } else {
@@ -206,7 +222,13 @@ fun ActivityBottomSheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         items(filtered, key = { it.id }) { event ->
-                            TerminalEventRow(event = event)
+                            TerminalEventRow(
+                                event = event,
+                                cardColor = cardColor,
+                                textColor = textColor,
+                                mutedColor = mutedColor,
+                                isUncensored = isUncensored
+                            )
                         }
                     }
                 }
@@ -216,14 +238,20 @@ fun ActivityBottomSheet(
 }
 
 @Composable
-private fun TerminalEventRow(event: ActivityEvent) {
+private fun TerminalEventRow(
+    event: ActivityEvent,
+    cardColor: Color,
+    textColor: Color,
+    mutedColor: Color,
+    isUncensored: Boolean
+) {
     var expanded by remember(event.id) { mutableStateOf(event.type == ActivityEventType.ERROR) }
     val timeText = remember(event.timestamp) {
         SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(event.timestamp))
     }
     val (tag, tagColor) = when (event.type) {
-        ActivityEventType.REQUEST -> "REQ" to Color(0xFF64B5F6)
-        ActivityEventType.RESPONSE -> "RES" to Color(0xFF66E2D5)
+        ActivityEventType.REQUEST -> "REQ" to (if (isUncensored) DarkwebCrimsonBright else Color(0xFF64B5F6))
+        ActivityEventType.RESPONSE -> "RES" to (if (isUncensored) DarkwebCrimson else Color(0xFF66E2D5))
         ActivityEventType.FALLBACK -> "FBCK" to Color(0xFFFFB74D)
         ActivityEventType.TOOL_CALL -> "TOOL" to Color(0xFFCE93D8)
         ActivityEventType.TOOL_RESULT -> "OUT" to Color(0xFF81C784)
@@ -233,8 +261,8 @@ private fun TerminalEventRow(event: ActivityEvent) {
     }
 
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = TerminalCard,
+        shape = if (isUncensored) RoundedCornerShape(4.dp) else RoundedCornerShape(12.dp),
+        color = cardColor,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(enabled = event.detail.isNotBlank()) { expanded = !expanded }
@@ -251,7 +279,7 @@ private fun TerminalEventRow(event: ActivityEvent) {
                     text = timeText,
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
-                    color = TerminalMuted
+                    color = mutedColor
                 )
                 Surface(
                     shape = RoundedCornerShape(6.dp),
@@ -279,7 +307,7 @@ private fun TerminalEventRow(event: ActivityEvent) {
                         text = "${ms}ms",
                         fontFamily = FontFamily.Monospace,
                         fontSize = 11.sp,
-                        color = TerminalMuted
+                        color = mutedColor
                     )
                 }
             }
@@ -287,7 +315,7 @@ private fun TerminalEventRow(event: ActivityEvent) {
                 text = event.title,
                 fontFamily = FontFamily.Monospace,
                 fontSize = 12.sp,
-                color = TerminalText
+                color = textColor
             )
             AnimatedVisibility(visible = expanded && event.detail.isNotBlank()) {
                 Text(
@@ -295,7 +323,7 @@ private fun TerminalEventRow(event: ActivityEvent) {
                     fontFamily = FontFamily.Monospace,
                     fontSize = 11.sp,
                     lineHeight = 16.sp,
-                    color = TerminalMuted,
+                    color = mutedColor,
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }

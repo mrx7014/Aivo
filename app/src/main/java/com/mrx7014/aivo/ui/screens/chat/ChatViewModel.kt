@@ -63,6 +63,10 @@ data class ChatUiState(
     val isProcessingAttachment: Boolean = false,
     val voiceLanguage: String = "auto",
     val autoSpeakReplies: Boolean = false,
+    val uncensoredMode: Boolean = false,
+    val uncensoredWebSearch: Boolean = false,
+    val uncensoredSanitizePii: Boolean = true,
+    val queueStatusText: String? = null,
     val isStreaming: Boolean = false,
     val notice: ChatNotice? = null,
     val customNoticeText: String? = null,
@@ -77,6 +81,7 @@ private data class ChatConfigBundle(
 
 private data class ChatEphemeralState(
     val streamingMessage: ChatMessage? = null,
+    val queueStatusText: String? = null,
     val pendingAttachments: List<MessageAttachment> = emptyList(),
     val isProcessingAttachment: Boolean = false,
     val notice: ChatNotice? = null,
@@ -146,8 +151,10 @@ class ChatViewModel @Inject constructor(
             ?: personas.firstOrNull { it.isDefault }
             ?: personas.firstOrNull()
 
-        val supportsVision = selectedProvider != null &&
-            modelRepository.isModelKnownVisionCapable(selectedProvider.preset, selectedModel)
+        val supportsVision = settings.uncensoredMode || (
+            selectedProvider != null &&
+                modelRepository.isModelKnownVisionCapable(selectedProvider.preset, selectedModel)
+            )
 
         val streaming = ephemeral.streamingMessage
         val mergedMessages = if (streaming != null && streaming.conversationId == conv?.id) {
@@ -169,6 +176,10 @@ class ChatViewModel @Inject constructor(
             isProcessingAttachment = ephemeral.isProcessingAttachment,
             voiceLanguage = settings.voiceLanguage,
             autoSpeakReplies = settings.autoSpeakReplies,
+            uncensoredMode = settings.uncensoredMode,
+            uncensoredWebSearch = settings.uncensoredWebSearch,
+            uncensoredSanitizePii = settings.uncensoredSanitizePii,
+            queueStatusText = ephemeral.queueStatusText,
             isStreaming = streaming != null && streaming.conversationId == conv?.id,
             notice = ephemeral.notice,
             customNoticeText = ephemeral.customNoticeText,
@@ -179,6 +190,18 @@ class ChatViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = ChatUiState()
     )
+
+    fun toggleUncensoredWebSearch() {
+        viewModelScope.launch {
+            preferences.setUncensoredWebSearch(!uiState.value.uncensoredWebSearch)
+        }
+    }
+
+    fun toggleUncensoredSanitizePii() {
+        viewModelScope.launch {
+            preferences.setUncensoredSanitizePii(!uiState.value.uncensoredSanitizePii)
+        }
+    }
 
     fun loadConversation(conversationId: String?) {
         if (conversationIdFlow.value != conversationId) {
@@ -379,8 +402,8 @@ class ChatViewModel @Inject constructor(
 
         activeStreamJob = viewModelScope.launch {
             val state = uiState.value
-            val providerId = state.selectedProvider?.id
-            val modelId = state.selectedModelId.ifBlank { null }
+            val providerId = if (state.uncensoredMode) null else state.selectedProvider?.id
+            val modelId = if (state.uncensoredMode) "darkc0de-chat" else state.selectedModelId.ifBlank { null }
             val persona = state.selectedPersona
 
             val convId = conversationIdFlow.value ?: run {
@@ -453,7 +476,7 @@ class ChatViewModel @Inject constructor(
         val partial = ephemeralFlow.value.streamingMessage
         activeStreamJob?.cancel()
         activeStreamJob = null
-        ephemeralFlow.update { it.copy(streamingMessage = null) }
+        ephemeralFlow.update { it.copy(streamingMessage = null, queueStatusText = null) }
         if (partial != null && partial.content.isNotBlank()) {
             viewModelScope.launch {
                 chatRepository.saveMessage(partial.copy(isStreaming = false))
@@ -477,30 +500,47 @@ class ChatViewModel @Inject constructor(
                         content = "",
                         isStreaming = true,
                         createdAt = System.currentTimeMillis()
-                    )
+                    ),
+                    queueStatusText = null
                 )
             }
-            val toolDefs = toolRegistry.definitionsFor(persona)
-            val finalMsg = chatRepository.streamAssistantReply(
-                conversationId = conversationId,
-                primaryProviderId = providerId,
-                requestedModelId = modelId,
-                persona = persona,
-                toolDefinitions = toolDefs,
-                toolCallHandler = { call, convId ->
-                    toolRegistry.execute(call, convId, persona)
-                },
-                onPartialUpdate = { partial ->
-                    ephemeralFlow.update { it.copy(streamingMessage = partial) }
-                }
-            )
-            if (!finalMsg.isError && finalMsg.content.isNotBlank() && preferences.settingsFlow.first().autoSpeakReplies) {
+            val latestSettings = preferences.settingsFlow.first()
+            val finalMsg = if (latestSettings.uncensoredMode) {
+                chatRepository.streamUncensoredReply(
+                    conversationId = conversationId,
+                    persona = persona,
+                    webSearch = latestSettings.uncensoredWebSearch,
+                    sanitizePii = latestSettings.uncensoredSanitizePii,
+                    onQueueStatus = { status ->
+                        ephemeralFlow.update { it.copy(queueStatusText = status) }
+                    },
+                    onPartialUpdate = { partial ->
+                        ephemeralFlow.update { it.copy(streamingMessage = partial) }
+                    }
+                )
+            } else {
+                val toolDefs = toolRegistry.definitionsFor(persona)
+                chatRepository.streamAssistantReply(
+                    conversationId = conversationId,
+                    primaryProviderId = providerId,
+                    requestedModelId = modelId,
+                    persona = persona,
+                    toolDefinitions = toolDefs,
+                    toolCallHandler = { call, convId ->
+                        toolRegistry.execute(call, convId, persona)
+                    },
+                    onPartialUpdate = { partial ->
+                        ephemeralFlow.update { it.copy(streamingMessage = partial) }
+                    }
+                )
+            }
+            if (!finalMsg.isError && finalMsg.content.isNotBlank() && latestSettings.autoSpeakReplies) {
                 ephemeralFlow.update { it.copy(autoSpeakCandidate = finalMsg) }
             }
         } catch (ce: CancellationException) {
             throw ce
         } finally {
-            ephemeralFlow.update { it.copy(streamingMessage = null) }
+            ephemeralFlow.update { it.copy(streamingMessage = null, queueStatusText = null) }
         }
     }
 }

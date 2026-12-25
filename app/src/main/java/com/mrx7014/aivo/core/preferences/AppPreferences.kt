@@ -37,7 +37,10 @@ data class UserSettings(
     val autoSpeakReplies: Boolean = false,
     val searchApiProvider: SearchApiProvider = SearchApiProvider.NONE,
     val searchCustomUrl: String = "",
-    val hasSearchApiKey: Boolean = false
+    val hasSearchApiKey: Boolean = false,
+    val uncensoredMode: Boolean = false,
+    val uncensoredWebSearch: Boolean = false,
+    val uncensoredSanitizePii: Boolean = true
 )
 
 @Singleton
@@ -56,6 +59,9 @@ class AppPreferences @Inject constructor(
         val SEARCH_API_PROVIDER = stringPreferencesKey("search_api_provider")
         val SEARCH_CUSTOM_URL = stringPreferencesKey("search_custom_url")
         val SEARCH_API_KEY_ENC = stringPreferencesKey("search_api_key_enc")
+        val UNCENSORED_MODE = booleanPreferencesKey("uncensored_mode")
+        val UNCENSORED_WEB_SEARCH = booleanPreferencesKey("uncensored_web_search")
+        val UNCENSORED_SANITIZE_PII = booleanPreferencesKey("uncensored_sanitize_pii")
     }
 
     val settingsFlow: Flow<UserSettings> = dataStore.data.map { prefs ->
@@ -73,7 +79,10 @@ class AppPreferences @Inject constructor(
                 runCatching { SearchApiProvider.valueOf(it) }.getOrDefault(SearchApiProvider.NONE)
             } ?: SearchApiProvider.NONE,
             searchCustomUrl = prefs[Keys.SEARCH_CUSTOM_URL] ?: "",
-            hasSearchApiKey = !prefs[Keys.SEARCH_API_KEY_ENC].isNullOrEmpty()
+            hasSearchApiKey = !prefs[Keys.SEARCH_API_KEY_ENC].isNullOrEmpty(),
+            uncensoredMode = prefs[Keys.UNCENSORED_MODE] ?: false,
+            uncensoredWebSearch = prefs[Keys.UNCENSORED_WEB_SEARCH] ?: false,
+            uncensoredSanitizePii = prefs[Keys.UNCENSORED_SANITIZE_PII] ?: true
         )
     }
 
@@ -109,6 +118,18 @@ class AppPreferences @Inject constructor(
 
     suspend fun setAutoSpeakReplies(enabled: Boolean) {
         dataStore.edit { it[Keys.AUTO_SPEAK_REPLIES] = enabled }
+    }
+
+    suspend fun setUncensoredMode(enabled: Boolean) {
+        dataStore.edit { it[Keys.UNCENSORED_MODE] = enabled }
+    }
+
+    suspend fun setUncensoredWebSearch(enabled: Boolean) {
+        dataStore.edit { it[Keys.UNCENSORED_WEB_SEARCH] = enabled }
+    }
+
+    suspend fun setUncensoredSanitizePii(enabled: Boolean) {
+        dataStore.edit { it[Keys.UNCENSORED_SANITIZE_PII] = enabled }
     }
 
     suspend fun setSearchConfig(

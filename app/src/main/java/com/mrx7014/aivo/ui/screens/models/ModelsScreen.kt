@@ -57,12 +57,14 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -77,6 +79,8 @@ import com.mrx7014.aivo.domain.model.AiModel
 import com.mrx7014.aivo.domain.model.ModelUseCase
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.domain.model.VerifiedFreeModel
+import com.mrx7014.aivo.ui.theme.DarkwebSurface
+import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 
 @Composable
 fun ModelsScreen(
@@ -85,6 +89,7 @@ fun ModelsScreen(
     viewModel: ModelsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val isUncensored = LocalUncensoredMode.current
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -96,9 +101,17 @@ fun ModelsScreen(
     }
 
     Scaffold(
+        containerColor = if (isUncensored) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.models_title)) }
+                colors = if (isUncensored) {
+                    TopAppBarDefaults.topAppBarColors(containerColor = DarkwebSurface.copy(alpha = 0.88f))
+                } else {
+                    TopAppBarDefaults.topAppBarColors()
+                },
+                title = {
+                    Text(if (isUncensored) "AIVO://MODELS" else stringResource(R.string.models_title))
+                }
             )
         },
         snackbarHost = { SnackbarHost(snackbarHostState) }

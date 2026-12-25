@@ -231,4 +231,21 @@
     <string name="activity_filter_tools">الأدوات</string>
     <string name="activity_filter_reasoning">التفكير</string>
     <string name="activity_filter_errors">الأخطاء</string>
+
+    <!-- Uncensored Darkweb Mode -->
+    <string name="settings_section_uncensored">الوضع غير المقيد (Darkweb)</string>
+    <string name="settings_uncensored_mode">وضع Uncensored</string>
+    <string name="settings_uncensored_subtitle">يحوّل المحادثة مباشرة إلى darkc0de-chat.hf.space ويغيّر واجهة التطبيق بالكامل لوضع Darkweb الأحمر.</string>
+    <string name="settings_uncensored_warning">تحذير: في هذا الوضع تُرسل الرسائل والمرفقات إلى خادم خارجي (darkc0de-chat.hf.space) بدون مفتاح API. تجنّب مشاركة أي بيانات سرية.</string>
+    <string name="settings_uncensored_web">البحث على الويب عبر الخادم (web:on)</string>
+    <string name="settings_uncensored_sanitize">إخفاء البيانات الحساسة ومفاتيح API قبل الإرسال</string>
+    <string name="settings_uncensored_active_badge">الوضع الأحمر نشط</string>
+    <string name="settings_uncensored_locked_note">المزودون والنماذج والسمات الأخرى مقفلة أثناء تفعيل وضع Uncensored. أوقف الزر بالأعلى للعودة إلى كل الإعدادات والنماذج.</string>
+    <string name="chat_darkweb_placeholder">اكتب أمرك أو رسالتك…</string>
+    <string name="chat_darkweb_warning">خادم خارجي: darkc0de-chat.hf.space · الرسائل والملفات تُرسل للخادم</string>
+    <string name="chat_darkweb_run">تشغيل</string>
+    <string name="chat_darkweb_kill">إيقاف</string>
+    <string name="chat_darkweb_queue">الطابور: %1$s</string>
+    <string name="chat_darkweb_hero_subtitle">الرابط غير المقيد متصل الآن بدون الحاجة لمفتاح API.</string>
+    <string name="boot_skip_hint">[ اضغط في أي مكان للتخطي ]</string>
 </resources>

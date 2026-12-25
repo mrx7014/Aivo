@@ -16,6 +16,13 @@ data class ChatCompletionRequestDto(
 )
 
 @Serializable
+data class UncensoredChatRequestDto(
+    val messages: List<ChatMessageDto>,
+    val stream: Boolean = true,
+    val web: Boolean = false
+)
+
+@Serializable
 data class ChatMessageDto(
     val role: String,
     val content: JsonElement? = null,

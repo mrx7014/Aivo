@@ -6,7 +6,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-- _No unreleased changes yet._
+- **Uncensored Darkweb Mode**: Reversible toggle in Settings that routes chat directly to `darkc0de-chat.hf.space/v1/chat/completions` (no API key required, with optional `web:on/off` search, client-side `PiiScrubber`, live `queue_status` indicator, and active Persona system prompts), transforms the entire app into a crimson Darkweb terminal with animated Matrix rain and CRT scanlines, plays a glowing crimson-eye boot animation on activation, and locks Providers/Models/Themes until turned off.
 
 ## [1.0.0] - 2026-12-25
 

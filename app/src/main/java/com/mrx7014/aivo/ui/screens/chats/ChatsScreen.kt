@@ -41,6 +41,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,6 +59,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mrx7014.aivo.R
 import com.mrx7014.aivo.domain.model.Conversation
+import com.mrx7014.aivo.ui.theme.DarkwebSurface
+import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 import java.text.DateFormat
 import java.util.Date
 
@@ -67,6 +71,7 @@ fun ChatsScreen(
     viewModel: ChatsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val isUncensored = LocalUncensoredMode.current
     val context = LocalContext.current
     val defaultChatTitle = stringResource(R.string.chat_default_title)
 
@@ -107,9 +112,17 @@ fun ChatsScreen(
     }
 
     Scaffold(
+        containerColor = if (isUncensored) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.chats_title)) }
+                colors = if (isUncensored) {
+                    TopAppBarDefaults.topAppBarColors(containerColor = DarkwebSurface.copy(alpha = 0.88f))
+                } else {
+                    TopAppBarDefaults.topAppBarColors()
+                },
+                title = {
+                    Text(if (isUncensored) "AIVO://CHATS" else stringResource(R.string.chats_title))
+                }
             )
         },
         floatingActionButton = {

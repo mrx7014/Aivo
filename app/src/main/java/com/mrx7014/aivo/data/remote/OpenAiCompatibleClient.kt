@@ -4,6 +4,7 @@ import com.mrx7014.aivo.core.crypto.SecretRedactor
 import com.mrx7014.aivo.data.remote.dto.ChatCompletionRequestDto
 import com.mrx7014.aivo.data.remote.dto.ModelsListResponseDto
 import com.mrx7014.aivo.data.remote.dto.RemoteModelDto
+import com.mrx7014.aivo.data.remote.dto.UncensoredChatRequestDto
 import com.mrx7014.aivo.domain.model.HealthStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
@@ -41,6 +42,7 @@ data class ModelsFetchResult(
 
 sealed interface ChatStreamEvent {
     data class Connected(val httpStatus: Int, val ttfbMs: Long) : ChatStreamEvent
+    data class QueueStatus(val state: String, val position: Int? = null) : ChatStreamEvent
     data class ContentDelta(val text: String) : ChatStreamEvent
     data class ReasoningDelta(val text: String) : ChatStreamEvent
     data class ToolCallsReady(val toolCalls: List<ToolCallAccumulator.AccumulatedToolCall>) : ChatStreamEvent
@@ -62,6 +64,10 @@ class OpenAiCompatibleClient @Inject constructor(
     private val okHttpClient: OkHttpClient,
     private val json: Json
 ) {
+    companion object {
+        const val UNCENSORED_CHAT_URL = "https://darkc0de-chat.hf.space/v1/chat/completions"
+    }
+
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
 
     private fun buildEndpoint(baseUrl: String, path: String): String {
@@ -189,8 +195,7 @@ class OpenAiCompatibleClient @Inject constructor(
         baseUrl: String,
         apiKey: String,
         requestDto: ChatCompletionRequestDto
-    ): Flow<ChatStreamEvent> = callbackFlow {
-        val startNs = System.nanoTime()
+    ): Flow<ChatStreamEvent> {
         val url = buildEndpoint(baseUrl, "chat/completions")
         val payload = json.encodeToString(requestDto)
 
@@ -201,6 +206,36 @@ class OpenAiCompatibleClient @Inject constructor(
             .header("Accept", "text/event-stream")
             .header("Cache-Control", "no-cache")
             .build()
+
+        return streamSseRequest(request = request, knownSecrets = listOf(apiKey))
+    }
+
+    /**
+     * Streams directly from the Uncensored Darkweb endpoint (`darkc0de-chat.hf.space/v1/chat/completions`),
+     * which accepts `{messages, stream, web}` with no API key header and emits `queue_status` + OpenAI SSE deltas.
+     */
+    fun streamUncensoredChat(
+        requestDto: UncensoredChatRequestDto,
+        endpointUrl: String = UNCENSORED_CHAT_URL
+    ): Flow<ChatStreamEvent> {
+        val payload = json.encodeToString(requestDto)
+
+        val request = Request.Builder()
+            .url(endpointUrl)
+            .post(payload.toRequestBody(jsonMediaType))
+            .header("Accept", "text/event-stream")
+            .header("Cache-Control", "no-cache")
+            .header("User-Agent", "Aivo/1.0")
+            .build()
+
+        return streamSseRequest(request = request, knownSecrets = emptyList())
+    }
+
+    private fun streamSseRequest(
+        request: Request,
+        knownSecrets: List<String>
+    ): Flow<ChatStreamEvent> = callbackFlow {
+        val startNs = System.nanoTime()
 
         val streamingClient = okHttpClient.newBuilder()
             .readTimeout(0, TimeUnit.MILLISECONDS)
@@ -215,7 +250,7 @@ class OpenAiCompatibleClient @Inject constructor(
                     return
                 }
                 val latencyMs = (System.nanoTime() - startNs) / 1_000_000L
-                val safeMsg = SecretRedactor.redact(e.message ?: "Network error", listOf(apiKey))
+                val safeMsg = SecretRedactor.redact(e.message ?: "Network error", knownSecrets)
                 trySend(
                     ChatStreamEvent.Failed(
                         httpStatus = null,
@@ -234,7 +269,7 @@ class OpenAiCompatibleClient @Inject constructor(
                         val errBody = runCatching { resp.body.string() }.getOrDefault("")
                         val safeMsg = SecretRedactor.redact(
                             SseStreamParser.parseErrorMessage(errBody, resp.code),
-                            listOf(apiKey)
+                            knownSecrets
                         )
                         val retryable = resp.code == 408 || resp.code == 429 || resp.code in 500..599
                         trySend(
@@ -264,6 +299,9 @@ class OpenAiCompatibleClient @Inject constructor(
                         ) {
                             val raw = body.string()
                             when (val parsed = SseStreamParser.parseJsonPayload(raw)) {
+                                is SseParsedEvent.QueueStatus -> {
+                                    trySend(ChatStreamEvent.QueueStatus(parsed.state, parsed.position))
+                                }
                                 is SseParsedEvent.Delta -> {
                                     parsed.reasoning?.takeIf { it.isNotEmpty() }?.let {
                                         trySend(ChatStreamEvent.ReasoningDelta(it))
@@ -282,7 +320,7 @@ class OpenAiCompatibleClient @Inject constructor(
                                     trySend(
                                         ChatStreamEvent.Failed(
                                             httpStatus = resp.code,
-                                            message = SecretRedactor.redact(parsed.message, listOf(apiKey)),
+                                            message = SecretRedactor.redact(parsed.message, knownSecrets),
                                             isRetryable = true,
                                             latencyMs = latencyMs
                                         )
@@ -299,12 +337,15 @@ class OpenAiCompatibleClient @Inject constructor(
                                 when (val parsed = SseStreamParser.parseLine(line)) {
                                     SseParsedEvent.Ignore -> Unit
                                     SseParsedEvent.Done -> break
+                                    is SseParsedEvent.QueueStatus -> {
+                                        trySend(ChatStreamEvent.QueueStatus(parsed.state, parsed.position))
+                                    }
                                     is SseParsedEvent.Error -> {
                                         val latencyMs = (System.nanoTime() - startNs) / 1_000_000L
                                         trySend(
                                             ChatStreamEvent.Failed(
                                                 httpStatus = resp.code,
-                                                message = SecretRedactor.redact(parsed.message, listOf(apiKey)),
+                                                message = SecretRedactor.redact(parsed.message, knownSecrets),
                                                 isRetryable = true,
                                                 latencyMs = latencyMs
                                             )
@@ -348,7 +389,7 @@ class OpenAiCompatibleClient @Inject constructor(
                     } catch (e: IOException) {
                         if (!call.isCanceled()) {
                             val latencyMs = (System.nanoTime() - startNs) / 1_000_000L
-                            val safeMsg = SecretRedactor.redact(e.message ?: "Stream interrupted", listOf(apiKey))
+                            val safeMsg = SecretRedactor.redact(e.message ?: "Stream interrupted", knownSecrets)
                             trySend(
                                 ChatStreamEvent.Failed(
                                     httpStatus = resp.code,

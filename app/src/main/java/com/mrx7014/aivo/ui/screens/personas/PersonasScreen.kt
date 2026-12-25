@@ -49,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -57,6 +58,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,6 +71,8 @@ import com.mrx7014.aivo.R
 import com.mrx7014.aivo.domain.model.AllowedTool
 import com.mrx7014.aivo.domain.model.Persona
 import com.mrx7014.aivo.domain.model.SystemPromptBuilder
+import com.mrx7014.aivo.ui.theme.DarkwebSurface
+import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 import kotlin.math.roundToInt
 
 private val AVATAR_PRESETS = listOf("✦", "⌘", "◎", "◈", "λ", "⚡", "🧭", "📚", "🛠️", "🌐")
@@ -79,14 +83,23 @@ fun PersonasScreen(
     viewModel: PersonasViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val isUncensored = LocalUncensoredMode.current
     var editorTarget by remember { mutableStateOf<Persona?>(null) }
     var showCreateEditor by remember { mutableStateOf(false) }
     var deletingPersona by remember { mutableStateOf<Persona?>(null) }
 
     Scaffold(
+        containerColor = if (isUncensored) Color.Transparent else MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.personas_title)) }
+                colors = if (isUncensored) {
+                    TopAppBarDefaults.topAppBarColors(containerColor = DarkwebSurface.copy(alpha = 0.88f))
+                } else {
+                    TopAppBarDefaults.topAppBarColors()
+                },
+                title = {
+                    Text(if (isUncensored) "AIVO://PERSONAS" else stringResource(R.string.personas_title))
+                }
             )
         },
         floatingActionButton = {

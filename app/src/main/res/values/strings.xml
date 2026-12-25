@@ -231,4 +231,21 @@
     <string name="activity_filter_tools">Tools</string>
     <string name="activity_filter_reasoning">Reasoning</string>
     <string name="activity_filter_errors">Errors</string>
+
+    <!-- Uncensored Darkweb Mode -->
+    <string name="settings_section_uncensored">Uncensored Mode</string>
+    <string name="settings_uncensored_mode">Uncensored Darkweb Mode</string>
+    <string name="settings_uncensored_subtitle">Routes chat directly to darkc0de-chat.hf.space and transforms the entire interface into a crimson darkweb terminal.</string>
+    <string name="settings_uncensored_warning">Warning: Messages and attachments in this mode are sent to an external third-party server (darkc0de-chat.hf.space) without an API key. Avoid sharing private secrets.</string>
+    <string name="settings_uncensored_web">Remote web search (web:on)</string>
+    <string name="settings_uncensored_sanitize">Scrub PII &amp; API keys before sending</string>
+    <string name="settings_uncensored_active_badge">DARK LINK ACTIVE</string>
+    <string name="settings_uncensored_locked_note">Providers, Models, and custom themes are locked while Uncensored Mode is active. Turn off the switch above to restore full settings.</string>
+    <string name="chat_darkweb_placeholder">enter command or prompt…</string>
+    <string name="chat_darkweb_warning">EXTERNAL NODE: darkc0de-chat.hf.space · Chats &amp; files leave your device</string>
+    <string name="chat_darkweb_run">RUN</string>
+    <string name="chat_darkweb_kill">KILL</string>
+    <string name="chat_darkweb_queue">QUEUE: %1$s</string>
+    <string name="chat_darkweb_hero_subtitle">Unfiltered dark link online. No API key required.</string>
+    <string name="boot_skip_hint">[ tap anywhere to skip ]</string>
 </resources>

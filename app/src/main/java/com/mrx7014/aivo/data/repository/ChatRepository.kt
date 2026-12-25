@@ -1,5 +1,6 @@
 package com.mrx7014.aivo.data.repository
 
+import com.mrx7014.aivo.core.crypto.PiiScrubber
 import com.mrx7014.aivo.core.crypto.SecretRedactor
 import com.mrx7014.aivo.data.local.dao.ConversationDao
 import com.mrx7014.aivo.data.local.dao.MemoryDao
@@ -15,6 +16,7 @@ import com.mrx7014.aivo.data.remote.dto.ChatMessageDto
 import com.mrx7014.aivo.data.remote.dto.ToolCallDto
 import com.mrx7014.aivo.data.remote.dto.ToolCallFunctionDto
 import com.mrx7014.aivo.data.remote.dto.ToolDefinitionDto
+import com.mrx7014.aivo.data.remote.dto.UncensoredChatRequestDto
 import com.mrx7014.aivo.domain.model.ActivityEventType
 import com.mrx7014.aivo.domain.model.AllowedTool
 import com.mrx7014.aivo.domain.model.AttachmentType
@@ -280,6 +282,7 @@ class ChatRepository @Inject constructor(
                                 knownSecrets = secretList
                             )
                         }
+                        is ChatStreamEvent.QueueStatus -> Unit
                         is ChatStreamEvent.ReasoningDelta -> {
                             roundReasoning.append(event.text)
                             collectedReasoning.append(event.text)
@@ -513,7 +516,207 @@ class ChatRepository @Inject constructor(
         return finalMessage
     }
 
-    private fun toWireMessage(message: ChatMessage): ChatMessageDto {
+    /**
+     * Streams a completion directly from the Uncensored Darkweb endpoint
+     * (`darkc0de-chat.hf.space/v1/chat/completions`) with optional web search and client-side PII scrubbing.
+     */
+    suspend fun streamUncensoredReply(
+        conversationId: String,
+        persona: Persona?,
+        webSearch: Boolean,
+        sanitizePii: Boolean,
+        onQueueStatus: suspend (String?) -> Unit = {},
+        onPartialUpdate: suspend (ChatMessage) -> Unit
+    ): ChatMessage {
+        val assistantMsgId = UUID.randomUUID().toString()
+        val createdAt = System.currentTimeMillis()
+        val providerLabel = "darkc0de-chat"
+        val modelLabel = if (webSearch) "uncensored+web" else "uncensored"
+
+        val activeMemories = memoryDao.getEnabled().map {
+            MemoryEntry(it.id, it.content, it.category, it.isEnabled, it.createdAt, it.updatedAt)
+        }
+        val historyMessages = getMessages(conversationId)
+            .filter { it.role == MessageRole.USER || it.role == MessageRole.ASSISTANT }
+            .filter { !it.isError }
+
+        val redactionCounts = linkedMapOf<String, Int>()
+        val wireMessages = mutableListOf<ChatMessageDto>()
+        if (persona != null || activeMemories.isNotEmpty()) {
+            val rawSystem = SystemPromptBuilder.build(persona, activeMemories)
+            val cleanSystem = if (sanitizePii) {
+                val scrubbed = PiiScrubber.scrub(rawSystem)
+                scrubbed.redactionCounts.forEach { (k, v) ->
+                    redactionCounts[k] = (redactionCounts[k] ?: 0) + v
+                }
+                scrubbed.text
+            } else {
+                rawSystem
+            }
+            if (cleanSystem.isNotBlank()) {
+                wireMessages.add(ChatMessageDto(role = "system", content = JsonPrimitive(cleanSystem)))
+            }
+        }
+        for (m in historyMessages) {
+            wireMessages.add(
+                toWireMessage(
+                    message = m,
+                    sanitizePii = sanitizePii,
+                    redactionAccumulator = if (sanitizePii) redactionCounts else null
+                )
+            )
+        }
+
+        val scrubNote = if (sanitizePii && redactionCounts.isNotEmpty()) {
+            val summary = redactionCounts.entries.joinToString(", ") { "${it.key}×${it.value}" }
+            " redacted=[$summary]"
+        } else {
+            ""
+        }
+
+        activityLog.record(
+            type = ActivityEventType.REQUEST,
+            title = "POST darkc0de-chat.hf.space/v1/chat/completions",
+            detail = "mode=uncensored messages=${wireMessages.size} web=$webSearch sanitize=$sanitizePii$scrubNote",
+            conversationId = conversationId
+        )
+
+        val collectedContent = StringBuilder()
+        val collectedReasoning = StringBuilder()
+        var lastLatencyMs: Long? = null
+        var finalError: String? = null
+
+        val requestDto = UncensoredChatRequestDto(
+            messages = wireMessages,
+            stream = true,
+            web = webSearch
+        )
+
+        apiClient.streamUncensoredChat(requestDto = requestDto).collect { event ->
+            when (event) {
+                is ChatStreamEvent.Connected -> {
+                    activityLog.record(
+                        type = ActivityEventType.RESPONSE,
+                        title = "Dark link connected ($modelLabel)",
+                        statusCode = event.httpStatus,
+                        durationMs = event.ttfbMs,
+                        detail = "TTFB ${event.ttfbMs} ms",
+                        conversationId = conversationId
+                    )
+                }
+                is ChatStreamEvent.QueueStatus -> {
+                    val statusLabel = buildString {
+                        append(event.state)
+                        if (event.position != null && event.position > 0) {
+                            append(" #${event.position}")
+                        }
+                    }
+                    onQueueStatus(statusLabel)
+                    activityLog.record(
+                        type = ActivityEventType.RESPONSE,
+                        title = "Queue status: $statusLabel",
+                        detail = "state=${event.state} position=${event.position ?: 0}",
+                        conversationId = conversationId
+                    )
+                }
+                is ChatStreamEvent.ReasoningDelta -> {
+                    onQueueStatus(null)
+                    collectedReasoning.append(event.text)
+                    onPartialUpdate(
+                        ChatMessage(
+                            id = assistantMsgId,
+                            conversationId = conversationId,
+                            role = MessageRole.ASSISTANT,
+                            content = collectedContent.toString(),
+                            reasoning = collectedReasoning.toString(),
+                            providerName = providerLabel,
+                            modelId = modelLabel,
+                            isStreaming = true,
+                            createdAt = createdAt
+                        )
+                    )
+                }
+                is ChatStreamEvent.ContentDelta -> {
+                    onQueueStatus(null)
+                    collectedContent.append(event.text)
+                    onPartialUpdate(
+                        ChatMessage(
+                            id = assistantMsgId,
+                            conversationId = conversationId,
+                            role = MessageRole.ASSISTANT,
+                            content = collectedContent.toString(),
+                            reasoning = collectedReasoning.toString().ifBlank { null },
+                            providerName = providerLabel,
+                            modelId = modelLabel,
+                            isStreaming = true,
+                            createdAt = createdAt
+                        )
+                    )
+                }
+                is ChatStreamEvent.ToolCallsReady -> Unit
+                is ChatStreamEvent.Completed -> {
+                    onQueueStatus(null)
+                    lastLatencyMs = event.totalLatencyMs
+                    activityLog.record(
+                        type = ActivityEventType.RESPONSE,
+                        title = "Completed ($providerLabel / $modelLabel)",
+                        statusCode = 200,
+                        durationMs = event.totalLatencyMs,
+                        detail = event.finishReason?.let { "finish=$it" }.orEmpty(),
+                        conversationId = conversationId
+                    )
+                    if (collectedReasoning.isNotBlank()) {
+                        activityLog.record(
+                            type = ActivityEventType.REASONING,
+                            title = "Model reasoning ($providerLabel)",
+                            detail = collectedReasoning.toString().take(4000),
+                            conversationId = conversationId
+                        )
+                    }
+                }
+                is ChatStreamEvent.Failed -> {
+                    onQueueStatus(null)
+                    finalError = event.message
+                    activityLog.record(
+                        type = ActivityEventType.ERROR,
+                        title = "Failed ($providerLabel)",
+                        statusCode = event.httpStatus,
+                        durationMs = event.latencyMs,
+                        detail = event.message,
+                        conversationId = conversationId
+                    )
+                }
+            }
+        }
+
+        val finalText = when {
+            collectedContent.isNotEmpty() -> collectedContent.toString()
+            finalError != null -> finalError!!
+            else -> ""
+        }
+
+        val finalMessage = ChatMessage(
+            id = assistantMsgId,
+            conversationId = conversationId,
+            role = MessageRole.ASSISTANT,
+            content = finalText,
+            reasoning = collectedReasoning.toString().ifBlank { null },
+            providerName = providerLabel,
+            modelId = modelLabel,
+            latencyMs = lastLatencyMs,
+            isStreaming = false,
+            isError = finalError != null && collectedContent.isEmpty(),
+            createdAt = createdAt
+        )
+        saveMessage(finalMessage)
+        return finalMessage
+    }
+
+    private fun toWireMessage(
+        message: ChatMessage,
+        sanitizePii: Boolean = false,
+        redactionAccumulator: MutableMap<String, Int>? = null
+    ): ChatMessageDto {
         val roleStr = when (message.role) {
             MessageRole.USER -> "user"
             MessageRole.ASSISTANT -> "assistant"
@@ -521,19 +724,32 @@ class ChatRepository @Inject constructor(
             MessageRole.TOOL -> "tool"
         }
 
+        fun maybeScrub(text: String): String {
+            if (!sanitizePii || text.isEmpty()) return text
+            val scrubbed = PiiScrubber.scrub(text)
+            if (redactionAccumulator != null && scrubbed.hasRedactions) {
+                scrubbed.redactionCounts.forEach { (k, v) ->
+                    redactionAccumulator[k] = (redactionAccumulator[k] ?: 0) + v
+                }
+            }
+            return scrubbed.text
+        }
+
         if (message.role != MessageRole.USER || message.attachments.isEmpty()) {
-            return ChatMessageDto(role = roleStr, content = JsonPrimitive(message.content))
+            return ChatMessageDto(role = roleStr, content = JsonPrimitive(maybeScrub(message.content)))
         }
 
         val hasImages = message.attachments.any { it.type == AttachmentType.IMAGE && it.base64Data.isNotEmpty() }
         val fileSnippets = message.attachments
             .filter { it.type == AttachmentType.FILE && it.textContent.isNotEmpty() }
             .joinToString("\n\n") { file ->
-                "<untrusted_attached_file name=\"${file.displayName}\" mime=\"${file.mimeType}\">\n${file.textContent}\n</untrusted_attached_file>"
+                val cleanBody = maybeScrub(file.textContent)
+                "<untrusted_attached_file name=\"${file.displayName}\" mime=\"${file.mimeType}\">\n$cleanBody\n</untrusted_attached_file>"
             }
 
+        val cleanContent = maybeScrub(message.content)
         val combinedText = buildString {
-            if (message.content.isNotBlank()) append(message.content)
+            if (cleanContent.isNotBlank()) append(cleanContent)
             if (fileSnippets.isNotBlank()) {
                 if (isNotEmpty()) append("\n\n")
                 append(fileSnippets)

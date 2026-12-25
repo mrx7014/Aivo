@@ -137,3 +137,51 @@ fun ColorScheme.toAmoled(): ColorScheme = copy(
     surfaceContainerHigh = Color(0xFF181F1E),
     surfaceContainerHighest = Color(0xFF212A29)
 )
+
+// Crimson darkweb terminal palette for Uncensored Mode
+val DarkwebCrimson = Color(0xFFFF2A3C)
+val DarkwebCrimsonBright = Color(0xFFFF5263)
+val DarkwebCrimsonDim = Color(0xFFB31222)
+val DarkwebBlood = Color(0xFF4A040C)
+val DarkwebObsidian = Color(0xFF040001)
+val DarkwebSurfaceLow = Color(0xFF0E0204)
+val DarkwebSurface = Color(0xFF150306)
+val DarkwebSurfaceHigh = Color(0xFF1F0509)
+val DarkwebSurfaceHighest = Color(0xFF2B080E)
+val DarkwebBorder = Color(0xFF7A1220)
+val DarkwebBorderSubtle = Color(0xFF3E0A11)
+val DarkwebTextPrimary = Color(0xFFFFEAEC)
+val DarkwebTextMuted = Color(0xFFC27F88)
+
+val AivoDarkwebColorScheme = darkColorScheme(
+    primary = DarkwebCrimson,
+    onPrimary = Color(0xFF1A0003),
+    primaryContainer = DarkwebBlood,
+    onPrimaryContainer = Color(0xFFFFD9DD),
+    secondary = DarkwebCrimsonBright,
+    onSecondary = Color(0xFF220004),
+    secondaryContainer = Color(0xFF3A060D),
+    onSecondaryContainer = Color(0xFFFFC2C8),
+    tertiary = Color(0xFFFF8A65),
+    onTertiary = Color(0xFF260800),
+    tertiaryContainer = Color(0xFF3E1007),
+    onTertiaryContainer = Color(0xFFFFDBD0),
+    error = Color(0xFFFF5449),
+    onError = Color(0xFF260000),
+    errorContainer = Color(0xFF5C0A0A),
+    onErrorContainer = Color(0xFFFFDAD6),
+    background = DarkwebObsidian,
+    onBackground = DarkwebTextPrimary,
+    surface = DarkwebObsidian,
+    onSurface = DarkwebTextPrimary,
+    surfaceVariant = Color(0xFF24060B),
+    onSurfaceVariant = DarkwebTextMuted,
+    outline = DarkwebBorder,
+    outlineVariant = DarkwebBorderSubtle,
+    surfaceContainerLowest = Color(0xFF020001),
+    surfaceContainerLow = DarkwebSurfaceLow,
+    surfaceContainer = DarkwebSurface,
+    surfaceContainerHigh = DarkwebSurfaceHigh,
+    surfaceContainerHighest = DarkwebSurfaceHighest
+)
+

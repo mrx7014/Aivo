@@ -76,4 +76,12 @@ class SseStreamParserTest {
         )
         assertTrue(SseStreamParser.parseErrorMessage("plain failure", 502).contains("HTTP 502"))
     }
+
+    @Test
+    fun parsesQueueStatusFrameFromDarkc0deStream() {
+        val line = """data: {"queue_status": {"state": "processing", "position": 2}}"""
+        val parsed = SseStreamParser.parseLine(line) as SseParsedEvent.QueueStatus
+        assertEquals("processing", parsed.state)
+        assertEquals(2, parsed.position)
+    }
 }

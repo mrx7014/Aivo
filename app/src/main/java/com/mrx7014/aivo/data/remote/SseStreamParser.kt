@@ -31,6 +31,11 @@ sealed interface SseParsedEvent {
         val usage: ParsedUsage? = null
     ) : SseParsedEvent
 
+    data class QueueStatus(
+        val state: String,
+        val position: Int? = null
+    ) : SseParsedEvent
+
     data class Error(val message: String) : SseParsedEvent
     data object Done : SseParsedEvent
     data object Ignore : SseParsedEvent
@@ -157,6 +162,13 @@ object SseStreamParser {
                 else -> errEl.toString()
             }
             return SseParsedEvent.Error(msg)
+        }
+
+        root["queue_status"]?.takeIf { it is JsonObject }?.jsonObject?.let { qs ->
+            val state = qs["state"]?.takeIf { it is JsonPrimitive }?.jsonPrimitive?.contentOrNull
+                ?: return@let
+            val position = qs["position"]?.takeIf { it is JsonPrimitive }?.jsonPrimitive?.intOrNull
+            return SseParsedEvent.QueueStatus(state = state, position = position)
         }
 
         val usage = root["usage"]?.takeIf { it is JsonObject }?.jsonObject?.let { u ->

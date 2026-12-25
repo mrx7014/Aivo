@@ -1,14 +1,22 @@
 package com.mrx7014.aivo
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.material3.windowsizeclass.calculateWindowSizeClass
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mrx7014.aivo.core.preferences.AppPreferences
+import com.mrx7014.aivo.core.preferences.ThemeMode
 import com.mrx7014.aivo.core.preferences.UserSettings
 import com.mrx7014.aivo.ui.navigation.AivoApp
 import com.mrx7014.aivo.ui.theme.AivoTheme
@@ -26,15 +34,50 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val settings by preferences.settingsFlow.collectAsStateWithLifecycle(
-                initialValue = UserSettings()
+            val loadedSettings by preferences.settingsFlow.collectAsStateWithLifecycle(
+                initialValue = null
             )
+            val settings = loadedSettings ?: UserSettings()
             val windowSizeClass = calculateWindowSizeClass(this)
+
+            val systemDark = isSystemInDarkTheme()
+            val useDarkBars = settings.uncensoredMode || when (settings.themeMode) {
+                ThemeMode.SYSTEM -> systemDark
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK, ThemeMode.AMOLED -> true
+            }
+            LaunchedEffect(useDarkBars) {
+                val style = if (useDarkBars) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+
+            var previousUncensored by remember { mutableStateOf<Boolean?>(null) }
+            var showDarkwebBoot by remember { mutableStateOf(false) }
+
+            LaunchedEffect(loadedSettings?.uncensoredMode) {
+                val current = loadedSettings?.uncensoredMode ?: return@LaunchedEffect
+                if (previousUncensored == false && current) {
+                    showDarkwebBoot = true
+                } else if (!current) {
+                    showDarkwebBoot = false
+                }
+                previousUncensored = current
+            }
+
             AivoTheme(
                 themeMode = settings.themeMode,
-                dynamicColor = settings.dynamicColor
+                dynamicColor = settings.dynamicColor,
+                uncensoredMode = settings.uncensoredMode
             ) {
-                AivoApp(windowSizeClass = windowSizeClass)
+                AivoApp(
+                    windowSizeClass = windowSizeClass,
+                    showDarkwebBoot = showDarkwebBoot,
+                    onDismissDarkwebBoot = { showDarkwebBoot = false }
+                )
             }
         }
     }
