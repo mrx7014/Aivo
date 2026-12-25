@@ -1,0 +1,148 @@
+package com.mrx7014.aivo.ui.screens.settings
+
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.mrx7014.aivo.core.preferences.AppPreferences
+import com.mrx7014.aivo.core.preferences.SearchApiProvider
+import com.mrx7014.aivo.core.preferences.ThemeMode
+import com.mrx7014.aivo.core.preferences.UserSettings
+import com.mrx7014.aivo.data.repository.ProviderRepository
+import com.mrx7014.aivo.domain.model.ProviderConfig
+import com.mrx7014.aivo.domain.model.ProviderPreset
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class SettingsUiState(
+    val providers: List<ProviderConfig> = emptyList(),
+    val settings: UserSettings = UserSettings(),
+    val checkingProviderIds: Set<String> = emptySet(),
+    val statusMessage: String? = null
+)
+
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val providerRepository: ProviderRepository,
+    private val preferences: AppPreferences
+) : ViewModel() {
+
+    private val checkingIds = MutableStateFlow<Set<String>>(emptySet())
+    private val statusMsg = MutableStateFlow<String?>(null)
+
+    val uiState: StateFlow<SettingsUiState> = combine(
+        providerRepository.observeProviders(),
+        preferences.settingsFlow,
+        checkingIds,
+        statusMsg
+    ) { providers, settings, checking, msg ->
+        SettingsUiState(
+            providers = providers,
+            settings = settings,
+            checkingProviderIds = checking,
+            statusMessage = msg
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000),
+        initialValue = SettingsUiState()
+    )
+
+    fun saveProvider(
+        id: String?,
+        name: String,
+        preset: ProviderPreset,
+        baseUrl: String,
+        newApiKey: String?,
+        defaultModel: String,
+        fallbackEnabled: Boolean,
+        priority: Int,
+        setAsActive: Boolean
+    ) {
+        viewModelScope.launch {
+            providerRepository.saveProvider(
+                id = id,
+                name = name,
+                preset = preset,
+                baseUrl = baseUrl,
+                newApiKey = newApiKey,
+                defaultModel = defaultModel,
+                fallbackEnabled = fallbackEnabled,
+                priority = priority,
+                setAsActive = setAsActive
+            )
+        }
+    }
+
+    fun deleteProvider(id: String) {
+        viewModelScope.launch {
+            providerRepository.deleteProvider(id)
+        }
+    }
+
+    fun setActiveProvider(id: String) {
+        viewModelScope.launch {
+            providerRepository.setActiveProvider(id)
+        }
+    }
+
+    fun checkProviderHealth(id: String) {
+        viewModelScope.launch {
+            checkingIds.update { it + id }
+            try {
+                providerRepository.checkHealth(id)
+            } finally {
+                checkingIds.update { it - id }
+            }
+        }
+    }
+
+    fun setThemeMode(mode: ThemeMode) {
+        viewModelScope.launch { preferences.setThemeMode(mode) }
+    }
+
+    fun setDynamicColor(enabled: Boolean) {
+        viewModelScope.launch { preferences.setDynamicColor(enabled) }
+    }
+
+    fun setAppLanguage(languageTag: String) {
+        viewModelScope.launch {
+            preferences.setAppLanguage(languageTag)
+            val locales = if (languageTag == "system") {
+                LocaleListCompat.getEmptyLocaleList()
+            } else {
+                LocaleListCompat.forLanguageTags(languageTag)
+            }
+            AppCompatDelegate.setApplicationLocales(locales)
+        }
+    }
+
+    fun setVoiceLanguage(language: String) {
+        viewModelScope.launch { preferences.setVoiceLanguage(language) }
+    }
+
+    fun setAutoSpeakReplies(enabled: Boolean) {
+        viewModelScope.launch { preferences.setAutoSpeakReplies(enabled) }
+    }
+
+    fun saveSearchConfig(
+        provider: SearchApiProvider,
+        customUrl: String,
+        newApiKey: String?
+    ) {
+        viewModelScope.launch {
+            preferences.setSearchConfig(provider, customUrl, newApiKey)
+        }
+    }
+
+    fun clearStatusMessage() {
+        statusMsg.value = null
+    }
+}

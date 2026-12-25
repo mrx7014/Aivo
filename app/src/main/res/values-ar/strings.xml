@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aivo</string>
+    <string name="app_tagline">تطبيق محادثة ذكاء اصطناعي أصلي ومفتوح المصدر لأندرويد</string>
+
+    <!-- Navigation -->
+    <string name="nav_chats">المحادثات</string>
+    <string name="nav_models">النماذج</string>
+    <string name="nav_personas">الشخصيات</string>
+    <string name="nav_settings">الإعدادات</string>
+
+    <!-- Common -->
+    <string name="action_save">حفظ</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_delete">حذف</string>
+    <string name="action_edit">تعديل</string>
+    <string name="action_copy">نسخ</string>
+    <string name="action_copied">تم النسخ</string>
+    <string name="action_close">إغلاق</string>
+    <string name="action_add">إضافة</string>
+    <string name="action_refresh">تحديث</string>
+    <string name="action_retry">إعادة المحاولة</string>
+    <string name="action_share">مشاركة</string>
+    <string name="action_approve">موافقة</string>
+    <string name="action_dismiss">تجاهل</string>
+    <string name="action_search">بحث</string>
+    <string name="action_clear">مسح</string>
+    <string name="action_back">رجوع</string>
+    <string name="action_open_link">فتح الصفحة</string>
+    <string name="action_use_model">استخدام النموذج</string>
+
+    <!-- Chats Screen -->
+    <string name="chats_title">المحادثات</string>
+    <string name="chats_new">محادثة جديدة</string>
+    <string name="chats_search_hint">ابحث في المحادثات والرسائل</string>
+    <string name="chats_empty_title">ابدأ محادثة هادئة</string>
+    <string name="chats_empty_subtitle">أضف مزوداً متوافقاً مع OpenAI من الإعدادات أو اختر نموذجاً مجانياً موثّقاً للبدء.</string>
+    <string name="chats_pinned_section">مثبّتة</string>
+    <string name="chats_recent_section">الأخيرة</string>
+    <string name="chats_pin">تثبيت</string>
+    <string name="chats_unpin">إلغاء التثبيت</string>
+    <string name="chats_rename">إعادة التسمية</string>
+    <string name="chats_export_md">تصدير بصيغة Markdown</string>
+    <string name="chats_export_json">تصدير بصيغة JSON</string>
+    <string name="chats_delete_confirm_title">حذف المحادثة؟</string>
+    <string name="chats_delete_confirm_body">سيتم حذف سجل هذه المحادثة نهائياً من جهازك.</string>
+    <string name="chats_select_placeholder">اختر محادثة أو ابدأ محادثة جديدة</string>
+
+    <!-- Chat Screen -->
+    <string name="chat_input_placeholder">اكتب رسالتك إلى Aivo…</string>
+    <string name="chat_send">إرسال</string>
+    <string name="chat_stop">إيقاف</string>
+    <string name="chat_regenerate">إعادة التوليد</string>
+    <string name="chat_edit_message">تعديل الرسالة</string>
+    <string name="chat_speak">قراءة بصوت عالٍ</string>
+    <string name="chat_stop_speaking">إيقاف القراءة</string>
+    <string name="chat_voice_input">إدخال صوتي</string>
+    <string name="chat_listening">جارٍ الاستماع…</string>
+    <string name="chat_attach_image">إرفاق صورة</string>
+    <string name="chat_attach_file">إرفاق ملف</string>
+    <string name="chat_activity_button">النشاط</string>
+    <string name="chat_no_provider_title">لم يتم إعداد أي مزود</string>
+    <string name="chat_no_provider_subtitle">أضف مفتاح API لـ NVIDIA أو OpenRouter أو Groq أو Google أو أي نقطة نهاية متوافقة مع OpenAI في الإعدادات.</string>
+    <string name="chat_open_settings">فتح الإعدادات</string>
+    <string name="chat_fallback_banner">تحويل تلقائي: تم الانتقال من %1$s إلى %2$s (%3$s)</string>
+    <string name="chat_reasoning_title">خطوات التفكير</string>
+    <string name="chat_vision_unsupported_warning">قد لا يدعم النموذج المحدد الصور. تحقق من قدرات النموذج أو اختر نموذجاً يدعم الرؤية.</string>
+    <string name="chat_save_as_memory">حفظ في الذاكرة</string>
+    <string name="chat_persona_picker">اختيار الشخصية</string>
+    <string name="chat_model_picker">اختيار المزود والنموذج</string>
+    <string name="chat_default_title">محادثة جديدة</string>
+    <string name="chat_code_language_default">كود</string>
+    <string name="chat_role_user">أنت</string>
+    <string name="chat_role_assistant">Aivo</string>
+    <string name="chat_role_tool">أداة</string>
+
+    <!-- Providers & Settings -->
+    <string name="settings_title">الإعدادات</string>
+    <string name="settings_section_providers">المزودون والتحويل التلقائي</string>
+    <string name="settings_add_provider">إضافة مزود</string>
+    <string name="settings_edit_provider">تعديل المزود</string>
+    <string name="settings_provider_presets">إعدادات جاهزة</string>
+    <string name="settings_provider_name">اسم المزود</string>
+    <string name="settings_provider_base_url">الرابط الأساسي (متوافق مع OpenAI)</string>
+    <string name="settings_provider_api_key">مفتاح API (مشفّر عبر Android Keystore)</string>
+    <string name="settings_provider_api_key_saved">المفتاح مشفّر في Android Keystore. أدخل مفتاحاً جديداً لاستبداله.</string>
+    <string name="settings_provider_default_model">معرّف النموذج الافتراضي</string>
+    <string name="settings_provider_fallback_enabled">تفعيل التحويل التلقائي عند الفشل</string>
+    <string name="settings_provider_priority">أولوية التحويل (الأصغر أولاً)</string>
+    <string name="settings_provider_check_health">فحص الحالة</string>
+    <string name="settings_provider_set_active">تعيين كنشط</string>
+    <string name="settings_provider_active_badge">نشط</string>
+    <string name="settings_provider_status_healthy">متاح · %1$d مللي ثانية</string>
+    <string name="settings_provider_status_degraded">أداء محدود (HTTP %1$d) · %2$d مللي ثانية</string>
+    <string name="settings_provider_status_error">خطأ: %1$s</string>
+    <string name="settings_provider_status_unknown">لم يُفحص بعد</string>
+    <string name="settings_keystore_note">تُشفّر مفاتيح API محلياً عبر Android Keystore AES-256-GCM، ولا تُسجَّل أو تُصدَّر أو تُرفع إلى السحابة مطلقاً.</string>
+
+    <string name="settings_section_appearance">المظهر</string>
+    <string name="settings_theme_mode">السمة</string>
+    <string name="settings_theme_system">النظام</string>
+    <string name="settings_theme_light">فاتح</string>
+    <string name="settings_theme_dark">داكن</string>
+    <string name="settings_theme_amoled">أسود AMOLED</string>
+    <string name="settings_dynamic_color">الألوان الديناميكية (Material You)</string>
+    <string name="settings_language">اللغة</string>
+    <string name="settings_language_system">لغة النظام</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_ar">العربية</string>
+
+    <string name="settings_section_voice">الصوت والنطق</string>
+    <string name="settings_voice_language">لغة الإدخال الصوتي</string>
+    <string name="settings_voice_auto">مطابقة لغة التطبيق</string>
+    <string name="settings_voice_auto_speak">قراءة الردود تلقائياً</string>
+
+    <string name="settings_section_tools">الأدوات والتكاملات</string>
+    <string name="settings_search_api_provider">واجهة بحث الويب</string>
+    <string name="settings_search_api_none">معطّل</string>
+    <string name="settings_search_api_tavily">واجهة Tavily Search</string>
+    <string name="settings_search_api_brave">واجهة Brave Search</string>
+    <string name="settings_search_api_serper">واجهة Serper.dev</string>
+    <string name="settings_search_api_custom">نقطة نهاية JSON مخصصة</string>
+    <string name="settings_search_api_url">رابط نقطة البحث المخصصة</string>
+    <string name="settings_search_api_key">مفتاح واجهة البحث (مشفّر)</string>
+    <string name="settings_termux_status">تكامل Termux RUN_COMMAND</string>
+    <string name="settings_termux_installed">تم اكتشاف Termux. تتطلب الأوامر دائماً نقرتك الصريحة للتنفيذ.</string>
+    <string name="settings_termux_not_installed">لم يُكتشف Termux. ثبّت Termux من F-Droid أو GitHub وفعّل allow-external-apps=true في ملف ~/.termux/termux.properties.</string>
+
+    <string name="settings_section_memory">الذاكرة والخصوصية</string>
+    <string name="settings_manage_memories">إدارة الذكريات المحفوظة</string>
+    <string name="settings_privacy_note">بدون أي تتبع أو تحليلات أو حزم خارجية. تبقى جميع محادثاتك وذكرياتك على جهازك فقط.</string>
+
+    <!-- Models Screen -->
+    <string name="models_title">النماذج</string>
+    <string name="models_tab_free">مجانية موثّقة</string>
+    <string name="models_tab_browse">المتصفح المباشر</string>
+    <string name="models_tab_favorites">المفضلة</string>
+    <string name="models_search_hint">ابحث بالاسم أو المعرّف</string>
+    <string name="models_checked_date">تاريخ التحقق من التوفر والفئة المجانية: %1$s</string>
+    <string name="models_free_policy_note">لا يصنّف Aivo أي نموذج كمجاني إلا بعد تأكيد السعر الصفري أو الفئة المجانية الرسمية. راجع حدود الاستخدام لدى كل مزود.</string>
+    <string name="models_fetch_live">جلب /models</string>
+    <string name="models_empty_live">اختر مزوداً واضغط جلب /models لتحميل القائمة المباشرة.</string>
+    <string name="models_empty_favorites">أضف نجمة لأي نموذج لتثبيته هنا للوصول السريع.</string>
+    <string name="models_category_general">عام</string>
+    <string name="models_category_coding">برمجة</string>
+    <string name="models_category_reasoning">استدلال</string>
+    <string name="models_category_vision">رؤية</string>
+    <string name="models_category_fast">سريع</string>
+    <string name="models_badge_free">مجاني</string>
+    <string name="models_badge_vision">رؤية</string>
+    <string name="models_badge_tools">أدوات</string>
+    <string name="models_badge_reasoning">استدلال</string>
+    <string name="models_selected_toast">تم تعيين النموذج النشط إلى %1$s</string>
+    <string name="models_category_all">الكل</string>
+    <string name="models_live_verify_openrouter">تحقّق من OpenRouter الآن</string>
+    <string name="models_live_verified_now">مؤكَّد بسعر 0$ مباشرة الآن</string>
+    <string name="models_live_not_confirmed">غير مؤكَّد مجانياً في آخر فحص مباشر</string>
+    <string name="models_provider_missing_title">أضف مزوّد %1$s أولاً</string>
+    <string name="models_provider_missing_body">لم تقم بإعداد مزوّد %1$s بعد. افتح الإعدادات لإضافة المزوّد ومفتاح API الخاص به، ثم اختر %2$s.</string>
+    <string name="models_verification_source">المصدر</string>
+    <string name="models_context_tokens">%1$dK سياق</string>
+    <string name="models_filter_free_only">مجاني فقط</string>
+    <string name="models_filter_vision_only">رؤية</string>
+    <string name="models_filter_tools_only">أدوات</string>
+    <string name="models_count_loaded">%1$d نموذج</string>
+    <string name="chat_browse_models">تصفح النماذج…</string>
+
+    <!-- Personas Screen -->
+    <string name="personas_title">الشخصيات</string>
+    <string name="personas_new">شخصية جديدة</string>
+    <string name="personas_edit">تعديل الشخصية</string>
+    <string name="personas_name">الاسم</string>
+    <string name="personas_avatar">رمز الصورة</string>
+    <string name="personas_identity">الهوية (الدور والأسلوب)</string>
+    <string name="personas_user_info">معلومات عنك</string>
+    <string name="personas_abilities">القدرات والإرشادات</string>
+    <string name="personas_temperature">درجة الإبداع (Temperature): %1$.2f</string>
+    <string name="personas_allowed_tools">الأدوات المسموح بها</string>
+    <string name="personas_system_prompt_preview">معاينة موجّه النظام الكامل</string>
+    <string name="personas_active_badge">نشطة</string>
+    <string name="personas_set_active">تعيين كنشطة</string>
+    <string name="personas_delete_confirm_title">حذف الشخصية؟</string>
+    <string name="personas_delete_confirm_body">هل تريد حذف \"%1$s\" من هذا الجهاز؟</string>
+    <string name="tool_calculator">الآلة الحاسبة</string>
+    <string name="tool_web_search">بحث الويب</string>
+    <string name="tool_url_reader">قارئ الروابط</string>
+    <string name="tool_memory_propose">اقتراح ذاكرة</string>
+    <string name="tool_termux_propose">اقتراح أمر Termux</string>
+
+    <!-- Memory Screen & Approval Card -->
+    <string name="memory_title">الذاكرة</string>
+    <string name="memory_add">إضافة ذاكرة</string>
+    <string name="memory_edit">تعديل الذاكرة</string>
+    <string name="memory_empty">لا توجد ذكريات محفوظة بعد. لا يحفظ Aivo أي ذاكرة إلا بعد موافقتك الصريحة.</string>
+    <string name="memory_hint">معلومة أو تفضيل للتذكّر</string>
+    <string name="memory_category">التصنيف (اختياري)</string>
+    <string name="memory_approval_title">ذاكرة مقترحة</string>
+    <string name="memory_approval_subtitle">راجع النص أو عدّله قبل الحفظ في الذاكرة المحلية:</string>
+    <string name="memory_approved_badge">محفوظة في الذاكرة</string>
+    <string name="memory_dismissed_badge">تم التجاهل</string>
+    <string name="memory_saved_toast">تم الحفظ في الذاكرة المحلية</string>
+    <string name="voice_unavailable">خدمة التعرف على الصوت غير متاحة على هذا الجهاز.</string>
+    <string name="voice_permission_needed">يلزم منح إذن الميكروفون لاستخدام الإدخال الصوتي.</string>
+    <string name="attachment_binary_unsupported">لا يمكن قراءة الملفات الثنائية كنص. أرفق صورة أو ملفاً نصياً/برمجياً.</string>
+    <string name="attachment_read_error">تعذّرت قراءة الملف المرفق.</string>
+    <string name="attachment_remove">إزالة المرفق</string>
+
+    <!-- Termux Approval Card -->
+    <string name="termux_card_title">أمر Termux مقترح</string>
+    <string name="termux_card_subtitle">راجع الأمر بالكامل بعناية. لا ينفّذ Aivo أي أمر تلقائياً مطلقاً.</string>
+    <string name="termux_card_workdir">مجلد العمل: %1$s</string>
+    <string name="termux_card_reason">السبب: %1$s</string>
+    <string name="termux_card_warning">تحذير: يطابق هذا الأمر نمطاً عالي الخطورة (حذف ملفات أو صلاحيات أو تشغيل سكربت عن بُعد). افحص كل حرف قبل التنفيذ.</string>
+    <string name="termux_run_button">تشغيل في Termux</string>
+    <string name="termux_executed_badge">أُرسل إلى Termux</string>
+    <string name="termux_result_exit">رمز الخروج: %1$d</string>
+    <string name="termux_permission_needed">يلزم منح إذن Termux RUN_COMMAND قبل تشغيل الأوامر.</string>
+    <string name="termux_external_apps_hint">إذا رفض Termux الأمر، فعّل allow-external-apps=true داخل ~/.termux/termux.properties ثم أعد تشغيل Termux.</string>
+    <string name="termux_not_installed_toast">تطبيق Termux غير مثبّت على هذا الجهاز.</string>
+    <string name="termux_dismissed_badge">تم التجاهل</string>
+    <string name="termux_run_again_button">تشغيل مجدداً في Termux</string>
+    <string name="chat_tools_used">الأدوات المستخدمة (%1$d)</string>
+
+    <!-- Activity Bottom Sheet -->
+    <string name="activity_title">سجل النشاط الطرفي</string>
+    <string name="activity_empty">لا توجد أحداث شبكة أو أدوات أو استدلال مسجّلة بعد.</string>
+    <string name="activity_clear">مسح السجل</string>
+    <string name="activity_copy_log">نسخ السجل المنقّح</string>
+    <string name="activity_filter_all">الكل</string>
+    <string name="activity_filter_network">الشبكة</string>
+    <string name="activity_filter_tools">الأدوات</string>
+    <string name="activity_filter_reasoning">التفكير</string>
+    <string name="activity_filter_errors">الأخطاء</string>
+</resources>

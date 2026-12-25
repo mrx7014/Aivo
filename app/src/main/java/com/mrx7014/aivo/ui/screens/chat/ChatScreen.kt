@@ -1,0 +1,1541 @@
+package com.mrx7014.aivo.ui.screens.chat
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.StopCircle
+import androidx.compose.material.icons.rounded.SwapHoriz
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil3.compose.AsyncImage
+import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.voice.VoiceController
+import com.mrx7014.aivo.domain.model.AttachmentType
+import com.mrx7014.aivo.domain.model.ChatMessage
+import com.mrx7014.aivo.domain.model.MemoryProposal
+import com.mrx7014.aivo.domain.model.MessageAttachment
+import com.mrx7014.aivo.domain.model.MessageRole
+import com.mrx7014.aivo.domain.model.ProposalStatus
+import com.mrx7014.aivo.domain.model.TermuxProposal
+import com.mrx7014.aivo.domain.model.ToolCallRecord
+import com.mrx7014.aivo.tools.TermuxCommandPolicy
+import com.mrx7014.aivo.tools.TermuxLaunchResult
+import com.mrx7014.aivo.ui.components.ActivityBottomSheet
+import com.mrx7014.aivo.ui.components.MarkdownText
+import java.io.File
+import java.util.Locale
+
+@Composable
+fun ChatScreen(
+    conversationId: String?,
+    showBackButton: Boolean,
+    onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenModels: () -> Unit = {},
+    onConversationCreated: ((String) -> Unit)? = null,
+    viewModel: ChatViewModel = hiltViewModel()
+) {
+    LaunchedEffect(conversationId) {
+        viewModel.loadConversation(conversationId)
+    }
+
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val activityEvents by viewModel.activityEvents.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val listState = rememberLazyListState()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    var inputText by remember { mutableStateOf("") }
+    var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var manualMemoryDraft by remember { mutableStateOf<String?>(null) }
+    var providerMenuExpanded by remember { mutableStateOf(false) }
+    var personaMenuExpanded by remember { mutableStateOf(false) }
+    var attachMenuExpanded by remember { mutableStateOf(false) }
+    var showActivitySheet by remember { mutableStateOf(false) }
+
+    val voiceController = remember(context) {
+        VoiceController(context) { transcript ->
+            inputText = if (inputText.isBlank()) transcript else "$inputText $transcript"
+        }
+    }
+    DisposableEffect(voiceController) {
+        onDispose { voiceController.release() }
+    }
+    val voiceState by voiceController.state.collectAsStateWithLifecycle()
+
+    val imagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) viewModel.attachImage(uri)
+    }
+
+    val filePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.attachFile(uri)
+    }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            voiceController.startListening(state.voiceLanguage, Locale.getDefault())
+        }
+    }
+
+    val termuxPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ ->
+        // Intentional: never auto-run after permission grant; user taps "Run in Termux" explicitly.
+    }
+
+    val binaryErrorMsg = stringResource(R.string.attachment_binary_unsupported)
+    val readErrorMsg = stringResource(R.string.attachment_read_error)
+    val memorySavedMsg = stringResource(R.string.memory_saved_toast)
+    val voiceUnavailableMsg = stringResource(R.string.voice_unavailable)
+    val voicePermissionMsg = stringResource(R.string.voice_permission_needed)
+    val termuxMissingMsg = stringResource(R.string.termux_not_installed_toast)
+    val termuxPermMsg = stringResource(R.string.termux_permission_needed)
+    val termuxHintMsg = stringResource(R.string.termux_external_apps_hint)
+
+    LaunchedEffect(state.notice, state.customNoticeText) {
+        val notice = state.notice ?: return@LaunchedEffect
+        val text = when (notice) {
+            ChatNotice.ATTACHMENT_BINARY_UNSUPPORTED -> binaryErrorMsg
+            ChatNotice.ATTACHMENT_READ_ERROR -> readErrorMsg
+            ChatNotice.MEMORY_SAVED -> memorySavedMsg
+            ChatNotice.TERMUX_NOT_INSTALLED -> termuxMissingMsg
+            ChatNotice.TERMUX_PERMISSION_REQUIRED -> termuxPermMsg
+            ChatNotice.TERMUX_EXTERNAL_APPS_HINT -> state.customNoticeText?.let { "$it — $termuxHintMsg" } ?: termuxHintMsg
+        }
+        snackbarHostState.showSnackbar(text)
+        viewModel.consumeNotice()
+    }
+
+    LaunchedEffect(voiceState.errorMessage) {
+        val err = voiceState.errorMessage ?: return@LaunchedEffect
+        val msg = when (err) {
+            "UNAVAILABLE" -> voiceUnavailableMsg
+            "PERMISSION" -> voicePermissionMsg
+            else -> err
+        }
+        snackbarHostState.showSnackbar(msg)
+        voiceController.clearError()
+    }
+
+    LaunchedEffect(state.autoSpeakCandidate?.id) {
+        val candidate = state.autoSpeakCandidate ?: return@LaunchedEffect
+        if (state.autoSpeakReplies) {
+            voiceController.speak(candidate.id, candidate.content, state.voiceLanguage)
+        }
+        viewModel.consumeAutoSpeakCandidate()
+    }
+
+    LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content?.length) {
+        if (state.messages.isNotEmpty()) {
+            listState.animateScrollToItem(state.messages.lastIndex)
+        }
+    }
+
+    val hasPendingImage = state.pendingAttachments.any { it.type == AttachmentType.IMAGE }
+
+    Scaffold(
+        modifier = Modifier.imePadding(),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                navigationIcon = {
+                    if (showBackButton) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.action_back)
+                            )
+                        }
+                    }
+                },
+                title = {
+                    Column(
+                        modifier = Modifier.clickable(enabled = state.providers.isNotEmpty()) {
+                            providerMenuExpanded = true
+                        }
+                    ) {
+                        Text(
+                            text = state.conversation?.title ?: stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val subtitle = if (state.selectedProvider != null) {
+                            "${state.selectedProvider?.name} · ${state.selectedModelId.ifBlank { "—" }}"
+                        } else {
+                            stringResource(R.string.chat_no_provider_title)
+                        }
+                        Text(
+                            text = subtitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        DropdownMenu(
+                            expanded = providerMenuExpanded,
+                            onDismissRequest = { providerMenuExpanded = false }
+                        ) {
+                            state.providers.forEach { provider ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Column {
+                                            Text(provider.name, style = MaterialTheme.typography.labelLarge)
+                                            Text(
+                                                provider.defaultModel.ifBlank { provider.preset.suggestedDefaultModel },
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        providerMenuExpanded = false
+                                        viewModel.selectProviderAndModel(
+                                            provider.id,
+                                            provider.defaultModel.ifBlank { provider.preset.suggestedDefaultModel }
+                                        )
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(R.string.chat_browse_models),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                },
+                                onClick = {
+                                    providerMenuExpanded = false
+                                    onOpenModels()
+                                }
+                            )
+                        }
+                    }
+                },
+                actions = {
+                    IconButton(onClick = { showActivitySheet = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.Terminal,
+                            contentDescription = stringResource(R.string.chat_activity_button)
+                        )
+                    }
+                    if (state.personas.isNotEmpty()) {
+                        Box {
+                            Surface(
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier
+                                    .padding(end = 8.dp)
+                                    .clickable { personaMenuExpanded = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Text(
+                                        text = state.selectedPersona?.avatar ?: "✦",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                    Text(
+                                        text = state.selectedPersona?.name ?: stringResource(R.string.app_name),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            DropdownMenu(
+                                expanded = personaMenuExpanded,
+                                onDismissRequest = { personaMenuExpanded = false }
+                            ) {
+                                state.personas.forEach { persona ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                Text(persona.avatar)
+                                                Column {
+                                                    Text(persona.name, style = MaterialTheme.typography.labelLarge)
+                                                    Text(
+                                                        stringResource(R.string.personas_temperature, persona.temperature),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        onClick = {
+                                            personaMenuExpanded = false
+                                            viewModel.selectPersona(persona.id)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = 2.dp
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    if (state.isStreaming || state.isProcessingAttachment) {
+                        LinearWavyProgressIndicator(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 2.dp)
+                        )
+                    }
+
+                    AnimatedVisibility(visible = voiceState.isListening) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Mic,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = voiceState.partialTranscript.ifBlank {
+                                        stringResource(R.string.chat_listening)
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = voiceController::stopListening) {
+                                    Text(stringResource(R.string.chat_stop))
+                                }
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(visible = hasPendingImage && !state.selectedModelSupportsVision) {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 4.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.chat_vision_unsupported_warning),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                        }
+                    }
+
+                    AnimatedVisibility(visible = state.pendingAttachments.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            state.pendingAttachments.forEach { att ->
+                                PendingAttachmentChip(
+                                    attachment = att,
+                                    onRemove = { viewModel.removePendingAttachment(att.id) }
+                                )
+                            }
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box {
+                            IconButton(
+                                onClick = { attachMenuExpanded = true },
+                                enabled = !state.isStreaming && state.providers.isNotEmpty()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AttachFile,
+                                    contentDescription = stringResource(R.string.chat_attach_file)
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = attachMenuExpanded,
+                                onDismissRequest = { attachMenuExpanded = false }
+                            ) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chat_attach_image)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
+                                    onClick = {
+                                        attachMenuExpanded = false
+                                        imagePickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.chat_attach_file)) },
+                                    leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
+                                    onClick = {
+                                        attachMenuExpanded = false
+                                        filePickerLauncher.launch(arrayOf("text/*", "application/json", "*/*"))
+                                    }
+                                )
+                            }
+                        }
+
+                        IconButton(
+                            onClick = {
+                                if (voiceState.isListening) {
+                                    voiceController.stopListening()
+                                } else {
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.RECORD_AUDIO
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) {
+                                        voiceController.startListening(state.voiceLanguage, Locale.getDefault())
+                                    } else {
+                                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                }
+                            },
+                            enabled = !state.isStreaming
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Mic,
+                                contentDescription = stringResource(R.string.chat_voice_input),
+                                tint = if (voiceState.isListening) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
+
+                        OutlinedTextField(
+                            value = inputText,
+                            onValueChange = { inputText = it },
+                            placeholder = { Text(stringResource(R.string.chat_input_placeholder)) },
+                            shape = RoundedCornerShape(26.dp),
+                            maxLines = 6,
+                            modifier = Modifier.weight(1f)
+                        )
+
+                        Spacer(modifier = Modifier.width(2.dp))
+
+                        if (state.isStreaming) {
+                            FilledIconButton(
+                                onClick = viewModel::stopStreaming,
+                                shape = CircleShape,
+                                colors = IconButtonDefaults.filledIconButtonColors(
+                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                                ),
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Stop,
+                                    contentDescription = stringResource(R.string.chat_stop)
+                                )
+                            }
+                        } else {
+                            FilledIconButton(
+                                onClick = {
+                                    val msg = inputText
+                                    inputText = ""
+                                    voiceController.stopListening()
+                                    viewModel.sendMessage(
+                                        text = msg,
+                                        onConversationCreated = onConversationCreated
+                                    )
+                                },
+                                enabled = (inputText.isNotBlank() || state.pendingAttachments.isNotEmpty()) &&
+                                    state.providers.isNotEmpty(),
+                                shape = CircleShape,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = stringResource(R.string.chat_send)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    ) { innerPadding ->
+        if (state.providers.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Card(
+                    shape = RoundedCornerShape(28.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(44.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.chat_no_provider_title),
+                            style = MaterialTheme.typography.titleLarge
+                        )
+                        Text(
+                            text = stringResource(R.string.chat_no_provider_subtitle),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FilledTonalButton(onClick = onOpenSettings) {
+                            Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.chat_open_settings))
+                        }
+                    }
+                }
+            }
+        } else if (state.messages.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(32.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(64.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = state.selectedPersona?.avatar ?: "✦",
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                        }
+                    }
+                    Text(
+                        text = state.selectedPersona?.name ?: stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.headlineMedium
+                    )
+                    Text(
+                        text = stringResource(R.string.app_tagline),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                items(state.messages, key = { it.id }) { msg ->
+                    ChatMessageBubble(
+                        message = msg,
+                        isStreaming = state.isStreaming,
+                        isSpeaking = voiceState.speakingMessageId == msg.id,
+                        onEditUserMessage = { editingMessage = msg },
+                        onRegenerate = { viewModel.regenerateMessage(msg) },
+                        onToggleSpeak = {
+                            if (voiceState.speakingMessageId == msg.id) {
+                                voiceController.stopSpeaking()
+                            } else {
+                                voiceController.speak(msg.id, msg.content, state.voiceLanguage)
+                            }
+                        },
+                        onSaveAsMemory = { manualMemoryDraft = msg.content.take(400) },
+                        onApproveMemoryProposal = { proposalId, content, category ->
+                            viewModel.approveMemoryProposal(msg.id, proposalId, content, category)
+                        },
+                        onDismissMemoryProposal = { proposalId ->
+                            viewModel.dismissMemoryProposal(msg.id, proposalId)
+                        },
+                        onRunTermuxProposal = { proposal ->
+                            val launchResult = viewModel.runTermuxProposalOnUserTap(
+                                conversationId = msg.conversationId,
+                                messageId = msg.id,
+                                proposal = proposal
+                            )
+                            if (launchResult == TermuxLaunchResult.PermissionRequired) {
+                                termuxPermissionLauncher.launch(TermuxCommandPolicy.PERMISSION_RUN_COMMAND)
+                            }
+                        },
+                        onDismissTermuxProposal = { proposalId ->
+                            viewModel.dismissTermuxProposal(msg.id, proposalId)
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showActivitySheet) {
+        ActivityBottomSheet(
+            events = activityEvents,
+            onCopyLog = viewModel::formatSanitizedActivityLog,
+            onClear = viewModel::clearActivityLog,
+            onDismiss = { showActivitySheet = false }
+        )
+    }
+
+    editingMessage?.let { msg ->
+        var editedText by remember(msg.id) { mutableStateOf(msg.content) }
+        AlertDialog(
+            onDismissRequest = { editingMessage = null },
+            title = { Text(stringResource(R.string.chat_edit_message)) },
+            text = {
+                OutlinedTextField(
+                    value = editedText,
+                    onValueChange = { editedText = it },
+                    maxLines = 8,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.editUserMessageAndResend(msg, editedText)
+                        editingMessage = null
+                    },
+                    enabled = editedText.isNotBlank()
+                ) {
+                    Text(stringResource(R.string.chat_send))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { editingMessage = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+
+    manualMemoryDraft?.let { initialText ->
+        var memText by remember(initialText) { mutableStateOf(initialText) }
+        var memCategory by remember(initialText) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { manualMemoryDraft = null },
+            title = { Text(stringResource(R.string.memory_approval_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.memory_approval_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    OutlinedTextField(
+                        value = memText,
+                        onValueChange = { memText = it },
+                        label = { Text(stringResource(R.string.memory_hint)) },
+                        minLines = 2,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = memCategory,
+                        onValueChange = { memCategory = it },
+                        label = { Text(stringResource(R.string.memory_category)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.saveManualMemory(memText, memCategory)
+                        manualMemoryDraft = null
+                    },
+                    enabled = memText.isNotBlank()
+                ) {
+                    Text(stringResource(R.string.action_approve))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { manualMemoryDraft = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun PendingAttachmentChip(
+    attachment: MessageAttachment,
+    onRemove: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (attachment.type == AttachmentType.IMAGE && attachment.localPathOrUri.isNotBlank()) {
+                AsyncImage(
+                    model = File(attachment.localPathOrUri),
+                    contentDescription = attachment.displayName,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Rounded.Description,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            }
+            Text(
+                text = attachment.displayName,
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 120.dp)
+            )
+            IconButton(
+                onClick = onRemove,
+                modifier = Modifier.size(24.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = stringResource(R.string.attachment_remove),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChatMessageBubble(
+    message: ChatMessage,
+    isStreaming: Boolean,
+    isSpeaking: Boolean,
+    onEditUserMessage: () -> Unit,
+    onRegenerate: () -> Unit,
+    onToggleSpeak: () -> Unit,
+    onSaveAsMemory: () -> Unit,
+    onApproveMemoryProposal: (proposalId: String, content: String, category: String) -> Unit,
+    onDismissMemoryProposal: (proposalId: String) -> Unit,
+    onRunTermuxProposal: (TermuxProposal) -> Unit,
+    onDismissTermuxProposal: (proposalId: String) -> Unit
+) {
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    val isUser = message.role == MessageRole.USER
+    var reasoningExpanded by remember(message.id) { mutableStateOf(false) }
+    var toolsExpanded by remember(message.id) { mutableStateOf(false) }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
+    ) {
+        message.fallbackNotice?.let { fb ->
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                modifier = Modifier.padding(bottom = 6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SwapHoriz,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.chat_fallback_banner,
+                            fb.fromProviderName,
+                            fb.toProviderName,
+                            fb.reason
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer
+                    )
+                }
+            }
+        }
+
+        if (!isUser && !message.reasoning.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .clickable { reasoningExpanded = !reasoningExpanded }
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chat_reasoning_title),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Icon(
+                            imageVector = if (reasoningExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null
+                        )
+                    }
+                    AnimatedVisibility(visible = reasoningExpanded) {
+                        Text(
+                            text = message.reasoning,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(top = 8.dp)
+                        )
+                    }
+                }
+            }
+        }
+
+        if (!isUser && message.toolCalls.isNotEmpty()) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxWidth()
+                    .padding(bottom = 6.dp)
+                    .clickable { toolsExpanded = !toolsExpanded }
+            ) {
+                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Build,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.chat_tools_used, message.toolCalls.size),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Icon(
+                            imageVector = if (toolsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null
+                        )
+                    }
+                    AnimatedVisibility(visible = toolsExpanded) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            message.toolCalls.forEach { tc ->
+                                ToolCallItem(tc)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Surface(
+            shape = if (isUser) {
+                RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 24.dp, bottomEnd = 6.dp)
+            } else {
+                RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 24.dp)
+            },
+            color = when {
+                message.isError -> MaterialTheme.colorScheme.errorContainer
+                isUser -> MaterialTheme.colorScheme.primaryContainer
+                else -> MaterialTheme.colorScheme.surfaceContainerLow
+            },
+            modifier = Modifier.widthIn(max = 680.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (message.attachments.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        message.attachments.forEach { att ->
+                            if (att.type == AttachmentType.IMAGE && att.localPathOrUri.isNotBlank()) {
+                                AsyncImage(
+                                    model = File(att.localPathOrUri),
+                                    contentDescription = att.displayName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(140.dp)
+                                        .clip(RoundedCornerShape(16.dp))
+                                )
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHigh
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Description,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = att.displayName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                val textColor = when {
+                    message.isError -> MaterialTheme.colorScheme.onErrorContainer
+                    isUser -> MaterialTheme.colorScheme.onPrimaryContainer
+                    else -> MaterialTheme.colorScheme.onSurface
+                }
+
+                if (message.content.isNotEmpty()) {
+                    if (isUser) {
+                        Text(
+                            text = message.content,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = textColor
+                        )
+                    } else {
+                        MarkdownText(
+                            markdown = message.content,
+                            textColor = textColor
+                        )
+                    }
+                } else if (message.isStreaming) {
+                    Text(
+                        text = "…",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                if (!message.isStreaming) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (!isUser && !message.modelId.isNullOrBlank()) {
+                            Text(
+                                text = buildString {
+                                    append(message.modelId)
+                                    message.latencyMs?.let { append(" · ${it}ms") }
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                        }
+                        if (!isUser && message.content.isNotBlank()) {
+                            IconButton(
+                                onClick = onToggleSpeak,
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isSpeaking) Icons.Rounded.StopCircle else Icons.AutoMirrored.Rounded.VolumeUp,
+                                    contentDescription = stringResource(
+                                        if (isSpeaking) R.string.chat_stop_speaking else R.string.chat_speak
+                                    ),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        if (message.content.isNotBlank()) {
+                            IconButton(
+                                onClick = onSaveAsMemory,
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.BookmarkAdd,
+                                    contentDescription = stringResource(R.string.chat_save_as_memory),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                        IconButton(
+                            onClick = { clipboard.setText(AnnotatedString(message.content)) },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ContentCopy,
+                                contentDescription = stringResource(R.string.action_copy),
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                        if (isUser) {
+                            IconButton(
+                                onClick = onEditUserMessage,
+                                enabled = !isStreaming,
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Edit,
+                                    contentDescription = stringResource(R.string.chat_edit_message),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        } else {
+                            IconButton(
+                                onClick = onRegenerate,
+                                enabled = !isStreaming,
+                                modifier = Modifier.size(30.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = stringResource(R.string.chat_regenerate),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (message.memoryProposals.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            message.memoryProposals.forEach { proposal ->
+                MemoryProposalCard(
+                    proposal = proposal,
+                    onApprove = { content, category ->
+                        onApproveMemoryProposal(proposal.id, content, category)
+                    },
+                    onDismiss = { onDismissMemoryProposal(proposal.id) }
+                )
+            }
+        }
+
+        if (message.termuxProposals.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            message.termuxProposals.forEach { proposal ->
+                TermuxProposalCard(
+                    proposal = proposal,
+                    onRun = { onRunTermuxProposal(proposal) },
+                    onDismiss = { onDismissTermuxProposal(proposal.id) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolCallItem(record: ToolCallRecord) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Surface(
+            shape = RoundedCornerShape(10.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = "${record.name} · ${record.durationMs}ms" + if (record.isError) " [ERR]" else "",
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = if (record.isError) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = record.argumentsJson.take(240),
+                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (record.resultSummary.isNotBlank()) {
+                    Text(
+                        text = record.resultSummary.take(240),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 4,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TermuxProposalCard(
+    proposal: TermuxProposal,
+    onRun: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        modifier = Modifier
+            .widthIn(max = 680.dp)
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Terminal,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.termux_card_title),
+                    style = MaterialTheme.typography.titleSmall
+                )
+            }
+
+            Text(
+                text = stringResource(R.string.termux_card_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            // Always show the FULL exact command in LTR monospace terminal styling
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF0E1515),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "$ ${proposal.fullCommandLine()}",
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                            lineHeight = 19.sp
+                        ),
+                        color = Color(0xFF8FF2E8),
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(12.dp)
+                    )
+                }
+            }
+
+            if (proposal.workdir.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.termux_card_workdir, proposal.workdir),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (proposal.reason.isNotBlank()) {
+                Text(
+                    text = stringResource(R.string.termux_card_reason, proposal.reason),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+            }
+
+            if (proposal.isHighRisk) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.errorContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Warning,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.termux_card_warning),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+
+            if (proposal.status == ProposalStatus.DISMISSED) {
+                Text(
+                    text = stringResource(R.string.termux_dismissed_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = onRun,
+                        colors = if (proposal.isHighRisk) {
+                            ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.error,
+                                contentColor = MaterialTheme.colorScheme.onError
+                            )
+                        } else {
+                            ButtonDefaults.buttonColors()
+                        }
+                    ) {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            stringResource(
+                                if (proposal.status == ProposalStatus.PENDING) R.string.termux_run_button
+                                else R.string.termux_run_again_button
+                            )
+                        )
+                    }
+                    if (proposal.status == ProposalStatus.PENDING) {
+                        TextButton(onClick = onDismiss) {
+                            Text(stringResource(R.string.action_dismiss))
+                        }
+                    }
+                }
+            }
+
+            if (proposal.status == ProposalStatus.APPROVED) {
+                Text(
+                    text = stringResource(R.string.termux_executed_badge),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            proposal.exitCode?.let { code ->
+                Text(
+                    text = stringResource(R.string.termux_result_exit, code),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = if (code == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
+                )
+            }
+
+            if (proposal.stdout.isNotBlank() || proposal.stderr.isNotBlank()) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF0E1515),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (proposal.stdout.isNotBlank()) {
+                                Text(
+                                    text = proposal.stdout.take(2500),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp
+                                    ),
+                                    color = Color(0xFFDCE6E4)
+                                )
+                            }
+                            if (proposal.stderr.isNotBlank()) {
+                                Text(
+                                    text = proposal.stderr.take(1500),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp
+                                    ),
+                                    color = Color(0xFFFF8A80)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryProposalCard(
+    proposal: MemoryProposal,
+    onApprove: (content: String, category: String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var editedContent by remember(proposal.id, proposal.content) { mutableStateOf(proposal.content) }
+    var editedCategory by remember(proposal.id, proposal.category) { mutableStateOf(proposal.category) }
+
+    Card(
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+        modifier = Modifier
+            .widthIn(max = 680.dp)
+            .fillMaxWidth()
+            .padding(top = 4.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Psychology,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = stringResource(R.string.memory_approval_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+
+            when (proposal.status) {
+                ProposalStatus.PENDING -> {
+                    Text(
+                        text = stringResource(R.string.memory_approval_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    OutlinedTextField(
+                        value = editedContent,
+                        onValueChange = { editedContent = it },
+                        minLines = 1,
+                        maxLines = 4,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = editedCategory,
+                        onValueChange = { editedCategory = it },
+                        label = { Text(stringResource(R.string.memory_category)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { onApprove(editedContent, editedCategory) },
+                            enabled = editedContent.isNotBlank()
+                        ) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.action_approve))
+                        }
+                        TextButton(onClick = onDismiss) {
+                            Text(stringResource(R.string.action_dismiss))
+                        }
+                    }
+                }
+                ProposalStatus.APPROVED -> {
+                    Text(
+                        text = proposal.content,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    Text(
+                        text = stringResource(R.string.memory_approved_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+                else -> {
+                    Text(
+                        text = stringResource(R.string.memory_dismissed_badge),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+}

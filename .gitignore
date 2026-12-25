@@ -1,0 +1,37 @@
+# Gradle & Build
+.gradle/
+build/
+**/build/
+local.properties
+
+# Android Studio / IntelliJ
+.idea/
+*.iml
+*.ipr
+*.iws
+.navigation/
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing & Secrets (NEVER commit keys or secrets)
+*.jks
+*.keystore
+*.p12
+*.pem
+*.key
+keystore.properties
+signing.properties
+.env
+.env.*
+secrets.properties
+google-services.json
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log
+*.hprof
+*.apk
+*.aab
+*.ap_

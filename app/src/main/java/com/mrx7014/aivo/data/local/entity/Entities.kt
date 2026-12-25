@@ -1,0 +1,102 @@
+package com.mrx7014.aivo.data.local.entity
+
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "providers")
+data class ProviderEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val preset: String,
+    val baseUrl: String,
+    val encryptedApiKey: String,
+    val defaultModel: String,
+    val fallbackEnabled: Boolean,
+    val priority: Int,
+    val healthStatus: String,
+    val lastLatencyMs: Long?,
+    val lastHttpStatus: Int?,
+    val lastError: String?,
+    val lastCheckedAt: Long?
+)
+
+@Entity(tableName = "conversations")
+data class ConversationEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val providerId: String?,
+    val modelId: String?,
+    val personaId: String?,
+    val isPinned: Boolean,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val lastMessagePreview: String
+)
+
+@Entity(
+    tableName = "messages",
+    foreignKeys = [
+        ForeignKey(
+            entity = ConversationEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["conversationId"],
+            onDelete = ForeignKey.CASCADE
+        )
+    ],
+    indices = [Index(value = ["conversationId", "createdAt"])]
+)
+data class MessageEntity(
+    @PrimaryKey val id: String,
+    val conversationId: String,
+    val role: String,
+    val content: String,
+    val reasoning: String?,
+    val providerName: String?,
+    val modelId: String?,
+    val latencyMs: Long?,
+    val attachmentsJson: String,
+    val toolCallsJson: String,
+    val termuxProposalsJson: String,
+    val memoryProposalsJson: String,
+    val fallbackNoticeJson: String?,
+    val isError: Boolean,
+    val createdAt: Long
+)
+
+@Entity(tableName = "favorite_models", primaryKeys = ["providerPreset", "modelId"])
+data class FavoriteModelEntity(
+    val providerPreset: String,
+    val modelId: String,
+    val displayName: String,
+    val modelPageUrl: String,
+    val supportsVision: Boolean,
+    val isFreeConfirmed: Boolean,
+    val verifiedDate: String?,
+    val addedAt: Long
+)
+
+@Entity(tableName = "personas")
+data class PersonaEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val avatar: String,
+    val identity: String,
+    val userInfo: String,
+    val abilities: String,
+    val allowedToolsCsv: String,
+    val temperature: Float,
+    val isDefault: Boolean,
+    val createdAt: Long
+)
+
+@Entity(tableName = "memories")
+data class MemoryEntity(
+    @PrimaryKey val id: String,
+    val content: String,
+    val category: String,
+    val isEnabled: Boolean,
+    val createdAt: Long,
+    val updatedAt: Long
+)

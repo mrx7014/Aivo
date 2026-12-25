@@ -1,0 +1,165 @@
+package com.mrx7014.aivo.data.local.dao
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import com.mrx7014.aivo.data.local.entity.ConversationEntity
+import com.mrx7014.aivo.data.local.entity.FavoriteModelEntity
+import com.mrx7014.aivo.data.local.entity.MemoryEntity
+import com.mrx7014.aivo.data.local.entity.MessageEntity
+import com.mrx7014.aivo.data.local.entity.PersonaEntity
+import com.mrx7014.aivo.data.local.entity.ProviderEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface ProviderDao {
+    @Query("SELECT * FROM providers ORDER BY priority ASC, name ASC")
+    fun observeAll(): Flow<List<ProviderEntity>>
+
+    @Query("SELECT * FROM providers ORDER BY priority ASC, name ASC")
+    suspend fun getAll(): List<ProviderEntity>
+
+    @Query("SELECT * FROM providers WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): ProviderEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(provider: ProviderEntity)
+
+    @Query("DELETE FROM providers WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query(
+        """
+        UPDATE providers
+        SET healthStatus = :status,
+            lastLatencyMs = :latencyMs,
+            lastHttpStatus = :httpStatus,
+            lastError = :error,
+            lastCheckedAt = :checkedAt
+        WHERE id = :id
+        """
+    )
+    suspend fun updateHealth(
+        id: String,
+        status: String,
+        latencyMs: Long?,
+        httpStatus: Int?,
+        error: String?,
+        checkedAt: Long
+    )
+}
+
+@Dao
+interface ConversationDao {
+    @Query("SELECT * FROM conversations ORDER BY isPinned DESC, updatedAt DESC")
+    fun observeAll(): Flow<List<ConversationEntity>>
+
+    @Query(
+        """
+        SELECT DISTINCT c.* FROM conversations c
+        LEFT JOIN messages m ON c.id = m.conversationId
+        WHERE c.title LIKE '%' || :query || '%'
+           OR m.content LIKE '%' || :query || '%'
+        ORDER BY c.isPinned DESC, c.updatedAt DESC
+        """
+    )
+    fun search(query: String): Flow<List<ConversationEntity>>
+
+    @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
+    fun observeById(id: String): Flow<ConversationEntity?>
+
+    @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): ConversationEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(conversation: ConversationEntity)
+
+    @Query("UPDATE conversations SET isPinned = :pinned WHERE id = :id")
+    suspend fun setPinned(id: String, pinned: Boolean)
+
+    @Query("UPDATE conversations SET title = :title, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun rename(id: String, title: String, updatedAt: Long)
+
+    @Query("UPDATE conversations SET providerId = :providerId, modelId = :modelId, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateModelSelection(id: String, providerId: String?, modelId: String?, updatedAt: Long)
+
+    @Query("UPDATE conversations SET personaId = :personaId, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updatePersona(id: String, personaId: String?, updatedAt: Long)
+
+    @Query("UPDATE conversations SET lastMessagePreview = :preview, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updatePreview(id: String, preview: String, updatedAt: Long)
+
+    @Query("DELETE FROM conversations WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface MessageDao {
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY createdAt ASC")
+    fun observeForConversation(conversationId: String): Flow<List<MessageEntity>>
+
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY createdAt ASC")
+    suspend fun getForConversation(conversationId: String): List<MessageEntity>
+
+    @Query("SELECT * FROM messages WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): MessageEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(message: MessageEntity)
+
+    @Query("DELETE FROM messages WHERE conversationId = :conversationId AND createdAt > :afterTimestamp")
+    suspend fun deleteAfter(conversationId: String, afterTimestamp: Long)
+
+    @Query("DELETE FROM messages WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface FavoriteModelDao {
+    @Query("SELECT * FROM favorite_models ORDER BY addedAt DESC")
+    fun observeAll(): Flow<List<FavoriteModelEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(item: FavoriteModelEntity)
+
+    @Query("DELETE FROM favorite_models WHERE providerPreset = :providerPreset AND modelId = :modelId")
+    suspend fun delete(providerPreset: String, modelId: String)
+}
+
+@Dao
+interface PersonaDao {
+    @Query("SELECT * FROM personas ORDER BY isDefault DESC, createdAt ASC")
+    fun observeAll(): Flow<List<PersonaEntity>>
+
+    @Query("SELECT * FROM personas ORDER BY isDefault DESC, createdAt ASC")
+    suspend fun getAll(): List<PersonaEntity>
+
+    @Query("SELECT * FROM personas WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): PersonaEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(persona: PersonaEntity)
+
+    @Query("DELETE FROM personas WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface MemoryDao {
+    @Query("SELECT * FROM memories ORDER BY updatedAt DESC")
+    fun observeAll(): Flow<List<MemoryEntity>>
+
+    @Query("SELECT * FROM memories WHERE isEnabled = 1 ORDER BY updatedAt DESC")
+    suspend fun getEnabled(): List<MemoryEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(memory: MemoryEntity)
+
+    @Update
+    suspend fun update(memory: MemoryEntity)
+
+    @Query("DELETE FROM memories WHERE id = :id")
+    suspend fun deleteById(id: String)
+}

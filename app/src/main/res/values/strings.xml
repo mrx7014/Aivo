@@ -1,0 +1,234 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Aivo</string>
+    <string name="app_tagline">Open-source native AI chat for Android</string>
+
+    <!-- Navigation -->
+    <string name="nav_chats">Chats</string>
+    <string name="nav_models">Models</string>
+    <string name="nav_personas">Personas</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Common -->
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_copy">Copy</string>
+    <string name="action_copied">Copied</string>
+    <string name="action_close">Close</string>
+    <string name="action_add">Add</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_retry">Retry</string>
+    <string name="action_share">Share</string>
+    <string name="action_approve">Approve</string>
+    <string name="action_dismiss">Dismiss</string>
+    <string name="action_search">Search</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_back">Back</string>
+    <string name="action_open_link">Open page</string>
+    <string name="action_use_model">Use model</string>
+
+    <!-- Chats Screen -->
+    <string name="chats_title">Chats</string>
+    <string name="chats_new">New chat</string>
+    <string name="chats_search_hint">Search conversations and messages</string>
+    <string name="chats_empty_title">Start a calm conversation</string>
+    <string name="chats_empty_subtitle">Configure an OpenAI-compatible provider in Settings or pick a verified free model to begin.</string>
+    <string name="chats_pinned_section">Pinned</string>
+    <string name="chats_recent_section">Recent</string>
+    <string name="chats_pin">Pin</string>
+    <string name="chats_unpin">Unpin</string>
+    <string name="chats_rename">Rename</string>
+    <string name="chats_export_md">Export Markdown</string>
+    <string name="chats_export_json">Export JSON</string>
+    <string name="chats_delete_confirm_title">Delete conversation?</string>
+    <string name="chats_delete_confirm_body">This permanently removes the chat history from this device.</string>
+    <string name="chats_select_placeholder">Select a conversation or start a new one</string>
+
+    <!-- Chat Screen -->
+    <string name="chat_input_placeholder">Message Aivo…</string>
+    <string name="chat_send">Send</string>
+    <string name="chat_stop">Stop</string>
+    <string name="chat_regenerate">Regenerate</string>
+    <string name="chat_edit_message">Edit message</string>
+    <string name="chat_speak">Read aloud</string>
+    <string name="chat_stop_speaking">Stop speaking</string>
+    <string name="chat_voice_input">Voice input</string>
+    <string name="chat_listening">Listening…</string>
+    <string name="chat_attach_image">Attach image</string>
+    <string name="chat_attach_file">Attach file</string>
+    <string name="chat_activity_button">Activity</string>
+    <string name="chat_no_provider_title">No provider configured</string>
+    <string name="chat_no_provider_subtitle">Add an API key for NVIDIA, OpenRouter, Groq, Google, or a custom OpenAI-compatible endpoint in Settings.</string>
+    <string name="chat_open_settings">Open Settings</string>
+    <string name="chat_fallback_banner">Fallback: switched from %1$s to %2$s (%3$s)</string>
+    <string name="chat_reasoning_title">Reasoning</string>
+    <string name="chat_vision_unsupported_warning">Selected model may not support image inputs. Check model details or switch to a vision-capable model.</string>
+    <string name="chat_save_as_memory">Save to memory</string>
+    <string name="chat_persona_picker">Select persona</string>
+    <string name="chat_model_picker">Select provider &amp; model</string>
+    <string name="chat_default_title">New chat</string>
+    <string name="chat_code_language_default">code</string>
+    <string name="chat_role_user">You</string>
+    <string name="chat_role_assistant">Aivo</string>
+    <string name="chat_role_tool">Tool</string>
+
+    <!-- Providers & Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_section_providers">Providers &amp; Fallback</string>
+    <string name="settings_add_provider">Add provider</string>
+    <string name="settings_edit_provider">Edit provider</string>
+    <string name="settings_provider_presets">Quick presets</string>
+    <string name="settings_provider_name">Provider name</string>
+    <string name="settings_provider_base_url">Base URL (OpenAI-compatible)</string>
+    <string name="settings_provider_api_key">API key (Android Keystore encrypted)</string>
+    <string name="settings_provider_api_key_saved">Key encrypted in Android Keystore. Enter a new key to replace it.</string>
+    <string name="settings_provider_default_model">Default model ID</string>
+    <string name="settings_provider_fallback_enabled">Allow automatic fallback</string>
+    <string name="settings_provider_priority">Fallback priority (lower = first)</string>
+    <string name="settings_provider_check_health">Check health</string>
+    <string name="settings_provider_set_active">Set active</string>
+    <string name="settings_provider_active_badge">Active</string>
+    <string name="settings_provider_status_healthy">Healthy · %1$d ms</string>
+    <string name="settings_provider_status_degraded">Degraded (HTTP %1$d) · %2$d ms</string>
+    <string name="settings_provider_status_error">Error: %1$s</string>
+    <string name="settings_provider_status_unknown">Not checked yet</string>
+    <string name="settings_keystore_note">API keys are encrypted on-device with Android Keystore AES-256-GCM. Keys are never logged, exported, or backed up to the cloud.</string>
+
+    <string name="settings_section_appearance">Appearance</string>
+    <string name="settings_theme_mode">Theme</string>
+    <string name="settings_theme_system">System</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_amoled">AMOLED Black</string>
+    <string name="settings_dynamic_color">Dynamic color (Material You)</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_language_system">System default</string>
+    <string name="settings_language_en">English</string>
+    <string name="settings_language_ar">العربية (Arabic)</string>
+
+    <string name="settings_section_voice">Voice &amp; Speech</string>
+    <string name="settings_voice_language">Voice input language</string>
+    <string name="settings_voice_auto">Match app language</string>
+    <string name="settings_voice_auto_speak">Automatically read replies aloud</string>
+
+    <string name="settings_section_tools">Tools &amp; Integrations</string>
+    <string name="settings_search_api_provider">Web search API</string>
+    <string name="settings_search_api_none">Disabled</string>
+    <string name="settings_search_api_tavily">Tavily Search API</string>
+    <string name="settings_search_api_brave">Brave Search API</string>
+    <string name="settings_search_api_serper">Serper.dev API</string>
+    <string name="settings_search_api_custom">Custom JSON endpoint</string>
+    <string name="settings_search_api_url">Custom search endpoint URL</string>
+    <string name="settings_search_api_key">Search API key (Keystore encrypted)</string>
+    <string name="settings_termux_status">Termux RUN_COMMAND integration</string>
+    <string name="settings_termux_installed">Termux detected. Commands always require your explicit tap to run.</string>
+    <string name="settings_termux_not_installed">Termux not detected. Install Termux from F-Droid or GitHub and set allow-external-apps=true in ~/.termux/termux.properties.</string>
+
+    <string name="settings_section_memory">Memory &amp; Privacy</string>
+    <string name="settings_manage_memories">Manage saved memories</string>
+    <string name="settings_privacy_note">Zero telemetry, zero analytics, zero third-party SDKs. All chats and memories stay on your device.</string>
+
+    <!-- Models Screen -->
+    <string name="models_title">Models</string>
+    <string name="models_tab_free">Verified Free</string>
+    <string name="models_tab_browse">Live Browser</string>
+    <string name="models_tab_favorites">Favorites</string>
+    <string name="models_search_hint">Search models by ID or name</string>
+    <string name="models_checked_date">Availability &amp; free tier verified: %1$s</string>
+    <string name="models_free_policy_note">Aivo only labels a model free after verifying zero-cost pricing or an official free tier. Always review provider rate limits.</string>
+    <string name="models_fetch_live">Fetch /models</string>
+    <string name="models_empty_live">Select a configured provider and tap Fetch /models to load its live catalog.</string>
+    <string name="models_empty_favorites">Star any model to pin it here for quick access.</string>
+    <string name="models_category_general">General</string>
+    <string name="models_category_coding">Coding</string>
+    <string name="models_category_reasoning">Reasoning</string>
+    <string name="models_category_vision">Vision</string>
+    <string name="models_category_fast">Fast</string>
+    <string name="models_badge_free">Free</string>
+    <string name="models_badge_vision">Vision</string>
+    <string name="models_badge_tools">Tools</string>
+    <string name="models_badge_reasoning">Reasoning</string>
+    <string name="models_selected_toast">Active model set to %1$s</string>
+    <string name="models_category_all">All</string>
+    <string name="models_live_verify_openrouter">Verify OpenRouter now</string>
+    <string name="models_live_verified_now">Confirmed $0 live now</string>
+    <string name="models_live_not_confirmed">Not confirmed $0 in latest live check</string>
+    <string name="models_provider_missing_title">Add %1$s provider first</string>
+    <string name="models_provider_missing_body">You have not configured a %1$s provider yet. Open Settings to add its preset and API key, then select %2$s.</string>
+    <string name="models_verification_source">Source</string>
+    <string name="models_context_tokens">%1$dK ctx</string>
+    <string name="models_filter_free_only">Free only</string>
+    <string name="models_filter_vision_only">Vision</string>
+    <string name="models_filter_tools_only">Tools</string>
+    <string name="models_count_loaded">%1$d models</string>
+    <string name="chat_browse_models">Browse models…</string>
+
+    <!-- Personas Screen -->
+    <string name="personas_title">Personas</string>
+    <string name="personas_new">New persona</string>
+    <string name="personas_edit">Edit persona</string>
+    <string name="personas_name">Name</string>
+    <string name="personas_avatar">Avatar glyph</string>
+    <string name="personas_identity">Identity (role &amp; tone)</string>
+    <string name="personas_user_info">About you (user context)</string>
+    <string name="personas_abilities">Abilities &amp; guidelines</string>
+    <string name="personas_temperature">Temperature: %1$.2f</string>
+    <string name="personas_allowed_tools">Allowed tools</string>
+    <string name="personas_system_prompt_preview">Compiled system prompt preview</string>
+    <string name="personas_active_badge">Active</string>
+    <string name="personas_set_active">Set active</string>
+    <string name="personas_delete_confirm_title">Delete persona?</string>
+    <string name="personas_delete_confirm_body">Remove \"%1$s\" from this device?</string>
+    <string name="tool_calculator">Calculator</string>
+    <string name="tool_web_search">Web search</string>
+    <string name="tool_url_reader">URL reader</string>
+    <string name="tool_memory_propose">Propose memory</string>
+    <string name="tool_termux_propose">Propose Termux command</string>
+
+    <!-- Memory Screen & Approval Card -->
+    <string name="memory_title">Memory</string>
+    <string name="memory_add">Add memory</string>
+    <string name="memory_edit">Edit memory</string>
+    <string name="memory_empty">No memories saved yet. Aivo only saves memories when you explicitly approve them.</string>
+    <string name="memory_hint">Fact or preference to remember</string>
+    <string name="memory_category">Category (optional)</string>
+    <string name="memory_approval_title">Proposed memory</string>
+    <string name="memory_approval_subtitle">Review or edit before saving to local memory:</string>
+    <string name="memory_approved_badge">Saved to memory</string>
+    <string name="memory_dismissed_badge">Dismissed</string>
+    <string name="memory_saved_toast">Saved to local memory</string>
+    <string name="voice_unavailable">Speech recognition is not available on this device.</string>
+    <string name="voice_permission_needed">Microphone permission is required for voice input.</string>
+    <string name="attachment_binary_unsupported">Binary files cannot be read as text. Attach an image or a plain text/code file.</string>
+    <string name="attachment_read_error">Could not read attached file.</string>
+    <string name="attachment_remove">Remove attachment</string>
+
+    <!-- Termux Approval Card -->
+    <string name="termux_card_title">Proposed Termux command</string>
+    <string name="termux_card_subtitle">Review the exact command carefully. Aivo never runs commands automatically.</string>
+    <string name="termux_card_workdir">Working directory: %1$s</string>
+    <string name="termux_card_reason">Reason: %1$s</string>
+    <string name="termux_card_warning">Warning: This command matches a high-risk pattern (destructive file, privilege, or remote script execution). Inspect every character before running.</string>
+    <string name="termux_run_button">Run in Termux</string>
+    <string name="termux_executed_badge">Sent to Termux</string>
+    <string name="termux_result_exit">Exit code: %1$d</string>
+    <string name="termux_permission_needed">Termux RUN_COMMAND permission is required before running commands.</string>
+    <string name="termux_external_apps_hint">If Termux blocked the command, enable allow-external-apps=true in ~/.termux/termux.properties and restart Termux.</string>
+    <string name="termux_not_installed_toast">Termux is not installed on this device.</string>
+    <string name="termux_dismissed_badge">Dismissed</string>
+    <string name="termux_run_again_button">Run again in Termux</string>
+    <string name="chat_tools_used">Tools used (%1$d)</string>
+
+    <!-- Activity Bottom Sheet -->
+    <string name="activity_title">Activity terminal</string>
+    <string name="activity_empty">No network, tool, or reasoning events recorded yet.</string>
+    <string name="activity_clear">Clear log</string>
+    <string name="activity_copy_log">Copy sanitized log</string>
+    <string name="activity_filter_all">All</string>
+    <string name="activity_filter_network">Network</string>
+    <string name="activity_filter_tools">Tools</string>
+    <string name="activity_filter_reasoning">Reasoning</string>
+    <string name="activity_filter_errors">Errors</string>
+</resources>

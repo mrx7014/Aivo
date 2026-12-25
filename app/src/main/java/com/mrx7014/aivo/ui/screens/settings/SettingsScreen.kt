@@ -1,0 +1,866 @@
+package com.mrx7014.aivo.ui.screens.settings
+
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.preferences.SearchApiProvider
+import com.mrx7014.aivo.core.preferences.ThemeMode
+import com.mrx7014.aivo.domain.model.HealthStatus
+import com.mrx7014.aivo.domain.model.ProviderConfig
+import com.mrx7014.aivo.domain.model.ProviderPreset
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    onOpenMemories: (() -> Unit)? = null,
+    viewModel: SettingsViewModel = hiltViewModel()
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    var editingProvider by remember { mutableStateOf<ProviderConfig?>(null) }
+    var showProviderDialog by remember { mutableStateOf(false) }
+    var presetForNewProvider by remember { mutableStateOf(ProviderPreset.OPENROUTER) }
+
+    val termuxInstalled = remember(context) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                context.packageManager.getPackageInfo("com.termux", PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                context.packageManager.getPackageInfo("com.termux", 0)
+            }
+            true
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.settings_title)) },
+                actions = {
+                    FilledTonalButton(
+                        onClick = {
+                            editingProvider = null
+                            presetForNewProvider = ProviderPreset.OPENROUTER
+                            showProviderDialog = true
+                        },
+                        modifier = Modifier.padding(end = 12.dp)
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.settings_add_provider))
+                    }
+                }
+            )
+        }
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            item {
+                SectionHeader(title = stringResource(R.string.settings_section_providers))
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.settings_keystore_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(
+                        ProviderPreset.NVIDIA,
+                        ProviderPreset.OPENROUTER,
+                        ProviderPreset.GROQ,
+                        ProviderPreset.GOOGLE,
+                        ProviderPreset.CUSTOM
+                    ).forEach { preset ->
+                        AssistChip(
+                            onClick = {
+                                editingProvider = null
+                                presetForNewProvider = preset
+                                showProviderDialog = true
+                            },
+                            label = { Text("+ ${preset.displayName}") }
+                        )
+                    }
+                }
+            }
+
+            if (state.providers.isEmpty()) {
+                item {
+                    Card(
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                        ),
+                        shape = RoundedCornerShape(24.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(20.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.chat_no_provider_title),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = stringResource(R.string.chat_no_provider_subtitle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            } else {
+                items(state.providers, key = { it.id }) { provider ->
+                    ProviderCard(
+                        provider = provider,
+                        isActive = provider.id == state.settings.activeProviderId,
+                        isChecking = provider.id in state.checkingProviderIds,
+                        onSetActive = { viewModel.setActiveProvider(provider.id) },
+                        onCheckHealth = { viewModel.checkProviderHealth(provider.id) },
+                        onEdit = {
+                            editingProvider = provider
+                            presetForNewProvider = provider.preset
+                            showProviderDialog = true
+                        },
+                        onDelete = { viewModel.deleteProvider(provider.id) }
+                    )
+                }
+            }
+
+            item { HorizontalDivider() }
+
+            // Appearance & Language
+            item {
+                SectionHeader(title = stringResource(R.string.settings_section_appearance))
+                Spacer(modifier = Modifier.height(10.dp))
+                Card(
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_theme_mode),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                ThemeMode.SYSTEM to R.string.settings_theme_system,
+                                ThemeMode.LIGHT to R.string.settings_theme_light,
+                                ThemeMode.DARK to R.string.settings_theme_dark,
+                                ThemeMode.AMOLED to R.string.settings_theme_amoled
+                            ).forEach { (mode, labelRes) ->
+                                FilterChip(
+                                    selected = state.settings.themeMode == mode,
+                                    onClick = { viewModel.setThemeMode(mode) },
+                                    label = { Text(stringResource(labelRes)) }
+                                )
+                            }
+                        }
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_dynamic_color),
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Switch(
+                                    checked = state.settings.dynamicColor,
+                                    onCheckedChange = { viewModel.setDynamicColor(it) }
+                                )
+                            }
+                        }
+
+                        HorizontalDivider()
+
+                        Text(
+                            text = stringResource(R.string.settings_language),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                "system" to R.string.settings_language_system,
+                                "en" to R.string.settings_language_en,
+                                "ar" to R.string.settings_language_ar
+                            ).forEach { (tag, labelRes) ->
+                                FilterChip(
+                                    selected = state.settings.appLanguage == tag,
+                                    onClick = { viewModel.setAppLanguage(tag) },
+                                    label = { Text(stringResource(labelRes)) }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Voice settings
+            item {
+                SectionHeader(title = stringResource(R.string.settings_section_voice))
+                Spacer(modifier = Modifier.height(10.dp))
+                Card(
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_voice_language),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                "auto" to R.string.settings_voice_auto,
+                                "en-US" to R.string.settings_language_en,
+                                "ar-EG" to R.string.settings_language_ar
+                            ).forEach { (code, labelRes) ->
+                                FilterChip(
+                                    selected = state.settings.voiceLanguage == code,
+                                    onClick = { viewModel.setVoiceLanguage(code) },
+                                    label = { Text(stringResource(labelRes)) }
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_voice_auto_speak),
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = state.settings.autoSpeakReplies,
+                                onCheckedChange = { viewModel.setAutoSpeakReplies(it) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Search API & Termux status
+            item {
+                SectionHeader(title = stringResource(R.string.settings_section_tools))
+                Spacer(modifier = Modifier.height(10.dp))
+                SearchApiConfigCard(
+                    currentProvider = state.settings.searchApiProvider,
+                    currentCustomUrl = state.settings.searchCustomUrl,
+                    hasSavedKey = state.settings.hasSearchApiKey,
+                    onSave = { p, url, key -> viewModel.saveSearchConfig(p, url, key) }
+                )
+                Spacer(modifier = Modifier.height(12.dp))
+                Card(
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Terminal,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(R.string.settings_termux_status),
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                text = stringResource(
+                                    if (termuxInstalled) R.string.settings_termux_installed
+                                    else R.string.settings_termux_not_installed
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Memory & Privacy
+            item {
+                SectionHeader(title = stringResource(R.string.settings_section_memory))
+                Spacer(modifier = Modifier.height(10.dp))
+                Card(
+                    shape = RoundedCornerShape(24.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        if (onOpenMemories != null) {
+                            FilledTonalButton(
+                                onClick = onOpenMemories,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(Icons.Rounded.Psychology, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.settings_manage_memories))
+                            }
+                        }
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_privacy_note),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showProviderDialog) {
+        ProviderEditorDialog(
+            initial = editingProvider,
+            initialPreset = presetForNewProvider,
+            defaultPriority = state.providers.size,
+            onDismiss = { showProviderDialog = false },
+            onSave = { name, preset, baseUrl, newKey, defaultModel, fallbackEnabled, priority ->
+                viewModel.saveProvider(
+                    id = editingProvider?.id,
+                    name = name,
+                    preset = preset,
+                    baseUrl = baseUrl,
+                    newApiKey = newKey,
+                    defaultModel = defaultModel,
+                    fallbackEnabled = fallbackEnabled,
+                    priority = priority,
+                    setAsActive = editingProvider == null && state.providers.isEmpty()
+                )
+                showProviderDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun SectionHeader(title: String) {
+    Text(
+        text = title,
+        style = MaterialTheme.typography.titleMedium,
+        color = MaterialTheme.colorScheme.primary
+    )
+}
+
+@Composable
+private fun ProviderCard(
+    provider: ProviderConfig,
+    isActive: Boolean,
+    isChecking: Boolean,
+    onSetActive: () -> Unit,
+    onCheckHealth: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isActive) {
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text(
+                        text = provider.name,
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    if (isActive) {
+                        Surface(
+                            shape = RoundedCornerShape(99.dp),
+                            color = MaterialTheme.colorScheme.primary
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_provider_active_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                            )
+                        }
+                    }
+                }
+                Row {
+                    IconButton(onClick = onEdit) {
+                        Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.action_edit))
+                    }
+                    IconButton(onClick = onDelete) {
+                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete))
+                    }
+                }
+            }
+
+            Text(
+                text = provider.baseUrl,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (provider.defaultModel.isNotBlank()) {
+                Text(
+                    text = provider.defaultModel,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            // Health status row
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (isChecking) {
+                    CircularWavyProgressIndicator(modifier = Modifier.size(18.dp))
+                } else {
+                    val (icon, tint, statusText) = when (provider.healthStatus) {
+                        HealthStatus.HEALTHY -> Triple(
+                            Icons.Rounded.CheckCircle,
+                            MaterialTheme.colorScheme.primary,
+                            stringResource(R.string.settings_provider_status_healthy, provider.lastLatencyMs ?: 0L)
+                        )
+                        HealthStatus.DEGRADED -> Triple(
+                            Icons.Rounded.ErrorOutline,
+                            MaterialTheme.colorScheme.tertiary,
+                            stringResource(
+                                R.string.settings_provider_status_degraded,
+                                provider.lastHttpStatus ?: 0,
+                                provider.lastLatencyMs ?: 0L
+                            )
+                        )
+                        HealthStatus.ERROR -> Triple(
+                            Icons.Rounded.ErrorOutline,
+                            MaterialTheme.colorScheme.error,
+                            stringResource(
+                                R.string.settings_provider_status_error,
+                                provider.lastError ?: "Unknown"
+                            )
+                        )
+                        HealthStatus.UNKNOWN -> Triple(
+                            Icons.Rounded.HealthAndSafety,
+                            MaterialTheme.colorScheme.onSurfaceVariant,
+                            stringResource(R.string.settings_provider_status_unknown)
+                        )
+                    }
+                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = tint
+                    )
+                }
+            }
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (!isActive) {
+                    FilledTonalButton(onClick = onSetActive) {
+                        Text(stringResource(R.string.settings_provider_set_active))
+                    }
+                }
+                OutlinedButton(
+                    onClick = onCheckHealth,
+                    enabled = !isChecking
+                ) {
+                    Icon(Icons.Rounded.HealthAndSafety, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.settings_provider_check_health))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProviderEditorDialog(
+    initial: ProviderConfig?,
+    initialPreset: ProviderPreset,
+    defaultPriority: Int,
+    onDismiss: () -> Unit,
+    onSave: (
+        name: String,
+        preset: ProviderPreset,
+        baseUrl: String,
+        newKey: String?,
+        defaultModel: String,
+        fallbackEnabled: Boolean,
+        priority: Int
+    ) -> Unit
+) {
+    var preset by remember { mutableStateOf(initial?.preset ?: initialPreset) }
+    var name by remember { mutableStateOf(initial?.name ?: initialPreset.displayName) }
+    var baseUrl by remember { mutableStateOf(initial?.baseUrl ?: initialPreset.defaultBaseUrl) }
+    var defaultModel by remember { mutableStateOf(initial?.defaultModel ?: initialPreset.suggestedDefaultModel) }
+    var apiKeyInput by remember { mutableStateOf("") }
+    var apiKeyTouched by remember { mutableStateOf(initial == null) }
+    var showKey by remember { mutableStateOf(false) }
+    var fallbackEnabled by remember { mutableStateOf(initial?.fallbackEnabled ?: true) }
+    var priorityText by remember { mutableStateOf((initial?.priority ?: defaultPriority).toString()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (initial == null) R.string.settings_add_provider
+                    else R.string.settings_edit_provider
+                )
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_provider_presets),
+                    style = MaterialTheme.typography.labelMedium
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ProviderPreset.entries.forEach { p ->
+                        FilterChip(
+                            selected = preset == p,
+                            onClick = {
+                                preset = p
+                                name = p.displayName
+                                baseUrl = p.defaultBaseUrl
+                                if (p.suggestedDefaultModel.isNotBlank()) {
+                                    defaultModel = p.suggestedDefaultModel
+                                }
+                            },
+                            label = { Text(p.displayName) }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.settings_provider_name)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it },
+                    label = { Text(stringResource(R.string.settings_provider_base_url)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = apiKeyInput,
+                    onValueChange = {
+                        apiKeyInput = it
+                        apiKeyTouched = true
+                    },
+                    label = { Text(stringResource(R.string.settings_provider_api_key)) },
+                    supportingText = if (initial?.hasApiKey == true && !apiKeyTouched) {
+                        { Text(stringResource(R.string.settings_provider_api_key_saved)) }
+                    } else null,
+                    leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null) },
+                    trailingIcon = {
+                        IconButton(onClick = { showKey = !showKey }) {
+                            Icon(
+                                imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = null
+                            )
+                        }
+                    },
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = defaultModel,
+                    onValueChange = { defaultModel = it },
+                    label = { Text(stringResource(R.string.settings_provider_default_model)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = priorityText,
+                    onValueChange = { priorityText = it.filter { c -> c.isDigit() } },
+                    label = { Text(stringResource(R.string.settings_provider_priority)) },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_provider_fallback_enabled),
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Switch(
+                        checked = fallbackEnabled,
+                        onCheckedChange = { fallbackEnabled = it }
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val keyToSave = if (apiKeyTouched) apiKeyInput else null
+                    onSave(
+                        name,
+                        preset,
+                        baseUrl,
+                        keyToSave,
+                        defaultModel,
+                        fallbackEnabled,
+                        priorityText.toIntOrNull() ?: defaultPriority
+                    )
+                },
+                enabled = baseUrl.startsWith("https://") || baseUrl.startsWith("http://")
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SearchApiConfigCard(
+    currentProvider: SearchApiProvider,
+    currentCustomUrl: String,
+    hasSavedKey: Boolean,
+    onSave: (SearchApiProvider, String, String?) -> Unit
+) {
+    var selected by remember(currentProvider) { mutableStateOf(currentProvider) }
+    var customUrl by remember(currentCustomUrl) { mutableStateOf(currentCustomUrl) }
+    var apiKey by remember { mutableStateOf("") }
+    var keyEdited by remember { mutableStateOf(false) }
+
+    Card(
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.settings_search_api_provider),
+                style = MaterialTheme.typography.titleSmall
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    SearchApiProvider.NONE to R.string.settings_search_api_none,
+                    SearchApiProvider.TAVILY to R.string.settings_search_api_tavily,
+                    SearchApiProvider.BRAVE to R.string.settings_search_api_brave,
+                    SearchApiProvider.SERPER to R.string.settings_search_api_serper,
+                    SearchApiProvider.CUSTOM to R.string.settings_search_api_custom
+                ).forEach { (p, labelRes) ->
+                    FilterChip(
+                        selected = selected == p,
+                        onClick = {
+                            selected = p
+                            if (p == SearchApiProvider.NONE) {
+                                onSave(p, customUrl, null)
+                            }
+                        },
+                        label = { Text(stringResource(labelRes)) }
+                    )
+                }
+            }
+
+            if (selected != SearchApiProvider.NONE) {
+                if (selected == SearchApiProvider.CUSTOM) {
+                    OutlinedTextField(
+                        value = customUrl,
+                        onValueChange = { customUrl = it },
+                        label = { Text(stringResource(R.string.settings_search_api_url)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = {
+                        apiKey = it
+                        keyEdited = true
+                    },
+                    label = { Text(stringResource(R.string.settings_search_api_key)) },
+                    supportingText = if (hasSavedKey && !keyEdited) {
+                        { Text(stringResource(R.string.settings_provider_api_key_saved)) }
+                    } else null,
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                FilledTonalButton(
+                    onClick = {
+                        onSave(selected, customUrl, if (keyEdited) apiKey else null)
+                        apiKey = ""
+                        keyEdited = false
+                    }
+                ) {
+                    Text(stringResource(R.string.action_save))
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,411 @@
+package com.mrx7014.aivo.ui.components
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.markdown.InlineSpan
+import com.mrx7014.aivo.core.markdown.MarkdownBlock
+import com.mrx7014.aivo.core.markdown.MarkdownParser
+import kotlinx.coroutines.delay
+
+@Composable
+fun MarkdownText(
+    markdown: String,
+    modifier: Modifier = Modifier,
+    textColor: Color = MaterialTheme.colorScheme.onSurface
+) {
+    val blocks = remember(markdown) { MarkdownParser.parse(markdown) }
+    val uriHandler = LocalUriHandler.current
+
+    SelectionContainer(modifier = modifier) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            blocks.forEach { block ->
+                when (block) {
+                    is MarkdownBlock.Heading -> {
+                        val style = when (block.level) {
+                            1 -> MaterialTheme.typography.headlineSmall
+                            2 -> MaterialTheme.typography.titleLarge
+                            3 -> MaterialTheme.typography.titleMedium
+                            else -> MaterialTheme.typography.titleSmall
+                        }
+                        InlineMarkdownText(
+                            spans = block.spans,
+                            style = style.copy(color = textColor, fontWeight = FontWeight.Bold),
+                            onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
+                        )
+                    }
+
+                    is MarkdownBlock.Paragraph -> {
+                        InlineMarkdownText(
+                            spans = block.spans,
+                            style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
+                            onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
+                        )
+                    }
+
+                    is MarkdownBlock.CodeBlock -> {
+                        CodeBlockCard(
+                            language = block.language,
+                            code = block.code
+                        )
+                    }
+
+                    is MarkdownBlock.BlockQuote -> {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
+                                .padding(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .height(22.dp)
+                                    .clip(RoundedCornerShape(2.dp))
+                                    .background(MaterialTheme.colorScheme.primary)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            InlineMarkdownText(
+                                spans = block.spans,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontStyle = FontStyle.Italic
+                                ),
+                                onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
+                            )
+                        }
+                    }
+
+                    is MarkdownBlock.BulletList -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            block.items.forEach { itemSpans ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Text(
+                                        text = "•",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(end = 8.dp)
+                                    )
+                                    InlineMarkdownText(
+                                        spans = itemSpans,
+                                        style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
+                                        modifier = Modifier.weight(1f),
+                                        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    is MarkdownBlock.NumberedList -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            block.items.forEach { (num, itemSpans) ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.Top
+                                ) {
+                                    Text(
+                                        text = "$num.",
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(end = 8.dp)
+                                    )
+                                    InlineMarkdownText(
+                                        spans = itemSpans,
+                                        style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
+                                        modifier = Modifier.weight(1f),
+                                        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    is MarkdownBlock.Table -> {
+                        MarkdownTable(
+                            headers = block.headers,
+                            rows = block.rows,
+                            textColor = textColor,
+                            onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
+                        )
+                    }
+
+                    MarkdownBlock.HorizontalRule -> {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(vertical = 4.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun InlineMarkdownText(
+    spans: List<InlineSpan>,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+    onOpenUrl: (String) -> Unit
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
+    val codeFg = MaterialTheme.colorScheme.onSurface
+
+    val annotated = remember(spans, primary, codeBg, codeFg) {
+        buildAnnotatedString {
+            spans.forEach { span ->
+                when (span) {
+                    is InlineSpan.Text -> append(span.text)
+                    is InlineSpan.Bold -> withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                        append(span.text)
+                    }
+                    is InlineSpan.Italic -> withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                        append(span.text)
+                    }
+                    is InlineSpan.BoldItalic -> withStyle(
+                        SpanStyle(fontWeight = FontWeight.Bold, fontStyle = FontStyle.Italic)
+                    ) {
+                        append(span.text)
+                    }
+                    is InlineSpan.Strikethrough -> withStyle(
+                        SpanStyle(textDecoration = TextDecoration.LineThrough)
+                    ) {
+                        append(span.text)
+                    }
+                    is InlineSpan.Code -> withStyle(
+                        SpanStyle(
+                            fontFamily = FontFamily.Monospace,
+                            background = codeBg,
+                            color = codeFg,
+                            fontSize = 13.sp
+                        )
+                    ) {
+                        append(" ${span.code} ")
+                    }
+                    is InlineSpan.Link -> {
+                        val safeUrl = span.url.trim()
+                        if (safeUrl.startsWith("http://") || safeUrl.startsWith("https://")) {
+                            withLink(
+                                LinkAnnotation.Url(
+                                    url = safeUrl,
+                                    styles = TextLinkStyles(
+                                        style = SpanStyle(
+                                            color = primary,
+                                            textDecoration = TextDecoration.Underline,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    ),
+                                    linkInteractionListener = { onOpenUrl(safeUrl) }
+                                )
+                            ) {
+                                append(span.label)
+                            }
+                        } else {
+                            append(span.label)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    Text(
+        text = annotated,
+        style = style,
+        modifier = modifier
+    )
+}
+
+@Composable
+private fun CodeBlockCard(
+    language: String,
+    code: String
+) {
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
+    var copied by remember { mutableStateOf(false) }
+
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1800)
+            copied = false
+        }
+    }
+
+    // Code blocks always render LTR even inside Arabic RTL chat messages
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+            tonalElevation = 2.dp
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                        shape = RoundedCornerShape(16.dp)
+                    )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = language.ifBlank { stringResource(R.string.chat_code_language_default) },
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    TextButton(
+                        onClick = {
+                            clipboard.setText(AnnotatedString(code))
+                            copied = true
+                        }
+                    ) {
+                        Icon(
+                            imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                            contentDescription = stringResource(R.string.action_copy),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (copied) stringResource(R.string.action_copied) else stringResource(R.string.action_copy),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(12.dp)
+                ) {
+                    Text(
+                        text = code,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 13.sp,
+                            lineHeight = 20.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MarkdownTable(
+    headers: List<List<InlineSpan>>,
+    rows: List<List<List<InlineSpan>>>,
+    textColor: Color,
+    onOpenUrl: (String) -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+    ) {
+        Column(modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            Row(
+                modifier = Modifier
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                headers.forEach { cell ->
+                    InlineMarkdownText(
+                        spans = cell,
+                        style = MaterialTheme.typography.labelLarge.copy(color = textColor),
+                        modifier = Modifier.width(120.dp),
+                        onOpenUrl = onOpenUrl
+                    )
+                }
+            }
+            rows.forEach { row ->
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    row.forEach { cell ->
+                        InlineMarkdownText(
+                            spans = cell,
+                            style = MaterialTheme.typography.bodyMedium.copy(color = textColor),
+                            modifier = Modifier.width(120.dp),
+                            onOpenUrl = onOpenUrl
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
