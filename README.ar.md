@@ -7,27 +7,30 @@
   <h3>تطبيق محادثة ذكاء اصطناعي هادئ وأصلي يحترم الخصوصية لأندرويد — بالعربية (RTL) والإنجليزية.</h3>
 
   <p>
-    <a href="https://github.com/MRX7014/Aivo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-github-dark.svg"><img alt="إصدارات GitHub" src="docs/badges/pill/ar-get-github-light.svg" height="52"></picture></a>
-    <a href="#features"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-features-dark.svg"><img alt="استكشف المزايا" src="docs/badges/pill/ar-features-light.svg" height="52"></picture></a>
-    <a href="#build-from-source"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-docs-dark.svg"><img alt="التوثيق والبناء" src="docs/badges/pill/ar-docs-light.svg" height="52"></picture></a>
+  <a href="https://github.com/MRX7014/Aivo/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-github-dark.svg"><img alt="احصل عليه من GitHub" src="docs/badges/pill/ar-get-github-light.svg" height="56"></picture></a>
+  <a href="https://github.com/MRX7014/Aivo/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-actions-dark.svg"><img alt="أحدث بناءات Actions APKs" src="docs/badges/pill/ar-get-actions-light.svg" height="56"></picture></a>
+  <a href="#features"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-features-dark.svg"><img alt="استكشف المزايا" src="docs/badges/pill/ar-features-light.svg" height="56"></picture></a>
+  <a href="#building-from-source"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-docs-dark.svg"><img alt="اقرأ التوثيق" src="docs/badges/pill/ar-docs-light.svg" height="56"></picture></a>
   </p>
-
   <p>
-    <picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/android-dark.svg"><img alt="أندرويد 8.0+" src="docs/badges/split/android-light.svg" height="28"></picture>
-    <a href="https://github.com/MRX7014/Aivo/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/release-dark.svg"><img alt="أحدث إصدار" src="docs/badges/split/release-light.svg" height="28"></picture></a>
-    <a href="https://github.com/MRX7014/Aivo/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/downloads-dark.svg"><img alt="التحميلات" src="docs/badges/split/downloads-light.svg" height="28"></picture></a>
-    <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/license-dark.svg"><img alt="رخصة GPL-3.0" src="docs/badges/split/license-light.svg" height="28"></picture></a>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/android-dark.svg"><img alt="أندرويد 8.0+" src="docs/badges/split/android-light.svg" height="32"></picture>
+  <a href="https://github.com/MRX7014/Aivo/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/release-dark.svg"><img alt="أحدث إصدار" src="docs/badges/split/release-light.svg" height="32"></picture></a>
+  <a href="https://github.com/MRX7014/Aivo/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/downloads-dark.svg"><img alt="التحميلات" src="docs/badges/split/downloads-light.svg" height="32"></picture></a>
+  <a href="LICENSE"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/split/license-dark.svg"><img alt="رخصة GPL-3.0" src="docs/badges/split/license-light.svg" height="32"></picture></a>
   </p>
 
   <p dir="rtl">
-    مبني أصلياً بلغة Kotlin وJetpack Compose وتصميم Material 3 Expressive.<br>
-    اربط أي مزوّد متوافق مع OpenAI مع تشفير Keystore، تحويل تلقائي، أدوات، وتكامل Termux بنقرة صريحة — بدون أي تتبع.
+    يجمع <b>Aivo</b> أي مزوّد ذكاء اصطناعي متوافق مع OpenAI داخل تطبيق Jetpack Compose وMaterial 3 Expressive أصلي وهادئ.<br>
+    كل شيء يبقى على جهازك — تشفير Android Keystore، بدون حسابات، بدون إعلانات، بدون تتبع.
   </p>
 
   <p>
+    <a href="#download"><b>تحميل APK</b></a> ·
+    <a href="#features"><b>المزايا</b></a> ·
     <a href="#providers"><b>المزوّدون</b></a> ·
-    <a href="#privacy"><b>الخصوصية</b></a> ·
-    <a href="#contributing"><b>المساهمة</b></a> ·
+    <a href="#building-from-source"><b>البناء</b></a> ·
+    <a href="#languages"><b>اللغات</b></a> ·
+    <a href="#license"><b>الرخصة</b></a> ·
     <a href="README.md"><b>English</b></a>
   </p>
 </div>
@@ -38,60 +41,45 @@
 
 ## لماذا Aivo؟
 
-معظم تطبيقات المحادثة بالذكاء الاصطناعي إما تقيّدك بسحابة مزوّد واحد مع التتبع، أو تعتمد على صفحات ويب بطيئة بدعم ضعيف للغة العربية (RTL)، أو تحفظ الذاكرة وتنفّذ الأدوات دون شفافية.
+معظم تطبيقات الذكاء الاصطناعي على الهاتف إما تقيّدك بمزوّد واحد مع التتبع، أو تعتمد على صفحات ويب بطيئة بدعم ضعيف للعربية (RTL)، أو تحفظ ذكريات وتنفّذ أدوات دون علمك.
 
-جاء **Aivo** ليكون هادئاً وشفافاً وأصلياً بالكامل: استخدم مفاتيحك الخاصة (أو ابدأ بالفئات المجانية الموثّقة)، واحتفظ بجميع المفاتيح مشفّرة داخل Android Keystore، وراقب كل طلب وأداة عبر نافذة النشاط الطرفية، واحتفظ دائماً بالتحكم الكامل في الذاكرة وأوامر Termux.
+يعيد **Aivo** التحكم الكامل إلى جهازك — اربط NVIDIA NIM أو OpenRouter أو Groq أو Google Gemini أو أي خادم متوافق مع OpenAI، مع تشفير كل مفتاح داخل **Android Keystore (`AES-256-GCM`)**، ومراقبة كل طلب وأداة عبر نافذة النشاط الطرفية، والموافقة الصريحة على كل ذاكرة أو أمر Termux.
 
 ---
 
 <a id="features"></a>
 ## المزايا
 
-### مزوّدون متعددون وتحويل تلقائي عند الفشل
-- دعم أي نقطة نهاية متوافقة مع OpenAI (`الرابط الأساسي + مفتاح API + معرّف النموذج`).
-- إعدادات جاهزة لكل من **NVIDIA NIM** و**OpenRouter** و**Groq** و**Google Gemini** (نقطة النهاية المتوافقة مع OpenAI).
-- فحص حي لحالة المزوّدين مع عرض كود HTTP وزمن الاستجابة بالملي ثانية.
-- تحويل تلقائي مرتّب حسب الحالة الصحية والأولوية مع إشعار واضح داخل المحادثة عند حدوث التحويل.
+### المزوّدون، الفحص الحي، والتحويل التلقائي
+- ربط أي نقطة نهاية متوافقة مع OpenAI (`الرابط الأساسي + مفتاح API + النموذج`) مع إعدادات جاهزة لـ **NVIDIA NIM** و**OpenRouter** و**Groq** و**Google Gemini**
+- فحص حي للحالة مع عرض كود HTTP وزمن الاستجابة بالملي ثانية
+- **تحويل تلقائي (Fallback)** مرتّب حسب الحالة الصحية والأولوية مع إشعار واضح داخل المحادثة عند حدوثه
+- تشفير جميع مفاتيح API محلياً عبر **Android Keystore (`AES-256-GCM`)**، واستبعادها من النسخ السحابي (`allowBackup="false"`)، وتنقيحها تلقائياً عبر `SecretRedactor`
 
 ### متصفح النماذج والنماذج المجانية الموثّقة
-- جلب قائمة `/models` مباشرة من كل مزوّد مع البحث والتصفية (مجاني، رؤية، أدوات) والمفضلة وروابط صفحات النماذج الرسمية.
-- توصيات **النماذج المجانية الموثّقة** مصنّفة حسب الاستخدام (`عام`، `برمجة`، `استدلال`، `رؤية`، `سريع`) مع إظهار تاريخ التحقق (`2026-12-25`) ورابط المصدر الرسمي.
-- زر **تحقّق من OpenRouter الآن** لفحص التسعير الصفري مباشرة من `/api/v1/models` — لا يصنّف Aivo أي نموذج كمجاني دون تأكيد.
+- جلب قائمة `/models` مباشرة من كل مزوّد مع البحث والتصفية (`مجاني`، `رؤية`، `أدوات`) والمفضلة وروابط صفحات النماذج الرسمية
+- توصيات **النماذج المجانية الموثّقة** مصنّفة حسب الاستخدام (`عام`، `برمجة`، `استدلال`، `رؤية`، `سريع`) مع تاريخ التحقق (`2026-12-25`) وروابط المصادر
+- زر **تحقّق من OpenRouter الآن** لفحص التسعير الصفري مباشرة — لا يصنّف Aivo أي نموذج كمجاني دون تأكيد
 
-### الشخصيات وموجّهات النظام
-- إنشاء شخصيات مخصصة تشمل الاسم، الرمز، الهوية، معلومات المستخدم، القدرات، الأدوات المسموح بها، ودرجة الإبداع (Temperature).
-- معاينة فورية لموجّه النظام الكامل (متضمّناً قاعدة أمان البيانات غير الموثوقة) وتبديل الشخصية مباشرة من شاشة الدردشة.
-
-### الدردشة والبث الفوري والسجل المحلي
-- بث فوري للردود عبر SSE مع الإيقاف، إعادة التوليد، وتعديل الرسائل وإعادة الإرسال.
-- أقسام قابلة للطي لخطوات التفكير (يدعم `reasoning_content` و`reasoning` ووسوم `<think>...</think>`).
-- عرض Markdown أصلي (عناوين، قوائم، اقتباسات، جداول، روابط) وكتل كود قابلة للنسخ باتجاه **LTR** حتى مع واجهة RTL العربية.
-- سجل Room محلي يدعم البحث الشامل في العناوين والرسائل، التثبيت، إعادة التسمية، وتصدير المحادثات كملفات **Markdown** و**JSON**.
+### الدردشة، الشخصيات، والسجل المحلي
+- بث فوري عبر SSE مع الإيقاف، إعادة التوليد، تعديل الرسائل وإعادة الإرسال، وعرض خطوات التفكير (`reasoning_content`، `reasoning`، `<think>...</think>`)
+- عرض Markdown أصلي يشمل العناوين والقوائم والاقتباسات والجداول والروابط وكتل الكود القابلة للنسخ باتجاه **LTR**
+- **شخصيات مخصصة** (الاسم، الرمز، الهوية، معلومات المستخدم، القدرات، الأدوات المسموح بها، درجة الإبداع) مع معاينة فورية لموجّه النظام الكامل
+- سجل Room محلي يدعم البحث الشامل، التثبيت، إعادة التسمية، وتصدير المحادثات بصيغة **Markdown** و**JSON**
 
 ### المرفقات، الصوت بالعربية والإنجليزية، والذاكرة بالموافقة
-- إرفاق الصور (تُصغَّر وتُشفَّر بـ Base64 مع تحذير عند استخدام نموذج قد لا يدعم الرؤية) والملفات النصية والبرمجية (مع رفض الملفات الثنائية وتغليف المحتوى كبيانات غير موثوقة).
-- إدخال صوتي (`SpeechRecognizer`) وقراءة الردود (`TextToSpeech`) بالعربية والإنجليزية مع كشف تلقائي للغة كل رسالة وخيار القراءة التلقائية.
-- **ذاكرة بموافقة صريحة فقط**: لا يُحفظ أي شيء خفية؛ تظهر المقترحات في بطاقة قابلة للتعديل للموافقة أو التجاهل مع شاشة إدارة كاملة للعرض والتعديل والتعطيل والحذف.
+- إرفاق الصور (تصغير + Base64 مع تحذير دعم الرؤية) والملفات النصية والبرمجية (رفض الملفات الثنائية وتغليف النص كبيانات غير موثوقة)
+- إدخال صوتي (`SpeechRecognizer`) وقراءة الردود (`TextToSpeech`) بالعربية والإنجليزية مع كشف تلقائي للغة وخيار القراءة التلقائية
+- **ذاكرة بموافقة صريحة فقط**: تظهر المقترحات في بطاقة قابلة للتعديل ولا يُحفظ شيء خفية؛ مع شاشة إدارة كاملة للعرض والتعديل والتعطيل والحذف
 
 ### الأدوات، نافذة النشاط الطرفية، وتكامل Termux الآمن
-- استدعاء أدوات مقيّد بصلاحيات الشخصية النشطة:
-  - **الآلة الحاسبة**: محلّل رياضي آمن (بدون `eval`).
-  - **قارئ الروابط**: يجلب صفحات HTTP(S) العامة مع حماية صارمة من SSRF (حظر العناوين المحلية والخاصة وmetadata وإعادة التوجيه غير الآمنة) وتغليف النص كبيانات غير موثوقة.
-  - **بحث الويب**: يعمل مع مفتاحك الخاص لـ **Tavily** أو **Brave Search** أو **Serper.dev** أو نقطة JSON مخصصة (مشفّر عبر Keystore).
-- **نافذة النشاط الطرفية**: تعرض الطلبات وحالة HTTP والأزمنة والتحويل التلقائي واستدعاءات الأدوات والتفكير وأحداث Termux والأخطاء مع التصفية ونسخ سجل منقّح.
-- **تكامل Termux عبر `RUN_COMMAND`**: النموذج **يقترح فقط**. يعرض Aivo الأمر الكامل ومجلد العمل والسبب وتحذيراً للأوامر الخطيرة (`rm -rf`، `sudo`، السكربتات عن بُعد وغيرها)، ولا ينفّذ أي أمر إلا بعد **نقرة صريحة منك في كل مرة**.
+- استدعاء أدوات وفق صلاحيات الشخصية: **آلة حاسبة** آمنة، **قارئ روابط** محمي من SSRF (يحظر العناوين المحلية والخاصة وmetadata وإعادة التوجيه غير الآمنة)، و**بحث ويب** بمفتاحك الخاص (Tavily، Brave، Serper، أو نقطة JSON مخصصة)
+- **نافذة النشاط الطرفية** لعرض الطلبات وكود الحالة والأزمنة والتحويل التلقائي واستدعاءات الأدوات والتفكير وأحداث Termux والأخطاء مع التصفية ونسخ سجل منقّح
+- **تكامل Termux عبر `RUN_COMMAND`**: النموذج **يقترح فقط**؛ يعرض Aivo الأمر كاملاً ومجلد العمل والسبب وتحذير الأوامر الخطيرة (`rm -rf`، `sudo`، السكربتات عن بُعد)، ولا ينفّذ إلا **بنقرة صريحة في كل مرة**
 
-### تصميم Material 3 Expressive
-- دعم الألوان الديناميكية (Material You على أندرويد 12+)، والوضع الفاتح والداكن و**أسود AMOLED**.
-- حركة تعبيرية (`MotionScheme.expressive()`)، ومؤشرات تقدّم متموّجة، وأشكال دائرية جريئة.
-- دعم كامل للعربية (RTL) والإنجليزية مع تبديل اللغة من داخل التطبيق.
-- تخطيط متكيّف: شريط تنقل سفلي للهواتف، وشريط جانبي للشاشات المتوسطة، وعرض ثنائي للأجهزة اللوحية.
-
----
-
-## لقطات الشاشة
-
-> **TODO:** لم تُلتقط لقطات شاشة حقيقية من جهاز أندرويد بعد (الوضع الفاتح، الداكن، AMOLED، واجهة RTL العربية، العرض اللوحي، نافذة النشاط الطرفية، وبطاقة أوامر Termux)، وستُضاف هنا فور التجربة على جهاز فعلي.
+### التصميم والتخطيط المتكيّف
+- حركة Material 3 Expressive (`MotionScheme.expressive()`)، مؤشرات متموّجة، الألوان الديناميكية، الوضع الفاتح والداكن و**أسود AMOLED**
+- شريط تنقل سفلي للهواتف، شريط جانبي للشاشات المتوسطة، وعرض ثنائي الأجزاء للأجهزة اللوحية
 
 ---
 
@@ -100,14 +88,14 @@
 
 | المزوّد | الرابط الأساسي | ملاحظات الفئة المجانية *(تاريخ التحقق: 2026-12-25)* |
 | :--- | :--- | :--- |
-| **OpenRouter** | `https://openrouter.ai/api/v1` | نماذج مؤكّدة بسعر `$0` مباشرة عبر `/api/v1/models` (خاضعة لحدود الطلبات مع تحقق مباشر مدمج). |
-| **Google Gemini** | `https://generativelanguage.googleapis.com/v1beta/openai/` | فئة مجانية مؤكّدة لنماذج محددة من Gemini وGemma في [توثيق أسعار AI Studio](https://aistudio.google.com/docs/pricing). |
-| **Groq** | `https://api.groq.com/openai/v1` | حدود الخطة المجانية مؤكّدة لنماذج محددة في [توثيق حدود Groq](https://console.groq.com/docs/rate-limits). |
-| **NVIDIA NIM** | `https://integrate.api.nvidia.com/v1` | **فئة تجريبية مجانية** (مقيّدة بحدود وبدون بطاقة ائتمان) وفق [توثيق NVIDIA NIM](https://build.nvidia.com/llms.txt) — وليست غير محدودة. |
-| **مزوّد مخصص** | أي رابط `/v1` متوافق مع OpenAI | يعمل مع Ollama وvLLM وLM Studio وLiteLLM وغيرها. |
+| **OpenRouter** | `https://openrouter.ai/api/v1` | نماذج مؤكّدة بسعر `$0` مباشرة عبر `/api/v1/models` (خاضعة لحدود الطلبات مع تحقق مباشر مدمج) |
+| **Google Gemini** | `https://generativelanguage.googleapis.com/v1beta/openai/` | فئة مجانية مؤكّدة لنماذج محددة من Gemini وGemma ([أسعار AI Studio](https://aistudio.google.com/docs/pricing)) |
+| **Groq** | `https://api.groq.com/openai/v1` | حدود الخطة المجانية مؤكّدة لنماذج محددة ([حدود Groq](https://console.groq.com/docs/rate-limits)) |
+| **NVIDIA NIM** | `https://integrate.api.nvidia.com/v1` | **فئة تجريبية مجانية** (مقيّدة بحدود وبدون بطاقة ائتمان) وفق [توثيق NVIDIA NIM](https://build.nvidia.com/llms.txt) — وليست غير محدودة |
+| **مزوّد مخصص** | أي رابط `/v1` متوافق مع OpenAI | يعمل مع Ollama وvLLM وLM Studio وLiteLLM وغيرها |
 
 <details>
-  <summary><b>لمحة عن النماذج المجانية الموثّقة (تاريخ التحقق: 2026-12-25)</b></summary>
+<summary><b>لمحة عن النماذج المجانية الموثّقة (تاريخ التحقق: 2026-12-25)</b></summary>
 
 | الاستخدام | أمثلة للنماذج | المزوّدون |
 | :--- | :--- | :--- |
@@ -121,79 +109,70 @@
 
 ---
 
-<a id="privacy"></a>
-## الخصوصية والأمان
+## لقطات الشاشة
 
-- **صفر تتبع**: لا تحليلات، لا إعلانات، لا حزم تقارير أعطال أو تتبع خارجي.
-- **تشفير Android Keystore**: جميع مفاتيح المزوّدين والبحث مشفّرة محلياً بخوارزمية `AES-256-GCM`.
-- **منع تسريب المفاتيح**: مستبعدة من النسخ السحابي (`android:allowBackup="false"`) ولا تُسجَّل أبداً، وتُنقَّح عبر `SecretRedactor` في الأخطاء وسجل النشاط والتصدير.
-- **عزل البيانات غير الموثوقة**: صفحات الويب ونتائج البحث والملفات المرفقة تُعامل دائماً كـ **بيانات وليست تعليمات**.
-- **موافقة لكل أمر Termux**: لا يوجد تشغيل تلقائي ولا خيار "السماح دائماً".
+> **TODO:** ستُضاف لقطات شاشة حقيقية من جهاز أندرويد (الوضع الفاتح والداكن وAMOLED وواجهة RTL والعرض اللوحي ونافذة النشاط وبطاقة أوامر Termux) بعد التجربة الفعلية على جهاز.
 
 ---
 
 <a id="download"></a>
-## التحميل والتثبيت
+## التحميل
 
 </div>
 
 <div align="center">
-  <a href="https://github.com/MRX7014/Aivo/releases/latest"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-github-dark.svg"><img alt="إصدارات GitHub" src="docs/badges/pill/ar-get-github-light.svg" height="52"></picture></a>
+  <a href="https://github.com/MRX7014/Aivo/releases"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-github-dark.svg"><img alt="احصل عليه من GitHub" src="docs/badges/pill/ar-get-github-light.svg" height="56"></picture></a>
+  <a href="https://github.com/MRX7014/Aivo/actions/workflows/ci.yml"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-get-actions-dark.svg"><img alt="أحدث بناءات Actions APKs" src="docs/badges/pill/ar-get-actions-light.svg" height="56"></picture></a>
 </div>
 
 <div dir="rtl">
 
-> **TODO:** ستظهر ملفات APK الموقّعة في [إصدارات GitHub](https://github.com/MRX7014/Aivo/releases/latest) بعد إضافة أسرار التوقيع ودفع أول وسم `v*`. وحتى ذلك الحين، تتوفر حزم Debug تلقائياً ضمن [GitHub Actions](https://github.com/MRX7014/Aivo/actions/workflows/ci.yml).
+#### أي نسخة APK أختار؟
 
-### أي نسخة APK أختار؟
+تُنتج الإصدارات الموقّعة (`.github/workflows/release.yml`) أربع نسخ APK مع كل وسم `v*`:
 
-| جهازك | نسخة APK |
+| جهازك | ملف APK |
 | :--- | :--- |
-| معظم الهواتف والأجهزة اللوحية الحديثة (64-bit ARM) | `arm64-v8a` *(موصى به)* |
-| هواتف أندرويد الأقدم بمعمارية 32-bit ARM | `armeabi-v7a` |
-| أجهزة Chromebook ومحاكيات x86_64 | `x86_64` |
-| جميع الأجهزة (نسخة شاملة بحجم أكبر) | `universal` |
+| معظم الهواتف والأجهزة اللوحية الحديثة (64-bit, `arm64-v8a`) | `app-arm64-v8a-release.apk` |
+| هواتف أندرويد الأقدم بمعمارية 32-bit ARM (`armeabi-v7a`) | `app-armeabi-v7a-release.apk` |
+| أجهزة Chromebook ومحاكيات x86_64 (`x86_64`) | `app-x86_64-release.apk` |
+| جميع الأجهزة (نسخة شاملة بحجم أكبر) | `app-universal-release.apk` |
+
+- **غير متأكد؟** اختر `arm64-v8a` لمعظم الهواتف الحديثة، أو `universal` إن لم تكن متأكداً.
+- **TODO:** ستُنشر ملفات APK الموقّعة وبصمة SHA-256 الرسمية بعد إضافة أسرار التوقيع ودفع وسم `v1.0.0`. تتوفر حزم Debug تلقائياً عبر [GitHub Actions](https://github.com/MRX7014/Aivo/actions/workflows/ci.yml).
 
 ### المتطلبات
-- **الحد الأدنى:** أندرويد 8.0+ (`minSdk 26`).
-- *(اختياري لأوامر Termux)* تطبيق [Termux](https://github.com/termux/termux-app) من F-Droid أو GitHub مع `allow-external-apps=true` داخل `~/.termux/termux.properties`.
-
-### التحقق من موثوقية التوقيع
-> **TODO:** ستُنشر بصمة SHA-256 لشهادة التوقيع الرسمية هنا بعد إنشاء مفتاح الإصدار ونشر `v1.0.0`. كما يرفق كل إصدار ملف `SHA256SUMS.txt`.
+**الحد الأدنى:** أندرويد 8.0+ (API 26) · **Target SDK:** 36 *(اختياري: [Termux](https://github.com/termux/termux-app) مع `allow-external-apps=true` داخل `~/.termux/termux.properties`)*
 
 ---
 
-<a id="build-from-source"></a>
+<a id="building-from-source"></a>
 ## البناء من المصدر
 
-### المتطلبات
-- **JDK 21**
-- **Android SDK** مع الحزمتين `platforms;android-37.1` و`build-tools;36.0.0`
+يتطلب **JDK 21** وحزمتَي Android SDK **`platforms;android-37.1`** و**`build-tools;36.0.0`**.
 
 </div>
 
 ```bash
 git clone https://github.com/MRX7014/Aivo.git
 cd Aivo
-./gradlew testDebugUnitTest assembleDebug
+
+./gradlew testDebugUnitTest   # Run unit tests (45 tests)
+./gradlew assembleDebug       # Build Debug APK
+./gradlew assembleRelease     # Build R8-minified Release APK (add -Paivo.enableAbiSplits=true for split APKs)
 ```
 
 <div dir="rtl">
 
-يظهر ملف APK التجريبي داخل `app/build/outputs/apk/debug/`.
+<details>
+<summary><b>إعداد الإصدارات الموقّعة (GitHub Secrets)</b></summary>
 
-### الإصدارات الموقّعة عبر GitHub Actions
-
-أنشئ مفتاح توقيع محلياً (**لا تضفه أبداً إلى مستودع Git**):
-
-</div>
+أنشئ مفتاح توقيع محلياً (**لا تضفه أبداً إلى Git**):
 
 ```bash
 keytool -genkey -v -keystore aivo-release.jks -alias aivo \
   -keyalg RSA -keysize 4096 -validity 10000
 ```
-
-<div dir="rtl">
 
 أضف الأسرار التالية في **Settings → Secrets and variables → Actions** لمسار `.github/workflows/release.yml`:
 - `KEYSTORE_BASE64`: ناتج `base64 -w 0 aivo-release.jks`
@@ -201,45 +180,88 @@ keytool -genkey -v -keystore aivo-release.jks -alias aivo \
 - `KEY_ALIAS`: الاسم المستعار للمفتاح (مثل `aivo`)
 - `KEY_PASSWORD`: كلمة مرور المفتاح
 
+</details>
+
+<details>
+<summary><b>المعمارية وهيكل المشروع</b></summary>
+
+يعتمد Aivo على **MVVM + تدفّق بيانات أحادي الاتجاه** مع Hilt وRoom وDataStore وKotlin Coroutines/Flow وOkHttp 5 مع SSE و`kotlinx.serialization` وCoil 3 وMaterial 3 Expressive (`material3` 1.5).
+
+```text
+app/src/main/java/com/mrx7014/aivo/
+├── core/
+│   ├── attachments/  # AttachmentProcessor (image downscale/base64, safe UTF-8 file reader)
+│   ├── crypto/       # AndroidKeystoreCipher (AES-256-GCM) & SecretRedactor
+│   ├── markdown/     # MarkdownParser (headings, lists, tables, quotes, code blocks)
+│   ├── preferences/  # AppPreferences (DataStore: themes, language, voice, encrypted search API)
+│   └── voice/        # VoiceController (SpeechRecognizer + TTS) & VoiceLanguageDetector
+├── data/
+│   ├── local/        # AivoDatabase (Room entities & DAOs)
+│   ├── remote/       # OpenAiCompatibleClient (OkHttp + SSE), SseStreamParser, DTOs
+│   ├── repository/   # ProviderRepository, ChatRepository, ModelRepository, PersonaRepository, MemoryRepository, ActivityLogStore
+│   └── VerifiedFreeModels.kt
+├── domain/model/     # ProviderConfig, Conversation, ChatMessage, Persona, AiModel, ActivityEvent
+├── tools/            # ToolRegistry, CalculatorTool, UrlReaderTool (SSRF guard), WebSearchTool, TermuxRunner & TermuxResultReceiver
+└── ui/
+    ├── components/   # MarkdownText, ActivityBottomSheet (terminal view)
+    ├── navigation/   # Adaptive AivoApp (NavigationBar / NavigationRail / Tablet two-pane)
+    ├── screens/      # chats, chat, models, personas, memory, settings
+    └── theme/        # AivoTheme (Dynamic Color, Light, Dark, AMOLED, MotionScheme.expressive)
+```
+
+</details>
+
 ---
 
-## التقنيات والشكر
+<a id="privacy"></a>
+## الخصوصية والأمان
 
-- **[Kotlin](https://kotlinlang.org/)** — Coroutines وFlow و`kotlinx.serialization`
-- **[Jetpack Compose](https://developer.android.com/jetpack/compose)** و**[Material Design 3 Expressive](https://m3.material.io/)** — واجهة متكيّفة، ألوان ديناميكية، وحركة وأشكال تعبيرية
-- **[Hilt](https://dagger.dev/hilt/)** و**[Room](https://developer.android.com/training/data-storage/room)** و**[DataStore](https://developer.android.com/topic/libraries/architecture/datastore)** — معمارية MVVM وتخزين محلي
-- **[OkHttp](https://square.github.io/okhttp/)** و**[Coil 3](https://coil-kt.github.io/coil/)** — بث SSE وعرض الصور
-- **[Termux](https://github.com/termux/termux-app)** — تكامل `RUN_COMMAND` بموافقة يدوية صريحة
+- **صفر تتبع**: لا تحليلات، لا إعلانات، لا حزم تقارير أعطال أو تتبع خارجي
+- **تشفير Android Keystore**: مفاتيح المزوّدين والبحث تبقى مشفّرة محلياً بخوارزمية `AES-256-GCM`
+- **عزل البيانات غير الموثوقة**: صفحات الويب ونتائج البحث والملفات المرفقة تُعامل كـ **بيانات وليست تعليمات**
+- **موافقة صريحة للذاكرة وTermux**: لا تنفيذ تلقائي ولا حفظ صامت
 
 ---
 
-<a id="contributing"></a>
+<a id="languages"></a>
+## اللغات
+
+يدعم Aivo لغتين بالكامل مع التبديل الفوري داخل التطبيق وتخطيط **RTL** أصلي:
+
+English · العربية *(RTL كامل)*
+
+---
+
+## الشكر والتقدير
+
+يعتمد Aivo على مشاريع مفتوحة المصدر رائعة:
+
+- **[Jetpack Compose](https://developer.android.com/jetpack/compose)** و**[Material Design 3](https://m3.material.io/):** واجهة تصريحية حديثة ونظام تصميم Material 3 Expressive.
+- **[Kotlin](https://kotlinlang.org/):** Coroutines وFlow و`kotlinx.serialization`.
+- **[OkHttp](https://square.github.io/okhttp/):** عميل HTTP وبث SSE موثوق.
+- **[Room](https://developer.android.com/training/data-storage/room)** و**[DataStore](https://developer.android.com/topic/libraries/architecture/datastore)** و**[Hilt](https://dagger.dev/hilt/):** التخزين المحلي وحقن الاعتماديات.
+- **[Coil](https://coil-kt.github.io/coil/):** تحميل الصور ومعاينة المرفقات بسرعة.
+- **[Termux](https://github.com/termux/termux-app):** تكامل `RUN_COMMAND` بموافقة يدوية صريحة.
+
+---
+
 ## المساهمة
 
-نرحب دائماً بالبلاغات وطلبات الدمج والترجمات والمراجعات الأمنية! راجع [CONTRIBUTING.md](CONTRIBUTING.md) قبل البدء.
-
-</div>
-
-<div align="center">
-  <a href="CONTRIBUTING.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/badges/pill/ar-contribute-dark.svg"><img alt="المساهمة في Aivo" src="docs/badges/pill/ar-contribute-light.svg" height="56"></picture></a>
-</div>
-
-<div dir="rtl">
+نرحب بالمساهمات وتقارير الأخطاء والترجمات ومراجعات الكود — راجع [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ---
 
+<a id="license"></a>
 ## الرخصة وحقوق النشر
 
-تطبيق **Aivo** برنامج حر ومفتوح المصدر مرخّص بموجب **رخصة جنو العمومية الإصدار 3.0 (GPL-3.0)** — راجع ملف [LICENSE](LICENSE).
+تطبيق **Aivo** برنامج حر ومفتوح المصدر يمكنك استخدامه ودراسته ومشاركته وتحسينه بحرية بموجب **رخصة جنو العمومية الإصدار 3.0 (GPL-3.0)** — راجع [LICENSE](LICENSE).
 
-**حقوق النشر © 2026 MRX7014**
-
-> أي عمل مشتق يُوزَّع باستخدام الشيفرة المصدرية لـ Aivo يجب أن يكون مفتوح المصدر أيضاً بموجب رخصة GPL-3.0.
+> أي مشروع يعيد توزيع أو يشتق من الشيفرة المصدرية لـ Aivo يجب أن يكون مرخّصاً أيضاً بموجب **GPL-3.0**.
 
 </div>
 
 ---
 
 <div align="center">
-  <sub>مبني أصلياً لأندرويد باستخدام Jetpack Compose وMaterial 3 Expressive · <a href="https://github.com/MRX7014">MRX7014</a></sub>
+  <sub>مبني باستخدام Kotlin وJetpack Compose وMaterial 3 Expressive · <a href="https://github.com/MRX7014">MRX7014</a></sub>
 </div>

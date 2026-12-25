@@ -1,7 +1,9 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 54" width="200" height="54" role="img" aria-label="READ THE Docs &amp; Build">
-  <rect x="1" y="1" width="198" height="52" rx="26" fill="#CFE5FF" stroke="#B5C7C4" stroke-opacity="0.45" stroke-width="1.2" />
-  <circle cx="29" cy="27" r="17.5" fill="#47607A" fill-opacity="0.18" />
-  <g transform="translate(18, 16)"><path fill="none" stroke="#233C55" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" d="M3.5 5.2A2.5 2.5 0 0 1 6 3h4v15H6a2.5 2.5 0 0 0-2.5 2.2V5.2Zm15 0A2.5 2.5 0 0 0 16 3h-4v15h4a2.5 2.5 0 0 1 2.5 2.2V5.2Z"/></g>
-  <text x="56" y="21.5" text-anchor="start" fill="#233C55" fill-opacity="0.78" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', 'Helvetica Neue', Arial, sans-serif" font-size="10" font-weight="700" letter-spacing="0.7">READ THE</text>
-  <text x="56" y="39" text-anchor="start" fill="#233C55" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans Arabic', 'Helvetica Neue', Arial, sans-serif" font-size="15.5" font-weight="800">Docs &amp; Build</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="140" height="56" viewBox="0 0 140 56" role="img" aria-label="READ THE Docs">
+  <rect x="0" y="0" width="140" height="56" rx="28" fill="#CFE5FF"/>
+  <rect x="9" y="9" width="38" height="38" rx="14" fill="#B5D6FA"/>
+  <g transform="translate(17, 17) scale(0.92)" fill="#183249">
+    <path d="M4 6a2 2 0 012-2h5v16H6a2 2 0 00-2 2V6zm16 0a2 2 0 00-2-2h-5v16h5a2 2 0 012 2V6z"/>
+  </g>
+  <text x="58" y="22" text-anchor="start" fill="#2F4961" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans Arabic', Helvetica, Arial, sans-serif" font-size="9.5" font-weight="700" letter-spacing="0.8">READ THE</text>
+  <text x="58" y="40.5" text-anchor="start" fill="#183249" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Noto Sans Arabic', Helvetica, Arial, sans-serif" font-size="16.5" font-weight="700">Docs</text>
 </svg>
