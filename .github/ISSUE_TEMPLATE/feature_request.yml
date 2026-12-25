@@ -1,0 +1,23 @@
+name: Feature Request
+description: Suggest a new capability or UX improvement for Aivo.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe how you envision this working in Aivo.
+    validations:
+      required: true
+  - type: textarea
+    id: privacy
+    attributes:
+      label: Privacy & security considerations
+      description: Does this require new permissions, external endpoints, or storage?

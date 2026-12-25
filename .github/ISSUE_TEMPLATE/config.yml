@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security & Privacy Policy
+    url: https://github.com/MRX7014/Aivo/blob/main/CONTRIBUTING.md
+    about: Please review security guidelines and never post API keys or private credentials in public issues.

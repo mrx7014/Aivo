@@ -1,0 +1,106 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 400" width="1200" height="400" role="img" aria-labelledby="aivo-title aivo-desc">
+  <title id="aivo-title">Aivo — Calm, open-source native AI chat for Android</title>
+  <desc id="aivo-desc">Material 3 Expressive banner featuring bold rounded tonal shapes, the Aivo emblem, and tagline.</desc>
+
+  <defs>
+    <linearGradient id="bg-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#071B1A" />
+      <stop offset="52%" stop-color="#0D2C2A" />
+      <stop offset="100%" stop-color="#082022" />
+    </linearGradient>
+
+    <radialGradient id="glow-primary" cx="22%" cy="35%" r="55%">
+      <stop offset="0%" stop-color="#26A69A" stop-opacity="0.34" />
+      <stop offset="60%" stop-color="#006A64" stop-opacity="0.10" />
+      <stop offset="100%" stop-color="#006A64" stop-opacity="0" />
+    </radialGradient>
+
+    <radialGradient id="glow-tertiary" cx="85%" cy="72%" r="48%">
+      <stop offset="0%" stop-color="#9DF2EA" stop-opacity="0.22" />
+      <stop offset="65%" stop-color="#4A6360" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#4A6360" stop-opacity="0" />
+    </radialGradient>
+
+    <linearGradient id="pill-accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#9DF2EA" />
+      <stop offset="100%" stop-color="#4DD0C4" />
+    </linearGradient>
+
+    <linearGradient id="pill-secondary" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1E4B47" />
+      <stop offset="100%" stop-color="#133532" />
+    </linearGradient>
+
+    <linearGradient id="chip-coral" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#B8D4F5" />
+      <stop offset="100%" stop-color="#7EAEDB" />
+    </linearGradient>
+
+    <clipPath id="card-clip">
+      <rect x="16" y="16" width="1168" height="368" rx="44" ry="44" />
+    </clipPath>
+  </defs>
+
+  <!-- Outer rounded container -->
+  <g clip-path="url(#card-clip)">
+    <rect x="16" y="16" width="1168" height="368" rx="44" ry="44" fill="url(#bg-grad)" />
+    <rect x="16" y="16" width="1168" height="368" rx="44" ry="44" fill="url(#glow-primary)" />
+    <rect x="16" y="16" width="1168" height="368" rx="44" ry="44" fill="url(#glow-tertiary)" />
+
+    <!-- Expressive bold rounded background shapes (right composition) -->
+    <rect x="850" y="-42" width="230" height="230" rx="76" transform="rotate(16 965 73)" fill="#123A37" opacity="0.88" />
+    <rect x="965" y="148" width="250" height="170" rx="85" transform="rotate(-12 1090 233)" fill="#184D48" opacity="0.72" />
+    <circle cx="885" cy="296" r="68" fill="#1F5E58" opacity="0.55" />
+
+    <!-- Expressive floating chat-bubble & pill cluster on the right -->
+    <g transform="translate(835, 92)">
+      <!-- Top-left tonal pill -->
+      <rect x="14" y="16" width="194" height="58" rx="29" fill="url(#pill-secondary)" stroke="#2E6B65" stroke-width="1.5" />
+      <circle cx="46" cy="45" r="11" fill="#9DF2EA" />
+      <rect x="70" y="37" width="84" height="8" rx="4" fill="#9DF2EA" opacity="0.78" />
+      <rect x="70" y="50" width="52" height="6" rx="3" fill="#6AA8A2" opacity="0.65" />
+
+      <!-- Expressive bright response bubble -->
+      <rect x="52" y="92" width="236" height="72" rx="34" fill="url(#pill-accent)" />
+      <rect x="78" y="114" width="136" height="10" rx="5" fill="#062724" opacity="0.85" />
+      <rect x="78" y="133" width="96" height="9" rx="4.5" fill="#062724" opacity="0.55" />
+      <circle cx="252" cy="128" r="15" fill="#062724" opacity="0.14" />
+      <path d="M252 119 L254.4 125.6 L261 128 L254.4 130.4 L252 137 L249.6 130.4 L243 128 L249.6 125.6 Z" fill="#062724" />
+
+      <!-- Bottom-left soft tertiary pill -->
+      <rect x="2" y="182" width="152" height="44" rx="22" fill="url(#chip-coral)" opacity="0.92" />
+      <rect x="24" y="199" width="76" height="10" rx="5" fill="#0B2239" opacity="0.75" />
+      <circle cx="128" cy="204" r="9" fill="#0B2239" opacity="0.22" />
+
+      <!-- Small expressive accent pebble -->
+      <rect x="174" y="184" width="98" height="42" rx="21" fill="#173F3C" stroke="#367972" stroke-width="1.5" />
+      <text x="223" y="210" text-anchor="middle" fill="#9DF2EA" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="14" font-weight="600">SSE · RTL</text>
+    </g>
+
+    <!-- Subtle decorative rounded shapes on bottom-left -->
+    <circle cx="66" cy="368" r="72" fill="#133D39" opacity="0.55" />
+    <rect x="150" y="346" width="110" height="44" rx="22" fill="#1A4E49" opacity="0.45" />
+
+    <!-- Left composition: Emblem + App Name + One-line Tagline -->
+    <g transform="translate(86, 108)">
+      <!-- Expressive rounded squircle app emblem -->
+      <rect x="0" y="4" width="104" height="104" rx="34" fill="url(#pill-accent)" />
+      <!-- Stylized conversation wave + 4-point spark inside emblem -->
+      <path d="M28 56 C28 38, 41 26, 56 26 C71 26, 82 37, 82 52 C82 67, 71 78, 56 78 L36 78 C31.5 78, 28 74.5, 28 70 Z" fill="#062825" />
+      <path d="M55 37 L58.6 48.4 L70 52 L58.6 55.6 L55 67 L51.4 55.6 L40 52 L51.4 48.4 Z" fill="#9DF2EA" />
+
+      <!-- App title -->
+      <text x="132" y="70" fill="#EFFAF8" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="78" font-weight="800" letter-spacing="-2">Aivo</text>
+
+      <!-- Material 3 Expressive capsule label -->
+      <rect x="330" y="28" width="128" height="32" rx="16" fill="#164440" stroke="#39857E" stroke-width="1.2" />
+      <text x="394" y="49" text-anchor="middle" fill="#9DF2EA" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif" font-size="13" font-weight="600" letter-spacing="0.4">ANDROID · M3</text>
+
+      <!-- One-line tagline -->
+      <text x="4" y="154" fill="#BEE4DF" font-family="system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif" font-size="25" font-weight="500">Calm, open-source native AI chat for Android</text>
+    </g>
+  </g>
+
+  <!-- Subtle tonal border -->
+  <rect x="16.75" y="16.75" width="1166.5" height="366.5" rx="43.25" ry="43.25" fill="none" stroke="#2D6A64" stroke-opacity="0.5" stroke-width="1.5" />
+</svg>

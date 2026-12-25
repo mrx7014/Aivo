@@ -1,0 +1,56 @@
+name: Bug Report
+description: Report a crash, rendering issue, or unexpected behavior in Aivo.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! **Never paste real API keys or tokens** in issue reports.
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open...
+        2. Configure provider...
+        3. Tap...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Aivo version
+      placeholder: e.g. 1.0.0
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device & Android version
+      placeholder: e.g. Pixel 8, Android 15 (API 35)
+    validations:
+      required: true
+  - type: input
+    id: provider
+    attributes:
+      label: Provider & model (if applicable)
+      placeholder: e.g. OpenRouter / openrouter/free
+  - type: textarea
+    id: logs
+    attributes:
+      label: Sanitized Activity log or stack trace
+      description: You can use "Copy sanitized log" in the Activity bottom sheet. Double-check that no secrets appear.
+      render: text
