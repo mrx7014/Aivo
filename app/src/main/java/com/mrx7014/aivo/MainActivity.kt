@@ -56,11 +56,21 @@ class MainActivity : AppCompatActivity() {
             }
 
             var previousUncensored by remember { mutableStateOf<Boolean?>(null) }
+            var initialBootDone by remember { mutableStateOf(false) }
+            var showStartupBoot by remember { mutableStateOf(false) }
             var showDarkwebBoot by remember { mutableStateOf(false) }
 
             LaunchedEffect(loadedSettings?.uncensoredMode) {
                 val current = loadedSettings?.uncensoredMode ?: return@LaunchedEffect
-                if (previousUncensored == false && current) {
+                if (!initialBootDone) {
+                    initialBootDone = true
+                    if (current) {
+                        showDarkwebBoot = true
+                    } else {
+                        showStartupBoot = true
+                    }
+                } else if (previousUncensored == false && current) {
+                    showStartupBoot = false
                     showDarkwebBoot = true
                 } else if (!current) {
                     showDarkwebBoot = false
@@ -71,10 +81,17 @@ class MainActivity : AppCompatActivity() {
             AivoTheme(
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor,
-                uncensoredMode = settings.uncensoredMode
+                colorPalette = settings.colorPalette,
+                uncensoredMode = settings.uncensoredMode,
+                fontScale = settings.fontScale,
+                dpiScale = settings.dpiScale
             ) {
                 AivoApp(
                     windowSizeClass = windowSizeClass,
+                    appIcon = settings.appIcon,
+                    floatingNavBar = settings.floatingNavBar,
+                    showStartupBoot = showStartupBoot,
+                    onDismissStartupBoot = { showStartupBoot = false },
                     showDarkwebBoot = showDarkwebBoot,
                     onDismissDarkwebBoot = { showDarkwebBoot = false }
                 )

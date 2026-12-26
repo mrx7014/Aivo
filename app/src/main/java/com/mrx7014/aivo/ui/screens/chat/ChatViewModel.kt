@@ -413,7 +413,8 @@ class ChatViewModel @Inject constructor(
                     title = title,
                     providerId = providerId,
                     modelId = modelId,
-                    personaId = persona?.id ?: preferences.settingsFlow.first().activePersonaId
+                    personaId = persona?.id ?: preferences.settingsFlow.first().activePersonaId,
+                    isUncensored = state.uncensoredMode
                 )
                 conversationIdFlow.value = created.id
                 onConversationCreated?.invoke(created.id)

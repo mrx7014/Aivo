@@ -248,4 +248,56 @@
     <string name="chat_darkweb_queue">الطابور: %1$s</string>
     <string name="chat_darkweb_hero_subtitle">الرابط غير المقيد متصل الآن بدون الحاجة لمفتاح API.</string>
     <string name="boot_skip_hint">[ اضغط في أي مكان للتخطي ]</string>
+
+    <!-- New Navigation & Coming Soon -->
+    <string name="nav_top_models">أفضل النماذج</string>
+    <string name="nav_uncensored">Uncensored</string>
+    <string name="coming_soon_title">قريباً — Coming Soon</string>
+    <string name="coming_soon_top_models_subtitle">قائمة مرتّبة لأقوى النماذج المجانية والمفتوحة ومقارناتها قريباً.</string>
+    <string name="coming_soon_uncensored_subtitle">قسم مخصّص للمحادثات غير المقيدة والإعدادات المتقدمة قريباً.</string>
+
+    <!-- Expressive Palettes, Icons, Display & Layout -->
+    <string name="settings_color_palette">لوحة ألوان Material 3 Expressive</string>
+    <string name="palette_teal">تركواز Aivo</string>
+    <string name="palette_violet">بنفسجي نابض</string>
+    <string name="palette_coral">مرجاني وردي</string>
+    <string name="palette_amber">عنبر شمسي</string>
+    <string name="palette_emerald">زمردي</string>
+    <string name="palette_cobalt">أزرق محيطي</string>
+
+    <string name="settings_floating_nav">شريط تنقل عائم (Floating)</string>
+    <string name="settings_floating_nav_subtitle">يحوّل شريط التنقل السفلي إلى كبسولة عائمة بتصميم Material 3.</string>
+
+    <string name="settings_section_display">العرض والأبعاد</string>
+    <string name="settings_font_size">حجم خط التطبيق: %1$d%%</string>
+    <string name="settings_font_preview">معاينة حجم الخط · Welcome to Aivo</string>
+    <string name="settings_dpi_title">أبعاد الشاشة (DPI)</string>
+    <string name="settings_dpi_values">القيمة الحالية: %1$d dpi (%2$d%%)</string>
+    <string name="settings_dpi_hint">حرّك الشريط ثم اضغط تطبيق (Apply) لتغيير أبعاد الواجهة بالكامل.</string>
+    <string name="action_apply">تطبيق</string>
+    <string name="action_reset">استعادة</string>
+
+    <string name="settings_section_app_icon">أيقونة التطبيق</string>
+    <string name="settings_app_icon_subtitle">الأيقونة الافتراضية تتفاعل تلقائياً مع ألوان جهازك (Material You) على أندرويد 13+، أو اختر شكلاً مخصصاً من الأشكال أدناه.</string>
+    <string name="icon_default">الافتراضية (Material You)</string>
+    <string name="icon_neo">نيو سبارك</string>
+    <string name="icon_obsidian">أوبسيديان</string>
+    <string name="icon_coral">مرجاني</string>
+    <string name="icon_terminal">طرفية</string>
+    <string name="icon_crimson">العين الحمراء</string>
+
+    <!-- About Screen -->
+    <string name="settings_section_about">حول التطبيق</string>
+    <string name="settings_about_title">حول Aivo</string>
+    <string name="settings_about_subtitle">الإصدار، المطور، رابط المشروع، والرخصة</string>
+    <string name="about_description">Aivo هو تطبيق محادثة ذكاء اصطناعي أصلي ومفتوح المصدر لأندرويد مبني بـ Jetpack Compose وMaterial 3 Expressive. يدعم أي مزود متوافق مع OpenAI بتشفير محلي عبر Android Keystore وبدون أي تتبع، مع دعم كامل للعربية (RTL) والإنجليزية.</string>
+    <string name="about_developer_label">المطور</string>
+    <string name="about_developer_name">MRX7014</string>
+    <string name="about_repository">مستودع GitHub</string>
+    <string name="about_releases">الإصدارات والتحميلات</string>
+    <string name="about_issues">الإبلاغ عن مشكلة</string>
+    <string name="about_license_label">الرخصة</string>
+    <string name="about_license_value">GNU GPL-3.0 (مفتوح المصدر)</string>
+    <string name="about_version_label">الإصدار %1$s (%2$d)</string>
+    <string name="about_tech_stack">مبني بـ Kotlin · Jetpack Compose · Material 3 Expressive · Hilt · Room · DataStore · OkHttp SSE</string>
 </resources>

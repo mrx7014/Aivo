@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -79,6 +80,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -165,7 +167,6 @@ fun ChatScreen(
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var manualMemoryDraft by remember { mutableStateOf<String?>(null) }
     var providerMenuExpanded by remember { mutableStateOf(false) }
-    var personaMenuExpanded by remember { mutableStateOf(false) }
     var attachMenuExpanded by remember { mutableStateOf(false) }
     var showActivitySheet by remember { mutableStateOf(false) }
 
@@ -405,122 +406,56 @@ fun ChatScreen(
                                 )
                             }
                         }
-                        if (state.personas.isNotEmpty()) {
-                            Box {
-                                Surface(
-                                    shape = if (isUncensored) RoundedCornerShape(4.dp) else RoundedCornerShape(18.dp),
-                                    color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.secondaryContainer,
-                                    border = if (isUncensored) BorderStroke(1.dp, DarkwebCrimson) else null,
-                                    modifier = Modifier
-                                        .padding(end = 8.dp)
-                                        .clickable { personaMenuExpanded = true }
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = state.selectedPersona?.avatar ?: "✦",
-                                            style = MaterialTheme.typography.labelMedium
-                                        )
-                                        Text(
-                                            text = state.selectedPersona?.name ?: stringResource(R.string.app_name),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSecondaryContainer,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                                DropdownMenu(
-                                    expanded = personaMenuExpanded,
-                                    onDismissRequest = { personaMenuExpanded = false }
-                                ) {
-                                    state.personas.forEach { persona ->
-                                        DropdownMenuItem(
-                                            text = {
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                                ) {
-                                                    Text(persona.avatar)
-                                                    Column {
-                                                        Text(persona.name, style = MaterialTheme.typography.labelLarge)
-                                                        Text(
-                                                            stringResource(R.string.personas_temperature, persona.temperature),
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                        )
-                                                    }
-                                                }
-                                            },
-                                            onClick = {
-                                                personaMenuExpanded = false
-                                                viewModel.selectPersona(persona.id)
-                                            }
-                                        )
-                                    }
-                                }
-                            }
-                        }
                     }
                 )
                 if (isUncensored) {
                     HorizontalDivider(thickness = 1.dp, color = DarkwebBorder)
-                    Surface(
-                        color = DarkwebSurfaceLow.copy(alpha = 0.90f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                                    .padding(horizontal = 12.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                    AnimatedVisibility(visible = state.queueStatusText != null) {
+                        state.queueStatusText?.let { qStatus ->
+                            Surface(
+                                color = DarkwebSurfaceLow.copy(alpha = 0.92f),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                DarkwebToggleChip(
-                                    label = if (state.uncensoredWebSearch) "[web:on]" else "[web:off]",
-                                    active = state.uncensoredWebSearch,
-                                    onClick = viewModel::toggleUncensoredWebSearch
-                                )
-                                DarkwebToggleChip(
-                                    label = if (state.uncensoredSanitizePii) "[scrub:on]" else "[scrub:off]",
-                                    active = state.uncensoredSanitizePii,
-                                    onClick = viewModel::toggleUncensoredSanitizePii
-                                )
-                                state.queueStatusText?.let { qStatus ->
-                                    Surface(
-                                        shape = RoundedCornerShape(3.dp),
-                                        color = DarkwebBlood,
-                                        border = BorderStroke(1.dp, DarkwebCrimson)
+                                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 14.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text(
-                                            text = stringResource(R.string.chat_darkweb_queue, qStatus),
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontFamily = FontFamily.Monospace,
-                                                fontWeight = FontWeight.Bold
-                                            ),
-                                            color = DarkwebCrimsonBright,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(3.dp),
+                                            color = DarkwebBlood,
+                                            border = BorderStroke(1.dp, DarkwebCrimson)
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.chat_darkweb_queue, qStatus),
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = FontFamily.Monospace,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = DarkwebCrimsonBright,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                    HorizontalDivider(thickness = 1.dp, color = DarkwebBorder.copy(alpha = 0.55f))
                 }
             }
         },
         bottomBar = {
             Surface(
-                color = if (isUncensored) DarkwebSurface.copy(alpha = 0.94f) else MaterialTheme.colorScheme.surfaceContainerLow,
+                color = if (isUncensored) DarkwebSurface.copy(alpha = 0.96f) else MaterialTheme.colorScheme.surfaceContainerLow,
                 tonalElevation = if (isUncensored) 0.dp else 2.dp
             ) {
-                Column(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .navigationBarsPadding()
+                ) {
                     if (isUncensored) {
                         HorizontalDivider(thickness = 1.dp, color = DarkwebBorder)
                     }
@@ -538,7 +473,7 @@ fun ChatScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 4.dp),
-                            shape = if (isUncensored) RoundedCornerShape(4.dp) else RoundedCornerShape(16.dp)
+                            shape = if (isUncensored) RoundedCornerShape(6.dp) else RoundedCornerShape(16.dp)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -613,127 +548,292 @@ fun ChatScreen(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.Bottom,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Box {
-                            IconButton(
-                                onClick = { attachMenuExpanded = true },
-                                enabled = !state.isStreaming && canSend
+                    if (isUncensored) {
+                        // Clean two-row crimson terminal composer so input gets full width & actions align cleanly
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = inputText,
+                                onValueChange = { inputText = it },
+                                placeholder = {
+                                    Text(
+                                        text = stringResource(R.string.chat_darkweb_placeholder),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                },
+                                shape = RoundedCornerShape(8.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = DarkwebCrimson,
+                                    unfocusedBorderColor = DarkwebBorder,
+                                    focusedContainerColor = Color(0xFF0A0103),
+                                    unfocusedContainerColor = Color(0xFF0A0103),
+                                    cursorColor = DarkwebCrimson,
+                                    focusedTextColor = DarkwebTextPrimary,
+                                    unfocusedTextColor = DarkwebTextPrimary,
+                                    focusedPlaceholderColor = DarkwebTextMuted,
+                                    unfocusedPlaceholderColor = DarkwebTextMuted
+                                ),
+                                maxLines = 5,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.AttachFile,
-                                    contentDescription = stringResource(R.string.chat_attach_file)
-                                )
-                            }
-                            DropdownMenu(
-                                expanded = attachMenuExpanded,
-                                onDismissRequest = { attachMenuExpanded = false }
-                            ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_attach_image)) },
-                                    leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
-                                    onClick = {
-                                        attachMenuExpanded = false
-                                        imagePickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Box {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = DarkwebSurfaceLow,
+                                            border = BorderStroke(1.dp, DarkwebBorder),
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            IconButton(
+                                                onClick = { attachMenuExpanded = true },
+                                                enabled = !state.isStreaming && canSend
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.AttachFile,
+                                                    contentDescription = stringResource(R.string.chat_attach_file),
+                                                    tint = DarkwebTextMuted,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                        DropdownMenu(
+                                            expanded = attachMenuExpanded,
+                                            onDismissRequest = { attachMenuExpanded = false }
+                                        ) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.chat_attach_image)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
+                                                onClick = {
+                                                    attachMenuExpanded = false
+                                                    imagePickerLauncher.launch(
+                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                    )
+                                                }
+                                            )
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.chat_attach_file)) },
+                                                leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
+                                                onClick = {
+                                                    attachMenuExpanded = false
+                                                    filePickerLauncher.launch(arrayOf("text/*", "application/json", "*/*"))
+                                                }
+                                            )
+                                        }
+                                    }
+
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = if (voiceState.isListening) DarkwebBlood else DarkwebSurfaceLow,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (voiceState.isListening) DarkwebCrimson else DarkwebBorder
+                                        ),
+                                        modifier = Modifier.size(40.dp)
+                                    ) {
+                                        IconButton(
+                                            onClick = {
+                                                if (voiceState.isListening) {
+                                                    voiceController.stopListening()
+                                                } else {
+                                                    val granted = ContextCompat.checkSelfPermission(
+                                                        context,
+                                                        Manifest.permission.RECORD_AUDIO
+                                                    ) == PackageManager.PERMISSION_GRANTED
+                                                    if (granted) {
+                                                        voiceController.startListening(state.voiceLanguage, Locale.getDefault())
+                                                    } else {
+                                                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                                    }
+                                                }
+                                            },
+                                            enabled = !state.isStreaming
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Mic,
+                                                contentDescription = stringResource(R.string.chat_voice_input),
+                                                tint = if (voiceState.isListening) DarkwebCrimsonBright else DarkwebTextMuted,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+                                }
+
+                                if (state.isStreaming) {
+                                    Button(
+                                        onClick = viewModel::stopStreaming,
+                                        shape = RoundedCornerShape(6.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = DarkwebBlood,
+                                            contentColor = DarkwebCrimsonBright
+                                        ),
+                                        border = BorderStroke(1.dp, DarkwebCrimson),
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(40.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Stop,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.chat_darkweb_kill),
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Black
                                         )
                                     }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_attach_file)) },
-                                    leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
-                                    onClick = {
-                                        attachMenuExpanded = false
-                                        filePickerLauncher.launch(arrayOf("text/*", "application/json", "*/*"))
+                                } else {
+                                    val sendEnabled = (inputText.isNotBlank() || state.pendingAttachments.isNotEmpty()) && canSend
+                                    Button(
+                                        onClick = {
+                                            val msg = inputText
+                                            inputText = ""
+                                            voiceController.stopListening()
+                                            viewModel.sendMessage(
+                                                text = msg,
+                                                onConversationCreated = onConversationCreated
+                                            )
+                                        },
+                                        enabled = sendEnabled,
+                                        shape = RoundedCornerShape(6.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = DarkwebCrimson,
+                                            contentColor = DarkwebTextPrimary,
+                                            disabledContainerColor = DarkwebBlood.copy(alpha = 0.45f),
+                                            disabledContentColor = DarkwebTextMuted.copy(alpha = 0.6f)
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 0.dp),
+                                        modifier = Modifier.height(40.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Send,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.chat_darkweb_run),
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Black
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.Bottom,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Box {
+                                IconButton(
+                                    onClick = { attachMenuExpanded = true },
+                                    enabled = !state.isStreaming && canSend
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AttachFile,
+                                        contentDescription = stringResource(R.string.chat_attach_file)
+                                    )
+                                }
+                                DropdownMenu(
+                                    expanded = attachMenuExpanded,
+                                    onDismissRequest = { attachMenuExpanded = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.chat_attach_image)) },
+                                        leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
+                                        onClick = {
+                                            attachMenuExpanded = false
+                                            imagePickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.chat_attach_file)) },
+                                        leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
+                                        onClick = {
+                                            attachMenuExpanded = false
+                                            filePickerLauncher.launch(arrayOf("text/*", "application/json", "*/*"))
+                                        }
+                                    )
+                                }
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    if (voiceState.isListening) {
+                                        voiceController.stopListening()
+                                    } else {
+                                        val granted = ContextCompat.checkSelfPermission(
+                                            context,
+                                            Manifest.permission.RECORD_AUDIO
+                                        ) == PackageManager.PERMISSION_GRANTED
+                                        if (granted) {
+                                            voiceController.startListening(state.voiceLanguage, Locale.getDefault())
+                                        } else {
+                                            audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    }
+                                },
+                                enabled = !state.isStreaming
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Mic,
+                                    contentDescription = stringResource(R.string.chat_voice_input),
+                                    tint = if (voiceState.isListening) {
+                                        MaterialTheme.colorScheme.error
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
                                     }
                                 )
                             }
-                        }
 
-                        IconButton(
-                            onClick = {
-                                if (voiceState.isListening) {
-                                    voiceController.stopListening()
-                                } else {
-                                    val granted = ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.RECORD_AUDIO
-                                    ) == PackageManager.PERMISSION_GRANTED
-                                    if (granted) {
-                                        voiceController.startListening(state.voiceLanguage, Locale.getDefault())
-                                    } else {
-                                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                    }
-                                }
-                            },
-                            enabled = !state.isStreaming
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Mic,
-                                contentDescription = stringResource(R.string.chat_voice_input),
-                                tint = if (voiceState.isListening) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
+                            OutlinedTextField(
+                                value = inputText,
+                                onValueChange = { inputText = it },
+                                placeholder = { Text(stringResource(R.string.chat_input_placeholder)) },
+                                shape = RoundedCornerShape(26.dp),
+                                maxLines = 6,
+                                modifier = Modifier.weight(1f)
                             )
-                        }
 
-                        OutlinedTextField(
-                            value = inputText,
-                            onValueChange = { inputText = it },
-                            placeholder = {
-                                Text(
-                                    stringResource(
-                                        if (isUncensored) R.string.chat_darkweb_placeholder
-                                        else R.string.chat_input_placeholder
-                                    )
-                                )
-                            },
-                            prefix = if (isUncensored) {
-                                {
-                                    Text(
-                                        text = ">_ ",
-                                        color = DarkwebCrimson,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            shape = if (isUncensored) RoundedCornerShape(4.dp) else RoundedCornerShape(26.dp),
-                            maxLines = 6,
-                            modifier = Modifier.weight(1f)
-                        )
+                            Spacer(modifier = Modifier.width(2.dp))
 
-                        Spacer(modifier = Modifier.width(2.dp))
-
-                        if (isUncensored) {
                             if (state.isStreaming) {
-                                Button(
+                                FilledIconButton(
                                     onClick = viewModel::stopStreaming,
-                                    shape = RoundedCornerShape(4.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = DarkwebBlood,
-                                        contentColor = DarkwebCrimsonBright
+                                    shape = CircleShape,
+                                    colors = IconButtonDefaults.filledIconButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.errorContainer,
+                                        contentColor = MaterialTheme.colorScheme.onErrorContainer
                                     ),
-                                    border = BorderStroke(1.dp, DarkwebCrimson),
-                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.chat_darkweb_kill),
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Black
+                                    Icon(
+                                        imageVector = Icons.Rounded.Stop,
+                                        contentDescription = stringResource(R.string.chat_stop)
                                     )
                                 }
                             } else {
-                                Button(
+                                FilledIconButton(
                                     onClick = {
                                         val msg = inputText
                                         inputText = ""
@@ -744,54 +844,14 @@ fun ChatScreen(
                                         )
                                     },
                                     enabled = (inputText.isNotBlank() || state.pendingAttachments.isNotEmpty()) && canSend,
-                                    shape = RoundedCornerShape(4.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = DarkwebCrimson,
-                                        contentColor = DarkwebTextPrimary
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp)
+                                    shape = CircleShape,
+                                    modifier = Modifier.size(48.dp)
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.chat_darkweb_run),
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Black
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                                        contentDescription = stringResource(R.string.chat_send)
                                     )
                                 }
-                            }
-                        } else if (state.isStreaming) {
-                            FilledIconButton(
-                                onClick = viewModel::stopStreaming,
-                                shape = CircleShape,
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                ),
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Stop,
-                                    contentDescription = stringResource(R.string.chat_stop)
-                                )
-                            }
-                        } else {
-                            FilledIconButton(
-                                onClick = {
-                                    val msg = inputText
-                                    inputText = ""
-                                    voiceController.stopListening()
-                                    viewModel.sendMessage(
-                                        text = msg,
-                                        onConversationCreated = onConversationCreated
-                                    )
-                                },
-                                enabled = (inputText.isNotBlank() || state.pendingAttachments.isNotEmpty()) && canSend,
-                                shape = CircleShape,
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.Send,
-                                    contentDescription = stringResource(R.string.chat_send)
-                                )
                             }
                         }
                     }
@@ -1122,30 +1182,6 @@ private fun PendingAttachmentChip(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun DarkwebToggleChip(
-    label: String,
-    active: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        shape = RoundedCornerShape(3.dp),
-        color = if (active) DarkwebBlood else DarkwebSurface,
-        border = BorderStroke(1.dp, if (active) DarkwebCrimson else DarkwebBorder),
-        modifier = Modifier.clickable(onClick = onClick)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = FontFamily.Monospace,
-                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
-            ),
-            color = if (active) DarkwebCrimsonBright else DarkwebTextMuted,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-        )
     }
 }
 

@@ -2,6 +2,8 @@ package com.mrx7014.aivo.data.local
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.mrx7014.aivo.data.local.dao.ConversationDao
 import com.mrx7014.aivo.data.local.dao.FavoriteModelDao
 import com.mrx7014.aivo.data.local.dao.MemoryDao
@@ -24,7 +26,7 @@ import com.mrx7014.aivo.data.local.entity.ProviderEntity
         PersonaEntity::class,
         MemoryEntity::class
     ],
-    version = 1,
+    version = 2,
     exportSchema = true
 )
 abstract class AivoDatabase : RoomDatabase() {
@@ -34,4 +36,12 @@ abstract class AivoDatabase : RoomDatabase() {
     abstract fun favoriteModelDao(): FavoriteModelDao
     abstract fun personaDao(): PersonaDao
     abstract fun memoryDao(): MemoryDao
+
+    companion object {
+        val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE conversations ADD COLUMN isUncensored INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+    }
 }

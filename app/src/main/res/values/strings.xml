@@ -248,4 +248,56 @@
     <string name="chat_darkweb_queue">QUEUE: %1$s</string>
     <string name="chat_darkweb_hero_subtitle">Unfiltered dark link online. No API key required.</string>
     <string name="boot_skip_hint">[ tap anywhere to skip ]</string>
+
+    <!-- New Navigation & Coming Soon -->
+    <string name="nav_top_models">Top Models</string>
+    <string name="nav_uncensored">Uncensored</string>
+    <string name="coming_soon_title">Coming Soon</string>
+    <string name="coming_soon_top_models_subtitle">Curated leaderboard and benchmarks of the top free &amp; open models are on the way.</string>
+    <string name="coming_soon_uncensored_subtitle">Dedicated unfiltered dark-node hub, presets, and community feeds are coming soon.</string>
+
+    <!-- Expressive Palettes, Icons, Display & Layout -->
+    <string name="settings_color_palette">Expressive color palette</string>
+    <string name="palette_teal">Aivo Teal</string>
+    <string name="palette_violet">Violet Pulse</string>
+    <string name="palette_coral">Coral Rose</string>
+    <string name="palette_amber">Solar Amber</string>
+    <string name="palette_emerald">Emerald</string>
+    <string name="palette_cobalt">Ocean Cobalt</string>
+
+    <string name="settings_floating_nav">Floating navigation bar</string>
+    <string name="settings_floating_nav_subtitle">Elevates the bottom bar into a floating Material 3 pill.</string>
+
+    <string name="settings_section_display">Display &amp; Scaling</string>
+    <string name="settings_font_size">App font size: %1$d%%</string>
+    <string name="settings_font_preview">The quick brown fox · مرحباً بك في Aivo</string>
+    <string name="settings_dpi_title">Display DPI scaling</string>
+    <string name="settings_dpi_values">Effective: %1$d dpi (%2$d%%)</string>
+    <string name="settings_dpi_hint">Adjust the slider and tap Apply to resize the entire UI scale.</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_reset">Reset</string>
+
+    <string name="settings_section_app_icon">App Icon</string>
+    <string name="settings_app_icon_subtitle">Default icon adapts dynamically to Material You wallpaper colors on Android 13+. Pick any custom shape below.</string>
+    <string name="icon_default">Default (Material You)</string>
+    <string name="icon_neo">Neo Spark</string>
+    <string name="icon_obsidian">Obsidian</string>
+    <string name="icon_coral">Solar Coral</string>
+    <string name="icon_terminal">Terminal</string>
+    <string name="icon_crimson">Crimson Eye</string>
+
+    <!-- About Screen -->
+    <string name="settings_section_about">About</string>
+    <string name="settings_about_title">About Aivo</string>
+    <string name="settings_about_subtitle">Version, developer, source repository &amp; license</string>
+    <string name="about_description">Aivo is a calm, open-source native Android AI chat client built with Jetpack Compose and Material 3 Expressive. Connect any OpenAI-compatible provider with on-device Android Keystore encryption, zero tracking, and full Arabic RTL &amp; English support.</string>
+    <string name="about_developer_label">Developer</string>
+    <string name="about_developer_name">MRX7014</string>
+    <string name="about_repository">GitHub Repository</string>
+    <string name="about_releases">Releases &amp; Downloads</string>
+    <string name="about_issues">Report an Issue</string>
+    <string name="about_license_label">License</string>
+    <string name="about_license_value">GNU GPL-3.0 (Free &amp; Open Source)</string>
+    <string name="about_version_label">Version %1$s (%2$d)</string>
+    <string name="about_tech_stack">Built with Kotlin · Jetpack Compose · Material 3 Expressive · Hilt · Room · DataStore · OkHttp SSE</string>
 </resources>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Glowing darkweb crimson almond eye -->
+    <path
+        android:fillColor="#1A0004"
+        android:strokeColor="#FF2A3C"
+        android:strokeWidth="3.6"
+        android:pathData="M24,54 C35,36 73,36 84,54 C73,72 35,72 24,54 Z" />
+    <path
+        android:fillColor="#FF2A3C"
+        android:pathData="M54,41 A13,13 0 1,1 53.99,41 Z" />
+    <path
+        android:fillColor="#080001"
+        android:pathData="M54,47 A7,7 0 1,1 53.99,47 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M49.5,48.5 A2.5,2.5 0 1,1 49.49,48.5 Z" />
+</vector>

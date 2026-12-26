@@ -1,15 +1,24 @@
 package com.mrx7014.aivo.ui.navigation
 
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Face
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
@@ -23,6 +32,7 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
@@ -31,47 +41,68 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.preferences.AppIconVariant
+import com.mrx7014.aivo.ui.components.AppStartupBootOverlay
 import com.mrx7014.aivo.ui.components.DarkwebBootOverlay
 import com.mrx7014.aivo.ui.components.DarkwebMatrixBackground
 import com.mrx7014.aivo.ui.components.DarkwebScanlineOverlay
+import com.mrx7014.aivo.ui.screens.about.AboutScreen
 import com.mrx7014.aivo.ui.screens.chat.ChatScreen
 import com.mrx7014.aivo.ui.screens.chats.ChatsScreen
+import com.mrx7014.aivo.ui.screens.comingsoon.TopModelsComingSoonScreen
+import com.mrx7014.aivo.ui.screens.comingsoon.UncensoredHubComingSoonScreen
 import com.mrx7014.aivo.ui.screens.memory.MemoryScreen
 import com.mrx7014.aivo.ui.screens.models.ModelsScreen
-import com.mrx7014.aivo.ui.screens.personas.PersonasScreen
 import com.mrx7014.aivo.ui.screens.settings.SettingsScreen
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebBorder
 import com.mrx7014.aivo.ui.theme.DarkwebCrimson
+import com.mrx7014.aivo.ui.theme.DarkwebCrimsonBright
 import com.mrx7014.aivo.ui.theme.DarkwebSurface
 import com.mrx7014.aivo.ui.theme.DarkwebTextMuted
 import com.mrx7014.aivo.ui.theme.DarkwebTextPrimary
 import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 
-enum class TopDestination(val labelRes: Int, val icon: ImageVector) {
-    CHATS(R.string.nav_chats, Icons.Rounded.Forum),
-    MODELS(R.string.nav_models, Icons.Rounded.AutoAwesome),
-    PERSONAS(R.string.nav_personas, Icons.Rounded.Face),
-    SETTINGS(R.string.nav_settings, Icons.Rounded.Settings)
+enum class TopDestination(
+    val labelRes: Int,
+    val vectorIcon: ImageVector? = null,
+    @DrawableRes val drawableRes: Int? = null
+) {
+    CHATS(R.string.nav_chats, vectorIcon = Icons.Rounded.Forum),
+    MODELS(R.string.nav_models, vectorIcon = Icons.Rounded.AutoAwesome),
+    TOP_MODELS(R.string.nav_top_models, vectorIcon = Icons.Rounded.EmojiEvents),
+    SETTINGS(R.string.nav_settings, vectorIcon = Icons.Rounded.Settings),
+    UNCENSORED(R.string.nav_uncensored, drawableRes = R.drawable.ic_nav_uncensored)
 }
 
 @Composable
 fun AivoApp(
     windowSizeClass: WindowSizeClass,
+    appIcon: AppIconVariant = AppIconVariant.DEFAULT,
+    floatingNavBar: Boolean = false,
+    showStartupBoot: Boolean = false,
+    onDismissStartupBoot: () -> Unit = {},
     showDarkwebBoot: Boolean = false,
     onDismissDarkwebBoot: () -> Unit = {}
 ) {
     val isUncensored = LocalUncensoredMode.current
     val visibleDestinations = if (isUncensored) {
-        TopDestination.entries.filter { it != TopDestination.MODELS }
+        TopDestination.entries.filter { it != TopDestination.MODELS && it != TopDestination.TOP_MODELS }
     } else {
         TopDestination.entries
     }
@@ -82,9 +113,13 @@ fun AivoApp(
     var activeConversationId by rememberSaveable { mutableStateOf<String?>(null) }
     var inPhoneChatDetail by rememberSaveable { mutableStateOf(false) }
     var inMemoryManager by rememberSaveable { mutableStateOf(false) }
+    var inAboutScreen by rememberSaveable { mutableStateOf(false) }
 
+    // Strictly isolate normal vs uncensored open conversations and lock Models/Top Models in Uncensored Mode
     LaunchedEffect(isUncensored) {
-        if (isUncensored && currentTab == TopDestination.MODELS) {
+        activeConversationId = null
+        inPhoneChatDetail = false
+        if (isUncensored && (currentTab == TopDestination.MODELS || currentTab == TopDestination.TOP_MODELS)) {
             currentTab = TopDestination.CHATS
         }
     }
@@ -93,12 +128,14 @@ fun AivoApp(
         activeConversationId = id
         currentTab = TopDestination.CHATS
         inMemoryManager = false
+        inAboutScreen = false
         if (!isExpanded) inPhoneChatDetail = true
     }
 
     val openSettings: () -> Unit = {
         inPhoneChatDetail = false
         inMemoryManager = false
+        inAboutScreen = false
         currentTab = TopDestination.SETTINGS
     }
 
@@ -106,6 +143,7 @@ fun AivoApp(
         if (!isUncensored) {
             inPhoneChatDetail = false
             inMemoryManager = false
+            inAboutScreen = false
             currentTab = TopDestination.MODELS
         }
     }
@@ -125,15 +163,30 @@ fun AivoApp(
                     }
                 ) {
                     visibleDestinations.forEach { dest ->
+                        val selected = currentTab == dest
                         NavigationRailItem(
-                            selected = currentTab == dest,
+                            selected = selected,
                             onClick = {
                                 currentTab = dest
                                 inPhoneChatDetail = false
                                 inMemoryManager = false
+                                inAboutScreen = false
                             },
-                            icon = { Icon(dest.icon, contentDescription = stringResource(dest.labelRes)) },
-                            label = { Text(stringResource(dest.labelRes)) },
+                            icon = {
+                                DestinationIcon(
+                                    dest = dest,
+                                    selected = selected,
+                                    isUncensored = isUncensored
+                                )
+                            },
+                            label = {
+                                Text(
+                                    text = stringResource(dest.labelRes),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
                             colors = if (isUncensored) {
                                 NavigationRailItemDefaults.colors(
                                     selectedIconColor = DarkwebCrimson,
@@ -159,7 +212,8 @@ fun AivoApp(
                                     Box(modifier = Modifier.width(340.dp).fillMaxHeight()) {
                                         ChatsScreen(
                                             selectedConversationId = activeConversationId,
-                                            onOpenConversation = openChat
+                                            onOpenConversation = openChat,
+                                            appIcon = appIcon
                                         )
                                     }
                                     VerticalDivider(
@@ -188,7 +242,8 @@ fun AivoApp(
                             } else {
                                 ChatsScreen(
                                     selectedConversationId = activeConversationId,
-                                    onOpenConversation = openChat
+                                    onOpenConversation = openChat,
+                                    appIcon = appIcon
                                 )
                             }
                         }
@@ -196,7 +251,8 @@ fun AivoApp(
                             if (isUncensored) {
                                 ChatsScreen(
                                     selectedConversationId = activeConversationId,
-                                    onOpenConversation = openChat
+                                    onOpenConversation = openChat,
+                                    appIcon = appIcon
                                 )
                             } else {
                                 ModelsScreen(
@@ -205,15 +261,29 @@ fun AivoApp(
                                 )
                             }
                         }
-                        TopDestination.PERSONAS -> {
-                            PersonasScreen(activeConversationId = activeConversationId)
+                        TopDestination.TOP_MODELS -> {
+                            if (isUncensored) {
+                                ChatsScreen(
+                                    selectedConversationId = activeConversationId,
+                                    onOpenConversation = openChat,
+                                    appIcon = appIcon
+                                )
+                            } else {
+                                TopModelsComingSoonScreen()
+                            }
                         }
                         TopDestination.SETTINGS -> {
-                            if (inMemoryManager) {
-                                MemoryScreen(onBack = { inMemoryManager = false })
-                            } else {
-                                SettingsScreen(onOpenMemories = { inMemoryManager = true })
+                            when {
+                                inMemoryManager -> MemoryScreen(onBack = { inMemoryManager = false })
+                                inAboutScreen -> AboutScreen(appIcon = appIcon, onBack = { inAboutScreen = false })
+                                else -> SettingsScreen(
+                                    onOpenMemories = { inMemoryManager = true },
+                                    onOpenAbout = { inAboutScreen = true }
+                                )
                             }
+                        }
+                        TopDestination.UNCENSORED -> {
+                            UncensoredHubComingSoonScreen()
                         }
                     }
                 }
@@ -230,6 +300,37 @@ fun AivoApp(
                 )
             } else if (currentTab == TopDestination.SETTINGS && inMemoryManager) {
                 MemoryScreen(onBack = { inMemoryManager = false })
+            } else if (currentTab == TopDestination.SETTINGS && inAboutScreen) {
+                AboutScreen(appIcon = appIcon, onBack = { inAboutScreen = false })
+            } else if (floatingNavBar) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    CompactTabContent(
+                        currentTab = currentTab,
+                        isUncensored = isUncensored,
+                        activeConversationId = activeConversationId,
+                        appIcon = appIcon,
+                        extraBottomPadding = 84.dp,
+                        onOpenConversation = openChat,
+                        onOpenSettings = openSettings,
+                        onOpenMemories = { inMemoryManager = true },
+                        onOpenAbout = { inAboutScreen = true }
+                    )
+
+                    FloatingNavigationBar(
+                        destinations = visibleDestinations,
+                        currentTab = currentTab,
+                        isUncensored = isUncensored,
+                        onSelect = { dest ->
+                            currentTab = dest
+                            inMemoryManager = false
+                            inAboutScreen = false
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .navigationBarsPadding()
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                    )
+                }
             } else {
                 Scaffold(
                     containerColor = if (isUncensored) Color.Transparent else MaterialTheme.colorScheme.background,
@@ -246,14 +347,30 @@ fun AivoApp(
                                 }
                             ) {
                                 visibleDestinations.forEach { dest ->
+                                    val selected = currentTab == dest
                                     NavigationBarItem(
-                                        selected = currentTab == dest,
+                                        selected = selected,
                                         onClick = {
                                             currentTab = dest
                                             inMemoryManager = false
+                                            inAboutScreen = false
                                         },
-                                        icon = { Icon(dest.icon, contentDescription = stringResource(dest.labelRes)) },
-                                        label = { Text(stringResource(dest.labelRes)) },
+                                        icon = {
+                                            DestinationIcon(
+                                                dest = dest,
+                                                selected = selected,
+                                                isUncensored = isUncensored
+                                            )
+                                        },
+                                        label = {
+                                            Text(
+                                                text = stringResource(dest.labelRes),
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis,
+                                                fontSize = 10.5.sp
+                                            )
+                                        },
                                         colors = if (isUncensored) {
                                             NavigationBarItemDefaults.colors(
                                                 selectedIconColor = DarkwebCrimson,
@@ -276,33 +393,17 @@ fun AivoApp(
                             .fillMaxSize()
                             .padding(innerPadding)
                     ) {
-                        when (currentTab) {
-                            TopDestination.CHATS -> {
-                                ChatsScreen(
-                                    selectedConversationId = activeConversationId,
-                                    onOpenConversation = openChat
-                                )
-                            }
-                            TopDestination.MODELS -> {
-                                if (isUncensored) {
-                                    ChatsScreen(
-                                        selectedConversationId = activeConversationId,
-                                        onOpenConversation = openChat
-                                    )
-                                } else {
-                                    ModelsScreen(
-                                        activeConversationId = activeConversationId,
-                                        onOpenSettings = openSettings
-                                    )
-                                }
-                            }
-                            TopDestination.PERSONAS -> {
-                                PersonasScreen(activeConversationId = activeConversationId)
-                            }
-                            TopDestination.SETTINGS -> {
-                                SettingsScreen(onOpenMemories = { inMemoryManager = true })
-                            }
-                        }
+                        CompactTabContent(
+                            currentTab = currentTab,
+                            isUncensored = isUncensored,
+                            activeConversationId = activeConversationId,
+                            appIcon = appIcon,
+                            extraBottomPadding = 0.dp,
+                            onOpenConversation = openChat,
+                            onOpenSettings = openSettings,
+                            onOpenMemories = { inMemoryManager = true },
+                            onOpenAbout = { inAboutScreen = true }
+                        )
                     }
                 }
             }
@@ -312,8 +413,199 @@ fun AivoApp(
             DarkwebScanlineOverlay()
         }
 
+        if (showStartupBoot && !isUncensored) {
+            AppStartupBootOverlay(
+                appIcon = appIcon,
+                onFinished = onDismissStartupBoot
+            )
+        }
+
         if (showDarkwebBoot) {
             DarkwebBootOverlay(onFinished = onDismissDarkwebBoot)
+        }
+    }
+}
+
+@Composable
+private fun CompactTabContent(
+    currentTab: TopDestination,
+    isUncensored: Boolean,
+    activeConversationId: String?,
+    appIcon: AppIconVariant,
+    extraBottomPadding: androidx.compose.ui.unit.Dp,
+    onOpenConversation: (String) -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenMemories: () -> Unit,
+    onOpenAbout: () -> Unit
+) {
+    when (currentTab) {
+        TopDestination.CHATS -> {
+            ChatsScreen(
+                selectedConversationId = activeConversationId,
+                onOpenConversation = onOpenConversation,
+                appIcon = appIcon,
+                extraBottomPadding = extraBottomPadding
+            )
+        }
+        TopDestination.MODELS -> {
+            if (isUncensored) {
+                ChatsScreen(
+                    selectedConversationId = activeConversationId,
+                    onOpenConversation = onOpenConversation,
+                    appIcon = appIcon,
+                    extraBottomPadding = extraBottomPadding
+                )
+            } else {
+                ModelsScreen(
+                    activeConversationId = activeConversationId,
+                    onOpenSettings = onOpenSettings
+                )
+            }
+        }
+        TopDestination.TOP_MODELS -> {
+            if (isUncensored) {
+                ChatsScreen(
+                    selectedConversationId = activeConversationId,
+                    onOpenConversation = onOpenConversation,
+                    appIcon = appIcon,
+                    extraBottomPadding = extraBottomPadding
+                )
+            } else {
+                TopModelsComingSoonScreen()
+            }
+        }
+        TopDestination.SETTINGS -> {
+            SettingsScreen(
+                onOpenMemories = onOpenMemories,
+                onOpenAbout = onOpenAbout
+            )
+        }
+        TopDestination.UNCENSORED -> {
+            UncensoredHubComingSoonScreen()
+        }
+    }
+}
+
+@Composable
+private fun DestinationIcon(
+    dest: TopDestination,
+    selected: Boolean,
+    isUncensored: Boolean
+) {
+    val label = stringResource(dest.labelRes)
+    val customTint = when {
+        dest == TopDestination.UNCENSORED -> if (selected) DarkwebCrimsonBright else DarkwebCrimson.copy(alpha = 0.85f)
+        else -> null
+    }
+    if (dest.drawableRes != null) {
+        Icon(
+            painter = painterResource(dest.drawableRes),
+            contentDescription = label,
+            tint = customTint ?: if (isUncensored && selected) DarkwebCrimson else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
+    } else if (dest.vectorIcon != null) {
+        Icon(
+            imageVector = dest.vectorIcon,
+            contentDescription = label,
+            modifier = Modifier.size(22.dp)
+        )
+    }
+}
+
+@Composable
+private fun FloatingNavigationBar(
+    destinations: List<TopDestination>,
+    currentTab: TopDestination,
+    isUncensored: Boolean,
+    onSelect: (TopDestination) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(if (isUncensored) 10.dp else 28.dp)
+    Surface(
+        shape = shape,
+        color = if (isUncensored) {
+            DarkwebSurface.copy(alpha = 0.96f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.96f)
+        },
+        shadowElevation = 10.dp,
+        tonalElevation = 4.dp,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isUncensored) DarkwebCrimson.copy(alpha = 0.75f)
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+        ),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            destinations.forEach { dest ->
+                val selected = currentTab == dest
+                val itemShape = RoundedCornerShape(if (isUncensored) 6.dp else 20.dp)
+                val pillColor = when {
+                    !selected -> Color.Transparent
+                    dest == TopDestination.UNCENSORED -> DarkwebBlood
+                    isUncensored -> DarkwebBlood
+                    else -> MaterialTheme.colorScheme.secondaryContainer
+                }
+                val contentColor = when {
+                    dest == TopDestination.UNCENSORED -> if (selected) DarkwebCrimsonBright else DarkwebCrimson.copy(alpha = 0.85f)
+                    isUncensored -> if (selected) DarkwebCrimsonBright else DarkwebTextMuted
+                    selected -> MaterialTheme.colorScheme.onSecondaryContainer
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+
+                Surface(
+                    shape = itemShape,
+                    color = pillColor,
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(itemShape)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) { onSelect(dest) }
+                ) {
+                    Column(
+                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (dest.drawableRes != null) {
+                            Icon(
+                                painter = painterResource(dest.drawableRes),
+                                contentDescription = stringResource(dest.labelRes),
+                                tint = contentColor,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        } else if (dest.vectorIcon != null) {
+                            Icon(
+                                imageVector = dest.vectorIcon,
+                                contentDescription = stringResource(dest.labelRes),
+                                tint = contentColor,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Text(
+                            text = stringResource(dest.labelRes),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontSize = 10.sp,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                            ),
+                            color = contentColor,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
         }
     }
 }

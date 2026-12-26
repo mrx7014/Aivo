@@ -72,8 +72,12 @@ class ChatRepository @Inject constructor(
     private val activityLog: ActivityLogStore,
     private val json: Json
 ) {
-    fun observeConversations(query: String = ""): Flow<List<Conversation>> {
-        val source = if (query.isBlank()) conversationDao.observeAll() else conversationDao.search(query.trim())
+    fun observeConversations(query: String = "", isUncensored: Boolean = false): Flow<List<Conversation>> {
+        val source = if (query.isBlank()) {
+            conversationDao.observeAll(isUncensored)
+        } else {
+            conversationDao.search(query.trim(), isUncensored)
+        }
         return source.map { list -> list.map { it.toDomain() } }
     }
 
@@ -92,7 +96,8 @@ class ChatRepository @Inject constructor(
         title: String,
         providerId: String?,
         modelId: String?,
-        personaId: String?
+        personaId: String?,
+        isUncensored: Boolean = false
     ): Conversation {
         val now = System.currentTimeMillis()
         val entity = ConversationEntity(
@@ -102,6 +107,7 @@ class ChatRepository @Inject constructor(
             modelId = modelId,
             personaId = personaId,
             isPinned = false,
+            isUncensored = isUncensored,
             createdAt = now,
             updatedAt = now,
             lastMessagePreview = ""
@@ -689,9 +695,10 @@ class ChatRepository @Inject constructor(
             }
         }
 
+        val capturedError = finalError
         val finalText = when {
             collectedContent.isNotEmpty() -> collectedContent.toString()
-            finalError != null -> finalError!!
+            capturedError != null -> capturedError
             else -> ""
         }
 
@@ -868,6 +875,7 @@ class ChatRepository @Inject constructor(
         modelId = modelId,
         personaId = personaId,
         isPinned = isPinned,
+        isUncensored = isUncensored,
         createdAt = createdAt,
         updatedAt = updatedAt,
         lastMessagePreview = lastMessagePreview

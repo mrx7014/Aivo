@@ -4,7 +4,11 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -20,11 +24,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -52,6 +59,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -60,12 +69,16 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -74,15 +87,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mrx7014.aivo.BuildConfig
 import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.preferences.AppColorPalette
+import com.mrx7014.aivo.core.preferences.AppIconVariant
 import com.mrx7014.aivo.core.preferences.SearchApiProvider
 import com.mrx7014.aivo.core.preferences.ThemeMode
 import com.mrx7014.aivo.domain.model.HealthStatus
 import com.mrx7014.aivo.domain.model.ProviderConfig
 import com.mrx7014.aivo.domain.model.ProviderPreset
+import com.mrx7014.aivo.ui.components.AivoIconPreview
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebBorder
 import com.mrx7014.aivo.ui.theme.DarkwebCrimson
@@ -90,11 +110,15 @@ import com.mrx7014.aivo.ui.theme.DarkwebCrimsonBright
 import com.mrx7014.aivo.ui.theme.DarkwebSurface
 import com.mrx7014.aivo.ui.theme.DarkwebTextPrimary
 import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
+import com.mrx7014.aivo.ui.theme.paletteSwatchColors
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     onOpenMemories: (() -> Unit)? = null,
+    onOpenAbout: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -400,7 +424,7 @@ fun SettingsScreen(
 
             item { HorizontalDivider() }
 
-            // Appearance & Language (in Uncensored Mode, only basic Language setting is shown)
+            // Appearance & Language (in Uncensored Mode, custom themes/palettes stay locked)
             item {
                 SectionHeader(
                     title = stringResource(
@@ -450,7 +474,8 @@ fun SettingsScreen(
                                 ) {
                                     Text(
                                         text = stringResource(R.string.settings_dynamic_color),
-                                        style = MaterialTheme.typography.bodyLarge
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        modifier = Modifier.weight(1f)
                                     )
                                     Switch(
                                         checked = state.settings.dynamicColor,
@@ -459,13 +484,111 @@ fun SettingsScreen(
                                 }
                             }
 
-                            HorizontalDivider()
-
                             Text(
-                                text = stringResource(R.string.settings_language),
+                                text = stringResource(R.string.settings_color_palette),
                                 style = MaterialTheme.typography.titleSmall
                             )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                val paletteLabels = mapOf(
+                                    AppColorPalette.TEAL to R.string.palette_teal,
+                                    AppColorPalette.VIOLET to R.string.palette_violet,
+                                    AppColorPalette.CORAL to R.string.palette_coral,
+                                    AppColorPalette.AMBER to R.string.palette_amber,
+                                    AppColorPalette.EMERALD to R.string.palette_emerald,
+                                    AppColorPalette.COBALT to R.string.palette_cobalt
+                                )
+                                AppColorPalette.entries.forEach { palette ->
+                                    val selected = !state.settings.dynamicColor && state.settings.colorPalette == palette
+                                    val (primarySwatch, secondarySwatch) = paletteSwatchColors(palette)
+                                    Surface(
+                                        shape = RoundedCornerShape(16.dp),
+                                        color = if (selected) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerHigh
+                                        },
+                                        border = if (selected) {
+                                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                        } else {
+                                            null
+                                        },
+                                        modifier = Modifier.clickable { viewModel.setColorPalette(palette) }
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(22.dp)
+                                                    .clip(CircleShape)
+                                                    .background(
+                                                        Brush.linearGradient(
+                                                            listOf(primarySwatch, secondarySwatch)
+                                                        )
+                                                    ),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                if (selected) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Check,
+                                                        contentDescription = null,
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(14.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = stringResource(paletteLabels[palette] ?: R.string.palette_teal),
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = if (selected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider()
                         }
+
+                        // Floating Navigation Bar toggle
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.settings_floating_nav),
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_floating_nav_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = state.settings.floatingNavBar,
+                                onCheckedChange = viewModel::setFloatingNavBar
+                            )
+                        }
+
+                        HorizontalDivider()
+
+                        Text(
+                            text = stringResource(R.string.settings_language),
+                            style = MaterialTheme.typography.titleSmall
+                        )
                         FlowRow(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -484,6 +607,30 @@ fun SettingsScreen(
                         }
                     }
                 }
+            }
+
+            // Display & Scaling: Font Size & DPI (with Apply button)
+            item {
+                SectionHeader(title = stringResource(R.string.settings_section_display))
+                Spacer(modifier = Modifier.height(10.dp))
+                DisplayScalingCard(
+                    currentFontScale = state.settings.fontScale,
+                    currentDpiScale = state.settings.dpiScale,
+                    isUncensored = isUncensored,
+                    onFontScaleChange = viewModel::setFontScale,
+                    onApplyDpiScale = viewModel::setDpiScale
+                )
+            }
+
+            // App Icon Picker (Default Material You + 5 custom shapes)
+            item {
+                SectionHeader(title = stringResource(R.string.settings_section_app_icon))
+                Spacer(modifier = Modifier.height(10.dp))
+                AppIconPickerCard(
+                    selectedIcon = state.settings.appIcon,
+                    isUncensored = isUncensored,
+                    onSelectIcon = { variant -> viewModel.setAppIcon(context, variant) }
+                )
             }
 
             // Voice settings
@@ -588,7 +735,7 @@ fun SettingsScreen(
                 SectionHeader(title = stringResource(R.string.settings_section_memory))
                 Spacer(modifier = Modifier.height(10.dp))
                 Card(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = if (isUncensored) RoundedCornerShape(6.dp) else RoundedCornerShape(24.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
                     Column(
@@ -625,6 +772,66 @@ fun SettingsScreen(
                     }
                 }
             }
+
+            // About Aivo (at bottom of Settings)
+            if (onOpenAbout != null) {
+                item {
+                    SectionHeader(title = stringResource(R.string.settings_section_about))
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Card(
+                        shape = if (isUncensored) RoundedCornerShape(6.dp) else RoundedCornerShape(24.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = onOpenAbout)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            AivoIconPreview(
+                                variant = if (isUncensored) AppIconVariant.CRIMSON_EYE else state.settings.appIcon,
+                                size = 42.dp,
+                                cornerRadius = if (isUncensored) 6.dp else 12.dp
+                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.settings_about_title),
+                                        style = MaterialTheme.typography.titleMedium
+                                    )
+                                    Text(
+                                        text = "v${BuildConfig.VERSION_NAME}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(R.string.settings_about_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+
+            item { Spacer(modifier = Modifier.height(84.dp)) }
         }
     }
 
@@ -1064,3 +1271,247 @@ private fun SearchApiConfigCard(
         }
     }
 }
+
+@Composable
+private fun DisplayScalingCard(
+    currentFontScale: Float,
+    currentDpiScale: Float,
+    isUncensored: Boolean,
+    onFontScaleChange: (Float) -> Unit,
+    onApplyDpiScale: (Float) -> Unit
+) {
+    val context = LocalContext.current
+    val baseDeviceDpi = remember(context) { context.resources.displayMetrics.densityDpi }
+
+    val fontSliderState = remember {
+        SliderState(
+            value = currentFontScale,
+            steps = 10,
+            trackRange = 0.80f..1.35f
+        )
+    }
+    LaunchedEffect(currentFontScale) {
+        if (abs(fontSliderState.value - currentFontScale) > 0.01f) {
+            fontSliderState.value = currentFontScale
+        }
+    }
+
+    var draftDpiScale by remember { mutableFloatStateOf(currentDpiScale) }
+    val dpiSliderState = remember {
+        SliderState(
+            value = currentDpiScale,
+            steps = 10,
+            trackRange = 0.75f..1.30f
+        )
+    }
+    LaunchedEffect(currentDpiScale) {
+        draftDpiScale = currentDpiScale
+        dpiSliderState.value = currentDpiScale
+    }
+
+    Card(
+        shape = if (isUncensored) RoundedCornerShape(6.dp) else RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Font size control
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_font_size, (currentFontScale * 100f).roundToInt()),
+                    style = MaterialTheme.typography.titleSmall
+                )
+                if (abs(currentFontScale - 1.0f) >= 0.01f) {
+                    TextButton(onClick = { onFontScaleChange(1.0f) }) {
+                        Text(stringResource(R.string.action_reset))
+                    }
+                }
+            }
+            Slider(
+                state = fontSliderState,
+                onValueChange = { raw ->
+                    val snapped = (raw * 20f).roundToInt() / 20f
+                    fontSliderState.value = snapped
+                    onFontScaleChange(snapped)
+                }
+            )
+            Surface(
+                shape = if (isUncensored) RoundedCornerShape(4.dp) else RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_font_preview),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                )
+            }
+
+            HorizontalDivider()
+
+            // DPI scaling control with explicit Apply button
+            Text(
+                text = stringResource(R.string.settings_dpi_title),
+                style = MaterialTheme.typography.titleSmall
+            )
+            val effectiveDpi = (baseDeviceDpi * draftDpiScale).roundToInt()
+            Text(
+                text = stringResource(
+                    R.string.settings_dpi_values,
+                    effectiveDpi,
+                    (draftDpiScale * 100f).roundToInt()
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = stringResource(R.string.settings_dpi_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Slider(
+                state = dpiSliderState,
+                onValueChange = { raw ->
+                    val snapped = (raw * 20f).roundToInt() / 20f
+                    dpiSliderState.value = snapped
+                    draftDpiScale = snapped
+                }
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        draftDpiScale = 1.0f
+                        dpiSliderState.value = 1.0f
+                        onApplyDpiScale(1.0f)
+                    },
+                    enabled = abs(currentDpiScale - 1.0f) >= 0.01f || abs(draftDpiScale - 1.0f) >= 0.01f
+                ) {
+                    Text(stringResource(R.string.action_reset))
+                }
+                Button(
+                    onClick = { onApplyDpiScale(draftDpiScale) },
+                    enabled = abs(draftDpiScale - currentDpiScale) >= 0.01f
+                ) {
+                    Text(stringResource(R.string.action_apply))
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppIconPickerCard(
+    selectedIcon: AppIconVariant,
+    isUncensored: Boolean,
+    onSelectIcon: (AppIconVariant) -> Unit
+) {
+    val iconLabels = mapOf(
+        AppIconVariant.DEFAULT to R.string.icon_default,
+        AppIconVariant.NEO_SPARK to R.string.icon_neo,
+        AppIconVariant.OBSIDIAN to R.string.icon_obsidian,
+        AppIconVariant.SOLAR_CORAL to R.string.icon_coral,
+        AppIconVariant.CYBER_TERMINAL to R.string.icon_terminal,
+        AppIconVariant.CRIMSON_EYE to R.string.icon_crimson
+    )
+
+    Card(
+        shape = if (isUncensored) RoundedCornerShape(6.dp) else RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.settings_app_icon_subtitle),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                AppIconVariant.entries.forEach { variant ->
+                    val isSelected = selectedIcon == variant
+                    Surface(
+                        shape = if (isUncensored) RoundedCornerShape(6.dp) else RoundedCornerShape(18.dp),
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                        border = BorderStroke(
+                            width = if (isSelected) 2.dp else 1.dp,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .width(102.dp)
+                            .clickable { onSelectIcon(variant) }
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box {
+                                AivoIconPreview(
+                                    variant = variant,
+                                    size = 50.dp,
+                                    cornerRadius = 14.dp
+                                )
+                                if (isSelected) {
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                            .border(1.5.dp, MaterialTheme.colorScheme.surface, CircleShape),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = stringResource(iconLabels[variant] ?: R.string.icon_default),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.5.sp),
+                                textAlign = TextAlign.Center,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                color = if (isSelected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurface
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+

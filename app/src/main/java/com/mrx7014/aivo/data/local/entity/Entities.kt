@@ -30,6 +30,7 @@ data class ConversationEntity(
     val modelId: String?,
     val personaId: String?,
     val isPinned: Boolean,
+    val isUncensored: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
     val lastMessagePreview: String

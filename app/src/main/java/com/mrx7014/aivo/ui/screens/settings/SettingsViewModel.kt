@@ -1,9 +1,13 @@
 package com.mrx7014.aivo.ui.screens.settings
 
+import android.content.Context
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mrx7014.aivo.core.icons.AppIconManager
+import com.mrx7014.aivo.core.preferences.AppColorPalette
+import com.mrx7014.aivo.core.preferences.AppIconVariant
 import com.mrx7014.aivo.core.preferences.AppPreferences
 import com.mrx7014.aivo.core.preferences.SearchApiProvider
 import com.mrx7014.aivo.core.preferences.ThemeMode
@@ -110,6 +114,29 @@ class SettingsViewModel @Inject constructor(
 
     fun setDynamicColor(enabled: Boolean) {
         viewModelScope.launch { preferences.setDynamicColor(enabled) }
+    }
+
+    fun setColorPalette(palette: AppColorPalette) {
+        viewModelScope.launch { preferences.setColorPalette(palette) }
+    }
+
+    fun setAppIcon(context: Context, variant: AppIconVariant) {
+        viewModelScope.launch {
+            preferences.setAppIcon(variant)
+            AppIconManager.applyIcon(context.applicationContext, variant)
+        }
+    }
+
+    fun setFloatingNavBar(enabled: Boolean) {
+        viewModelScope.launch { preferences.setFloatingNavBar(enabled) }
+    }
+
+    fun setFontScale(scale: Float) {
+        viewModelScope.launch { preferences.setFontScale(scale) }
+    }
+
+    fun setDpiScale(scale: Float) {
+        viewModelScope.launch { preferences.setDpiScale(scale) }
     }
 
     fun setAppLanguage(languageTag: String) {

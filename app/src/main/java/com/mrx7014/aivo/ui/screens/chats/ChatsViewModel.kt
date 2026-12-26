@@ -12,8 +12,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -36,9 +38,19 @@ class ChatsViewModel @Inject constructor(
     private val searchQuery = MutableStateFlow("")
     private val pendingExport = MutableStateFlow<Pair<String, String>?>(null)
 
+    private val uncensoredModeFlow = preferences.settingsFlow
+        .map { it.uncensoredMode }
+        .distinctUntilChanged()
+
+    private val conversationsFlow = combine(searchQuery, uncensoredModeFlow) { q, uncensored ->
+        q to uncensored
+    }.flatMapLatest { (q, uncensored) ->
+        chatRepository.observeConversations(query = q, isUncensored = uncensored)
+    }
+
     val uiState: StateFlow<ChatsUiState> = combine(
         searchQuery,
-        searchQuery.flatMapLatest { q -> chatRepository.observeConversations(q) },
+        conversationsFlow,
         pendingExport
     ) { query, all, export ->
         ChatsUiState(
@@ -64,9 +76,10 @@ class ChatsViewModel @Inject constructor(
             val active = providers.firstOrNull { it.id == settings.activeProviderId } ?: providers.firstOrNull()
             val conv = chatRepository.createConversation(
                 title = defaultTitle,
-                providerId = active?.id,
-                modelId = active?.defaultModel?.takeIf { it.isNotBlank() },
-                personaId = settings.activePersonaId
+                providerId = if (settings.uncensoredMode) null else active?.id,
+                modelId = if (settings.uncensoredMode) "darkc0de-chat" else active?.defaultModel?.takeIf { it.isNotBlank() },
+                personaId = settings.activePersonaId,
+                isUncensored = settings.uncensoredMode
             )
             onCreated(conv.id)
         }

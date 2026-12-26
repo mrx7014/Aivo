@@ -4,6 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mrx7014.aivo.core.crypto.SecretCipher
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +20,24 @@ enum class ThemeMode {
     AMOLED
 }
 
+enum class AppColorPalette {
+    TEAL,
+    VIOLET,
+    CORAL,
+    AMBER,
+    EMERALD,
+    COBALT
+}
+
+enum class AppIconVariant(val aliasClassName: String) {
+    DEFAULT("com.mrx7014.aivo.MainActivityDefault"),
+    NEO_SPARK("com.mrx7014.aivo.MainActivityNeo"),
+    OBSIDIAN("com.mrx7014.aivo.MainActivityObsidian"),
+    SOLAR_CORAL("com.mrx7014.aivo.MainActivityCoral"),
+    CYBER_TERMINAL("com.mrx7014.aivo.MainActivityTerminal"),
+    CRIMSON_EYE("com.mrx7014.aivo.MainActivityCrimson")
+}
+
 enum class SearchApiProvider {
     NONE,
     TAVILY,
@@ -30,6 +49,11 @@ enum class SearchApiProvider {
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
+    val colorPalette: AppColorPalette = AppColorPalette.TEAL,
+    val appIcon: AppIconVariant = AppIconVariant.DEFAULT,
+    val floatingNavBar: Boolean = false,
+    val fontScale: Float = 1.0f,
+    val dpiScale: Float = 1.0f,
     val appLanguage: String = "system",
     val activeProviderId: String? = null,
     val activePersonaId: String? = null,
@@ -51,6 +75,11 @@ class AppPreferences @Inject constructor(
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
+        val COLOR_PALETTE = stringPreferencesKey("color_palette")
+        val APP_ICON = stringPreferencesKey("app_icon")
+        val FLOATING_NAV_BAR = booleanPreferencesKey("floating_nav_bar")
+        val FONT_SCALE = floatPreferencesKey("font_scale")
+        val DPI_SCALE = floatPreferencesKey("dpi_scale")
         val APP_LANGUAGE = stringPreferencesKey("app_language")
         val ACTIVE_PROVIDER_ID = stringPreferencesKey("active_provider_id")
         val ACTIVE_PERSONA_ID = stringPreferencesKey("active_persona_id")
@@ -70,6 +99,15 @@ class AppPreferences @Inject constructor(
                 runCatching { ThemeMode.valueOf(it) }.getOrDefault(ThemeMode.SYSTEM)
             } ?: ThemeMode.SYSTEM,
             dynamicColor = prefs[Keys.DYNAMIC_COLOR] ?: true,
+            colorPalette = prefs[Keys.COLOR_PALETTE]?.let {
+                runCatching { AppColorPalette.valueOf(it) }.getOrDefault(AppColorPalette.TEAL)
+            } ?: AppColorPalette.TEAL,
+            appIcon = prefs[Keys.APP_ICON]?.let {
+                runCatching { AppIconVariant.valueOf(it) }.getOrDefault(AppIconVariant.DEFAULT)
+            } ?: AppIconVariant.DEFAULT,
+            floatingNavBar = prefs[Keys.FLOATING_NAV_BAR] ?: false,
+            fontScale = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.80f, 1.35f),
+            dpiScale = (prefs[Keys.DPI_SCALE] ?: 1.0f).coerceIn(0.75f, 1.30f),
             appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system",
             activeProviderId = prefs[Keys.ACTIVE_PROVIDER_ID],
             activePersonaId = prefs[Keys.ACTIVE_PERSONA_ID],
@@ -92,6 +130,29 @@ class AppPreferences @Inject constructor(
 
     suspend fun setDynamicColor(enabled: Boolean) {
         dataStore.edit { it[Keys.DYNAMIC_COLOR] = enabled }
+    }
+
+    suspend fun setColorPalette(palette: AppColorPalette) {
+        dataStore.edit {
+            it[Keys.COLOR_PALETTE] = palette.name
+            it[Keys.DYNAMIC_COLOR] = false
+        }
+    }
+
+    suspend fun setAppIcon(variant: AppIconVariant) {
+        dataStore.edit { it[Keys.APP_ICON] = variant.name }
+    }
+
+    suspend fun setFloatingNavBar(enabled: Boolean) {
+        dataStore.edit { it[Keys.FLOATING_NAV_BAR] = enabled }
+    }
+
+    suspend fun setFontScale(scale: Float) {
+        dataStore.edit { it[Keys.FONT_SCALE] = scale.coerceIn(0.80f, 1.35f) }
+    }
+
+    suspend fun setDpiScale(scale: Float) {
+        dataStore.edit { it[Keys.DPI_SCALE] = scale.coerceIn(0.75f, 1.30f) }
     }
 
     suspend fun setAppLanguage(languageTag: String) {

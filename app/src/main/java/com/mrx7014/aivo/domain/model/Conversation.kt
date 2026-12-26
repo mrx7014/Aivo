@@ -88,6 +88,7 @@ data class Conversation(
     val modelId: String?,
     val personaId: String?,
     val isPinned: Boolean = false,
+    val isUncensored: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
     val lastMessagePreview: String = ""

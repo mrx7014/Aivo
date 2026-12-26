@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +39,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -53,12 +55,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mrx7014.aivo.BuildConfig
 import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.preferences.AppIconVariant
 import com.mrx7014.aivo.domain.model.Conversation
+import com.mrx7014.aivo.ui.components.AivoIconPreview
+import com.mrx7014.aivo.ui.theme.DarkwebBlood
+import com.mrx7014.aivo.ui.theme.DarkwebCrimson
+import com.mrx7014.aivo.ui.theme.DarkwebCrimsonBright
 import com.mrx7014.aivo.ui.theme.DarkwebSurface
 import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 import java.text.DateFormat
@@ -68,6 +77,8 @@ import java.util.Date
 fun ChatsScreen(
     selectedConversationId: String?,
     onOpenConversation: (String) -> Unit,
+    appIcon: AppIconVariant = AppIconVariant.DEFAULT,
+    extraBottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
     viewModel: ChatsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -121,7 +132,32 @@ fun ChatsScreen(
                     TopAppBarDefaults.topAppBarColors()
                 },
                 title = {
-                    Text(if (isUncensored) "AIVO://CHATS" else stringResource(R.string.chats_title))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AivoIconPreview(
+                            variant = if (isUncensored) AppIconVariant.CRIMSON_EYE else appIcon,
+                            size = 34.dp,
+                            cornerRadius = if (isUncensored) 6.dp else 10.dp
+                        )
+                        Text(
+                            text = if (isUncensored) "AIVO://DARK" else stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                            color = if (isUncensored) DarkwebCrimson else MaterialTheme.colorScheme.onSurface
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(if (isUncensored) 4.dp else 99.dp),
+                            color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.secondaryContainer
+                        ) {
+                            Text(
+                                text = "v${BuildConfig.VERSION_NAME}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
                 }
             )
         },
@@ -129,7 +165,8 @@ fun ChatsScreen(
             ExtendedFloatingActionButton(
                 onClick = { viewModel.createNewChat(defaultChatTitle, onOpenConversation) },
                 icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.chats_new)) }
+                text = { Text(stringResource(R.string.chats_new)) },
+                modifier = Modifier.padding(bottom = extraBottomPadding)
             )
         }
     ) { innerPadding ->

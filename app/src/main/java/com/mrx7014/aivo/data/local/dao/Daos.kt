@@ -53,19 +53,19 @@ interface ProviderDao {
 
 @Dao
 interface ConversationDao {
-    @Query("SELECT * FROM conversations ORDER BY isPinned DESC, updatedAt DESC")
-    fun observeAll(): Flow<List<ConversationEntity>>
+    @Query("SELECT * FROM conversations WHERE isUncensored = :isUncensored ORDER BY isPinned DESC, updatedAt DESC")
+    fun observeAll(isUncensored: Boolean): Flow<List<ConversationEntity>>
 
     @Query(
         """
         SELECT DISTINCT c.* FROM conversations c
         LEFT JOIN messages m ON c.id = m.conversationId
-        WHERE c.title LIKE '%' || :query || '%'
-           OR m.content LIKE '%' || :query || '%'
+        WHERE c.isUncensored = :isUncensored
+          AND (c.title LIKE '%' || :query || '%' OR m.content LIKE '%' || :query || '%')
         ORDER BY c.isPinned DESC, c.updatedAt DESC
         """
     )
-    fun search(query: String): Flow<List<ConversationEntity>>
+    fun search(query: String, isUncensored: Boolean): Flow<List<ConversationEntity>>
 
     @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
     fun observeById(id: String): Flow<ConversationEntity?>

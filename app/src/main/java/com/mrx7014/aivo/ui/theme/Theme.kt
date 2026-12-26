@@ -10,6 +10,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import com.mrx7014.aivo.core.preferences.AppColorPalette
 import com.mrx7014.aivo.core.preferences.ThemeMode
 
 val LocalUncensoredMode = staticCompositionLocalOf { false }
@@ -18,7 +21,10 @@ val LocalUncensoredMode = staticCompositionLocalOf { false }
 fun AivoTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     dynamicColor: Boolean = true,
+    colorPalette: AppColorPalette = AppColorPalette.TEAL,
     uncensoredMode: Boolean = false,
+    fontScale: Float = 1.0f,
+    dpiScale: Float = 1.0f,
     content: @Composable () -> Unit
 ) {
     val systemDark = isSystemInDarkTheme()
@@ -34,8 +40,7 @@ fun AivoTheme(
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             if (useDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
-        useDark -> AivoDarkColorScheme
-        else -> AivoLightColorScheme
+        else -> aivoColorSchemeFor(colorPalette, useDark)
     }
 
     val colorScheme = if (!uncensoredMode && themeMode == ThemeMode.AMOLED) {
@@ -44,7 +49,16 @@ fun AivoTheme(
         baseScheme
     }
 
-    CompositionLocalProvider(LocalUncensoredMode provides uncensoredMode) {
+    val baseDensity = LocalDensity.current
+    val customDensity = Density(
+        density = (baseDensity.density * dpiScale).coerceIn(1.0f, 6.0f),
+        fontScale = (baseDensity.fontScale * fontScale).coerceIn(0.65f, 2.0f)
+    )
+
+    CompositionLocalProvider(
+        LocalUncensoredMode provides uncensoredMode,
+        LocalDensity provides customDensity
+    ) {
         MaterialTheme(
             colorScheme = colorScheme,
             motionScheme = MotionScheme.expressive(),
