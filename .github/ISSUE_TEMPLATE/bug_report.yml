@@ -33,7 +33,7 @@ body:
     id: version
     attributes:
       label: Aivo version
-      placeholder: e.g. 1.0.0
+      placeholder: e.g. 2.0.0
     validations:
       required: true
   - type: input

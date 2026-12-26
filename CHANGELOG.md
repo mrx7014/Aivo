@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+- _No unreleased changes yet._
+
+## [2.0.0] - 2026-12-26
+
+### Highlights
 - **Startup Boot Animation & Home Brand Header**: Material 3 Expressive animated boot splash on app launch, plus the Aivo brand logo, app name, and live version badge in the Home top bar.
 - **Isolated Uncensored History & Redesigned Darkweb Composer**: Room v2 migration (`MIGRATION_1_2`) isolating normal and Uncensored conversations so neither mode leaks into the other's history, redesigned two-row Darkweb bottom composer with full gesture-bar clearance, and removed `[web]` / `[scrub]` top bar buttons.
 - **Material 3 Expressive Color Palettes**: 6 built-in Material 3 Expressive palettes (`Aivo Teal`, `Violet Pulse`, `Coral Rose`, `Solar Amber`, `Emerald`, `Ocean Cobalt`) selectable alongside Material You Dynamic Color.

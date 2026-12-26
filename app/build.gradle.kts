@@ -15,7 +15,7 @@ val keystoreProperties = Properties().apply {
     }
 }
 
-val appVersionName = "1.0.0"
+val appVersionName = "2.0.0"
 
 android {
     namespace = "com.mrx7014.aivo"
@@ -29,7 +29,7 @@ android {
         applicationId = "com.mrx7014.aivo"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
+        versionCode = 2
         versionName = appVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

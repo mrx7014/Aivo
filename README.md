@@ -127,10 +127,10 @@ Aivo ships four installable release APKs on every `v*` tag or manual release run
 
 | Your device | APK file |
 | :--- | :--- |
-| Most modern phones and tablets (64-bit, `arm64-v8a`) | `Aivo-v1.0.0-arm64-v8a.apk` |
-| Older 32-bit ARM phones (`armeabi-v7a`) | `Aivo-v1.0.0-armeabi-v7a.apk` |
-| Chromebooks & x86_64 emulators (`x86_64`) | `Aivo-v1.0.0-x86_64.apk` |
-| Any device (universal, larger download) | `Aivo-v1.0.0-universal.apk` |
+| Most modern phones and tablets (64-bit, `arm64-v8a`) | `Aivo-v2.0.0-arm64-v8a.apk` |
+| Older 32-bit ARM phones (`armeabi-v7a`) | `Aivo-v2.0.0-armeabi-v7a.apk` |
+| Chromebooks & x86_64 emulators (`x86_64`) | `Aivo-v2.0.0-x86_64.apk` |
+| Any device (universal, larger download) | `Aivo-v2.0.0-universal.apk` |
 
 - **Not sure?** Choose `arm64-v8a` for almost all modern phones, or `universal` if unsure.
 - Every release includes `checksums.txt` (SHA-256) and full release notes in [CHANGELOG.md](CHANGELOG.md).
