@@ -22,7 +22,15 @@ on:
         type: boolean
         default: true
       release_tag:
-        description: 'Release tag (e.g. v1.0.0 — defaults to app versionName)'
+        description: 'Release version/tag (e.g. v1.2.0 or 1.2.0 — updates app source, versionCode & CHANGELOG.md before build)'
+        type: string
+        default: ''
+      version_code:
+        description: 'Optional Android versionCode override (leave blank to auto-increment when version changes)'
+        type: string
+        default: ''
+      release_notes:
+        description: 'Optional extra changelog items (leave blank to auto-use CHANGELOG.md Unreleased / commits)'
         type: string
         default: ''
 
@@ -37,6 +45,42 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Sync release version, CHANGELOG.md & release notes
+        id: meta
+        env:
+          RAW_VERSION_INPUT: ${{ inputs.release_tag }}
+          VERSION_CODE_INPUT: ${{ inputs.version_code }}
+          RELEASE_NOTES_INPUT: ${{ inputs.release_notes }}
+          PUBLISH_RELEASE: ${{ inputs.publish_release }}
+          REPO: ${{ github.repository }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TARGET_VER="${GITHUB_REF_NAME}"
+            UPDATE_FLAG="--update-files"
+          elif [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]] && [[ -n "${RAW_VERSION_INPUT}" || "${PUBLISH_RELEASE}" == "true" ]]; then
+            TARGET_VER="${RAW_VERSION_INPUT}"
+            UPDATE_FLAG="--update-files"
+          else
+            TARGET_VER=""
+            UPDATE_FLAG=""
+          fi
+
+          python3 scripts/prepare_release.py \
+            --version "${TARGET_VER}" \
+            --version-code "${VERSION_CODE_INPUT}" \
+            --release-notes "${RELEASE_NOTES_INPUT}" \
+            --github-repo "${REPO}" \
+            --notes-out "release-notes.md" \
+            --github-output "$GITHUB_OUTPUT" \
+            ${UPDATE_FLAG}
+
+          echo "=== Active app version in app/build.gradle.kts ==="
+          grep -E 'val appVersionName|versionCode' app/build.gradle.kts
+          echo "=== Generated release-notes.md ==="
+          cat release-notes.md
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -80,26 +124,25 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: ./gradlew -Paivo.enableAbiSplits=true assembleRelease --stacktrace --no-daemon
 
-      - name: Resolve release version & rename APKs
-        id: meta
+      - name: Package APKs, verify embedded version & generate checksums
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          CLEAN_VER: ${{ steps.meta.outputs.version }}
+          VER_CODE: ${{ steps.meta.outputs.version_code }}
         run: |
-          APP_VER=$(grep -m1 'val appVersionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          elif [[ -n "${{ inputs.release_tag }}" ]]; then
-            TAG="${{ inputs.release_tag }}"
-          else
-            TAG="v${APP_VER}"
-          fi
-          CLEAN_VER="${TAG#v}"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
-          echo "version=${CLEAN_VER}" >> "$GITHUB_OUTPUT"
-
           mkdir -p release-apks
           cp app/build/outputs/apk/release/app-arm64-v8a-release*.apk "release-apks/Aivo-${TAG}-arm64-v8a.apk"
           cp app/build/outputs/apk/release/app-armeabi-v7a-release*.apk "release-apks/Aivo-${TAG}-armeabi-v7a.apk"
           cp app/build/outputs/apk/release/app-x86_64-release*.apk "release-apks/Aivo-${TAG}-x86_64.apk"
           cp app/build/outputs/apk/release/app-universal-release*.apk "release-apks/Aivo-${TAG}-universal.apk"
+
+          AAPT2="$ANDROID_HOME/build-tools/36.0.0/aapt2"
+          if [ -x "$AAPT2" ]; then
+            BADGING=$("$AAPT2" dump badging "release-apks/Aivo-${TAG}-universal.apk" | head -n 1)
+            echo "Verified APK badging: $BADGING"
+            echo "$BADGING" | grep -F "versionName='${CLEAN_VER}'"
+            echo "$BADGING" | grep -F "versionCode='${VER_CODE}'"
+          fi
 
           (cd release-apks && sha256sum *.apk > checksums.txt)
           ls -lh release-apks/
@@ -111,55 +154,34 @@ jobs:
           path: release-apks/*
           if-no-files-found: error
 
-      - name: Generate concise release notes
-        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
+      - name: Commit & push version bump, CHANGELOG.md, README & badges
+        if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref_type == 'branch'
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
-          CLEAN_VER: ${{ steps.meta.outputs.version }}
-          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.ref_name }}
         run: |
-          python3 - <<'PY'
-          import os, re
+          DOWNLOADS=$(gh api "repos/${GITHUB_REPOSITORY}/releases" --jq '[.[].assets[].download_count] | add // 0' 2>/dev/null || echo "0")
+          python3 scripts/update_badges.py "$TAG" "$DOWNLOADS"
 
-          tag = os.environ["TAG"]
-          ver = os.environ["CLEAN_VER"]
-          repo = os.environ["REPO"]
+          git add app/build.gradle.kts CHANGELOG.md README.md README.ar.md \
+            .github/ISSUE_TEMPLATE/bug_report.yml \
+            docs/badges/split/release-*.svg docs/badges/split/downloads-*.svg
 
-          changes = ""
-          if os.path.exists("CHANGELOG.md"):
-              text = open("CHANGELOG.md", encoding="utf-8").read()
-              m = re.search(rf"^## \[{re.escape(ver)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
-              if m:
-                  changes = m.group(1).strip()
-
-          if not changes:
-              changes = "- Performance improvements, bug fixes, and updated build artifacts."
-
-          notes = f"""<div align="center">
-            <picture>
-              <source media="(prefers-color-scheme: dark)" srcset="https://github.com/{repo}/blob/main/docs/banner-dark.svg?raw=true">
-              <img alt="Aivo {tag}" src="https://github.com/{repo}/blob/main/docs/banner-light.svg?raw=true" width="100%">
-            </picture>
-          </div>
-
-          **Aivo {tag}** — A calm, privacy-first native Android AI chat client built with Jetpack Compose and Material 3 Expressive, with full Arabic (RTL) & English support.
-
-          ### What's New
-          {changes}
-
-          ### Which APK should I download?
-          | Device | File |
-          | :--- | :--- |
-          | Most modern 64-bit phones *(recommended)* | `Aivo-{tag}-arm64-v8a.apk` |
-          | Older 32-bit ARM phones | `Aivo-{tag}-armeabi-v7a.apk` |
-          | Chromebooks & x86_64 emulators | `Aivo-{tag}-x86_64.apk` |
-          | Any device (all ABIs included) | `Aivo-{tag}-universal.apk` |
-
-          > Full history in [CHANGELOG.md](https://github.com/{repo}/blob/main/CHANGELOG.md) · Verify integrity with `checksums.txt`.
-          """
-          open("release-notes.md", "w", encoding="utf-8").write(notes)
-          PY
-          cat release-notes.md
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "chore(release): bump version to ${TAG} and update CHANGELOG [skip ci]"
+            git fetch origin "${BRANCH}"
+            git rebase "origin/${BRANCH}" || {
+              git checkout --theirs docs/badges/split/ 2>/dev/null || true
+              git add docs/badges/split/ 2>/dev/null || true
+              git rebase --continue
+            }
+            git push origin "HEAD:${BRANCH}"
+          else
+            echo "No release metadata changes to commit."
+          fi
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish_release)
@@ -167,6 +189,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.meta.outputs.tag }}
         run: |
+          TARGET_SHA="$(git rev-parse HEAD)"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" \
               --title "Aivo $TAG" \
@@ -174,6 +197,7 @@ jobs:
             gh release upload "$TAG" release-apks/* --clobber
           else
             gh release create "$TAG" release-apks/* \
+              --target "$TARGET_SHA" \
               --title "Aivo $TAG" \
               --notes-file release-notes.md \
               --latest

@@ -6,10 +6,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-- **Uncensored Darkweb Mode & Isolated History**: Reversible toggle in Settings routing chat to `darkc0de-chat.hf.space/v1/chat/completions`, crimson Darkweb UI with Matrix rain & CRT scanlines, glowing red-eye boot animation, redesigned two-row bottom composer, and strict Room DB isolation (`MIGRATION_1_2`) separating normal and uncensored conversations.
-- **Material 3 Expressive Customization**: 6 built-in Material 3 Expressive palettes (`Aivo Teal`, `Violet Pulse`, `Coral Rose`, `Solar Amber`, `Emerald`, `Ocean Cobalt`) alongside Material You Dynamic Color, optional **Floating Navigation Bar**, live **App Font Size** slider, and **Display DPI** slider with explicit `Apply` / `Reset`.
-- **Material You & Custom App Icons**: Android 13+ Material You monochrome theming on the default launcher icon plus 5 alternate custom launcher icon shapes (`Neo Spark`, `Obsidian`, `Solar Coral`, `Terminal`, `Crimson Eye`) selectable in Settings.
-- **Startup Animation, Home Brand Header, Navigation & About**: Material 3 Expressive startup boot animation, Aivo logo + version badge in the Home header, new **Top Models** (`Coming Soon`) and **Uncensored** (`Coming Soon`, custom crest icon) tabs, and a full **About Aivo** screen with developer & GitHub links.
+- **Startup Boot Animation & Home Brand Header**: Material 3 Expressive animated boot splash on app launch, plus the Aivo brand logo, app name, and live version badge in the Home top bar.
+- **Isolated Uncensored History & Redesigned Darkweb Composer**: Room v2 migration (`MIGRATION_1_2`) isolating normal and Uncensored conversations so neither mode leaks into the other's history, redesigned two-row Darkweb bottom composer with full gesture-bar clearance, and removed `[web]` / `[scrub]` top bar buttons.
+- **Material 3 Expressive Color Palettes**: 6 built-in Material 3 Expressive palettes (`Aivo Teal`, `Violet Pulse`, `Coral Rose`, `Solar Amber`, `Emerald`, `Ocean Cobalt`) selectable alongside Material You Dynamic Color.
+- **Material You Monochrome & 5 Custom App Icons**: Adaptive Material You monochrome theming on the default launcher icon (Android 13+) plus 5 selectable custom icon shapes (`Neo Spark`, `Obsidian`, `Solar Coral`, `Terminal`, `Crimson Eye`) in Settings.
+- **Display Scaling, Typography & Floating Nav Bar**: Live **App Font Size** slider, **Display DPI** slider with explicit `Apply` / `Reset`, and an optional **Floating Navigation Bar** toggle in Settings.
+- **Updated Navigation & About Screen**: Replaced Personas with **Top Models** (`Coming Soon`) and **Uncensored** (`Coming Soon`, custom crest icon) tabs, and added a dedicated **About Aivo** page in Settings with developer info, version/build details, and GitHub links.
+- **Automated Release Versioning & Changelog CI**: Choosing a release version in GitHub Actions automatically syncs `versionName`, `versionCode`, `BuildConfig`, `README` APK links, `CHANGELOG.md`, M3 release badges, and GitHub Release Notes before building.
+
+## [1.1.0] - 2026-12-25
+
+### Highlights
+- **Uncensored Darkweb Mode**: Reversible toggle in Settings routing chat directly to `darkc0de-chat.hf.space/v1/chat/completions` with live SSE streaming & queue status, crimson Darkweb UI with Matrix rain & CRT scanlines, glowing red-eye boot animation, and locked routing that prevents switching to external providers, models, or themes while active.
 
 ## [1.0.0] - 2026-12-25
 

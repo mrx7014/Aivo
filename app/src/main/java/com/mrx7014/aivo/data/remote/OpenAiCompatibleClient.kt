@@ -1,5 +1,6 @@
 package com.mrx7014.aivo.data.remote
 
+import com.mrx7014.aivo.BuildConfig
 import com.mrx7014.aivo.core.crypto.SecretRedactor
 import com.mrx7014.aivo.data.remote.dto.ChatCompletionRequestDto
 import com.mrx7014.aivo.data.remote.dto.ModelsListResponseDto
@@ -225,7 +226,7 @@ class OpenAiCompatibleClient @Inject constructor(
             .post(payload.toRequestBody(jsonMediaType))
             .header("Accept", "text/event-stream")
             .header("Cache-Control", "no-cache")
-            .header("User-Agent", "Aivo/1.0")
+            .header("User-Agent", "Aivo/${BuildConfig.VERSION_NAME}")
             .build()
 
         return streamSseRequest(request = request, knownSecrets = emptyList())
