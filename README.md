@@ -109,7 +109,49 @@ Most mobile AI chat apps either lock you into a single vendor with telemetry, wr
 
 ## Screenshots
 
-> **TODO:** Real on-device screenshots (Light, Dark, AMOLED, Arabic RTL, Tablet split-view, Activity terminal drawer, and Termux proposal card) will be added after on-device capture.
+<div align="center">
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/home-dark.png">
+        <img src="docs/screenshots/home-light.png" width="230" alt="Home Screen">
+      </picture>
+      <br /><b>Home Screen</b>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/chat.png" width="230" alt="AI Chat"><br /><b>AI Chat</b>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/models.png" width="230" alt="Models"><br /><b>Models</b>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/uncensored-hub.png" width="230" alt="Uncensored · Xortron"><br /><b>Uncensored · Xortron</b>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/xortron-chat.png" width="230" alt="Xortron Darkweb Chat"><br /><b>Xortron Darkweb Chat</b>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/settings-providers.png" width="230" alt="Settings &amp; Providers"><br /><b>Settings &amp; Providers</b>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/settings-icons.png" width="230" alt="App Icons"><br /><b>App Icons</b>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/settings-password.png" width="230" alt="Uncensored Password"><br /><b>Uncensored Password</b>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/arabic-rtl-home.png" width="230" alt="Arabic RTL"><br /><b>Arabic RTL</b>
+    </td>
+  </tr>
+</table>
+
+</div>
 
 ---
 

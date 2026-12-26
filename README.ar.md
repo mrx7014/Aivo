@@ -111,7 +111,49 @@
 
 ## لقطات الشاشة
 
-> **TODO:** ستُضاف لقطات شاشة حقيقية من جهاز أندرويد (الوضع الفاتح والداكن وAMOLED وواجهة RTL والعرض اللوحي ونافذة النشاط وبطاقة أوامر Termux) بعد التجربة الفعلية على جهاز.
+</div>
+
+<div align="center">
+
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/arabic-rtl-home.png" width="230" alt="الشاشة الرئيسية"><br /><b>الشاشة الرئيسية (RTL)</b>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/arabic-rtl-chat.png" width="230" alt="المحادثة بالعربية"><br /><b>المحادثة بالعربية</b>
+    </td>
+    <td align="center" width="33%">
+      <img src="docs/screenshots/models.png" width="230" alt="النماذج"><br /><b>النماذج (Models)</b>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/uncensored-hub.png" width="230" alt="Uncensored · Xortron"><br /><b>Uncensored · Xortron</b>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/xortron-chat.png" width="230" alt="محادثة Xortron الحمراء"><br /><b>محادثة Xortron الحمراء</b>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/settings-providers.png" width="230" alt="الإعدادات والمزوّدون"><br /><b>الإعدادات والمزوّدون</b>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <img src="docs/screenshots/settings-icons.png" width="230" alt="أيقونات التطبيق"><br /><b>أيقونات التطبيق</b>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/settings-password.png" width="230" alt="Uncensored Password"><br /><b>Uncensored Password</b>
+    </td>
+    <td align="center">
+      <img src="docs/screenshots/home-light.png" width="230" alt="الوضع الفاتح"><br /><b>الوضع الفاتح</b>
+    </td>
+  </tr>
+</table>
+
+</div>
+
+<div dir="rtl">
 
 ---
 
