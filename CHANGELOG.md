@@ -6,6 +6,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+- _No unreleased changes yet._
+
+## [2.1.0] - 2026-12-26
+
+### Highlights
 - **Xortron & Custom Hugging Face Models in Uncensored Tab**: Moved Uncensored Darkweb Mode out of Settings into the dedicated **Uncensored** tab under **Xortron**, added a **+ Add Model** Hugging Face importer that auto-detects model names and Space endpoints, and gave every model its own bar featuring a custom or fixed crimson logo, Activate/Deactivate button, pencil **Edit** button (name, link, logo), and `!` **Info** dialog with clickable/copyable source & endpoint links.
 - **Uncensored Password Lock with Random Security Question Recovery**: Added a standout **Uncensored Password** control in Settings supporting alphanumeric passwords (salted PBKDF2-SHA256) paired with a randomly selected security question (with shuffle option) for self-service password reset on the Uncensored lock gate.
 - **Models & Providers Brand Logos (Live Browser Removed)**: Removed the Live Browser tab from Models, added crisp vector brand logos for every model family in **Models**, and replaced `+` prefixes with provider logos beside each provider in **Settings**.
