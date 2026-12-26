@@ -307,4 +307,64 @@
     <string name="about_license_value">GNU GPL-3.0 (Free &amp; Open Source)</string>
     <string name="about_version_label">Version %1$s (%2$d)</string>
     <string name="about_tech_stack">Built with Kotlin · Jetpack Compose · Material 3 Expressive · Hilt · Room · DataStore · OkHttp SSE</string>
+
+    <!-- Uncensored Multi-Model & Hugging Face Import -->
+    <string name="uncensored_add_model">Add Model</string>
+    <string name="uncensored_add_model_title">Add Hugging Face Model</string>
+    <string name="uncensored_edit_model">Edit model</string>
+    <string name="uncensored_edit_model_title">Edit Uncensored Model</string>
+    <string name="uncensored_model_info">Model info</string>
+    <string name="uncensored_badge_active">ACTIVE</string>
+    <string name="uncensored_activate_model">Activate %1$s</string>
+    <string name="uncensored_deactivate_model">Deactivate %1$s</string>
+    <string name="uncensored_hf_link_label">Hugging Face or Endpoint URL</string>
+    <string name="uncensored_invalid_link">Enter a valid Hugging Face Space or HTTPS endpoint link.</string>
+    <string name="uncensored_model_name_label">Model name (optional — auto from link)</string>
+    <string name="uncensored_model_name_hint">Auto-detected from URL</string>
+    <string name="uncensored_model_logo_label">Logo image URL (optional)</string>
+    <string name="uncensored_detected_name">Detected name</string>
+    <string name="uncensored_info_source_link">Source / Hugging Face link</string>
+    <string name="uncensored_info_endpoint">Chat endpoint</string>
+    <string name="uncensored_lock_now">Lock Uncensored</string>
+
+    <!-- Uncensored Password & Security Question Recovery -->
+    <string name="settings_uncensored_password_title">Uncensored Password</string>
+    <string name="settings_uncensored_password_subtitle">Lock the Uncensored tab with a letters/numbers password and a random security question for recovery.</string>
+    <string name="settings_uncensored_password_set">Protected</string>
+    <string name="settings_uncensored_password_not_set">Not set</string>
+    <string name="settings_uncensored_password_setup_btn">Set Password</string>
+    <string name="settings_uncensored_password_manage_btn">Manage Password</string>
+    <string name="uncensored_locked_title">Uncensored Locked</string>
+    <string name="uncensored_locked_subtitle">Enter your Uncensored Password to access Xortron and custom models.</string>
+    <string name="uncensored_pass_enter_label">Password (letters or numbers)</string>
+    <string name="uncensored_pass_current_label">Current password</string>
+    <string name="uncensored_pass_new_label">New password (letters or numbers)</string>
+    <string name="uncensored_pass_confirm_label">Confirm password</string>
+    <string name="uncensored_pass_wrong">Incorrect password. Try again or use recovery.</string>
+    <string name="uncensored_pass_too_short">Password must be at least 4 characters (letters or numbers).</string>
+    <string name="uncensored_pass_mismatch">Passwords do not match.</string>
+    <string name="uncensored_pass_answer_required">Please enter an answer for your security question.</string>
+    <string name="uncensored_pass_wrong_answer">Security answer does not match.</string>
+    <string name="uncensored_unlock_action">Unlock</string>
+    <string name="uncensored_pass_forgot">Forgot Password?</string>
+    <string name="uncensored_pass_recover_title">Reset Uncensored Password</string>
+    <string name="uncensored_pass_security_q_label">Security Question</string>
+    <string name="uncensored_pass_answer_label">Your answer</string>
+    <string name="uncensored_pass_shuffle_q">Another random question</string>
+    <string name="uncensored_pass_reset_unlock">Reset &amp; Unlock</string>
+    <string name="uncensored_pass_next">Next: Security Question</string>
+    <string name="uncensored_pass_save">Save Password</string>
+    <string name="uncensored_pass_change_action">Change Password</string>
+    <string name="uncensored_pass_remove_action">Remove Password</string>
+    <string name="uncensored_pass_verify_action">Verify</string>
+    <string name="uncensored_pass_step2_note">Answer this random question carefully — it is your only way to reset the password if you forget it.</string>
+
+    <string name="security_q_father_name">What is your father\'s first name?</string>
+    <string name="security_q_pet_name">What is the name of your first pet or dog?</string>
+    <string name="security_q_birth_city">What city were you born in?</string>
+    <string name="security_q_first_school">What was the name of your first school?</string>
+    <string name="security_q_best_friend">What is your childhood best friend\'s name?</string>
+    <string name="security_q_favorite_food">What is your all-time favorite food?</string>
+    <string name="security_q_favorite_movie">What is your favorite movie or series?</string>
+    <string name="security_q_dream_place">What place in the world do you dream of visiting?</string>
 </resources>

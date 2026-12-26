@@ -66,6 +66,8 @@ data class ChatUiState(
     val uncensoredMode: Boolean = false,
     val uncensoredWebSearch: Boolean = false,
     val uncensoredSanitizePii: Boolean = true,
+    val activeUncensoredModel: com.mrx7014.aivo.core.preferences.UncensoredModel =
+        com.mrx7014.aivo.core.preferences.UncensoredModelsDefaults.XORTRON,
     val queueStatusText: String? = null,
     val isStreaming: Boolean = false,
     val notice: ChatNotice? = null,
@@ -179,6 +181,7 @@ class ChatViewModel @Inject constructor(
             uncensoredMode = settings.uncensoredMode,
             uncensoredWebSearch = settings.uncensoredWebSearch,
             uncensoredSanitizePii = settings.uncensoredSanitizePii,
+            activeUncensoredModel = settings.activeUncensoredModel,
             queueStatusText = ephemeral.queueStatusText,
             isStreaming = streaming != null && streaming.conversationId == conv?.id,
             notice = ephemeral.notice,
@@ -403,7 +406,7 @@ class ChatViewModel @Inject constructor(
         activeStreamJob = viewModelScope.launch {
             val state = uiState.value
             val providerId = if (state.uncensoredMode) null else state.selectedProvider?.id
-            val modelId = if (state.uncensoredMode) "darkc0de-chat" else state.selectedModelId.ifBlank { null }
+            val modelId = if (state.uncensoredMode) state.activeUncensoredModel.name else state.selectedModelId.ifBlank { null }
             val persona = state.selectedPersona
 
             val convId = conversationIdFlow.value ?: run {
@@ -512,6 +515,7 @@ class ChatViewModel @Inject constructor(
                     persona = persona,
                     webSearch = latestSettings.uncensoredWebSearch,
                     sanitizePii = latestSettings.uncensoredSanitizePii,
+                    uncensoredModel = latestSettings.activeUncensoredModel,
                     onQueueStatus = { status ->
                         ephemeralFlow.update { it.copy(queueStatusText = status) }
                     },

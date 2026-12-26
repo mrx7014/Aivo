@@ -523,21 +523,23 @@ class ChatRepository @Inject constructor(
     }
 
     /**
-     * Streams a completion directly from the Uncensored Darkweb endpoint
-     * (`darkc0de-chat.hf.space/v1/chat/completions`) with optional web search and client-side PII scrubbing.
+     * Streams a completion directly from the active Uncensored Darkweb model endpoint
+     * (default Xortron on `darkc0de-chat.hf.space/v1/chat/completions`, or any user-added Hugging Face model).
      */
     suspend fun streamUncensoredReply(
         conversationId: String,
         persona: Persona?,
         webSearch: Boolean,
         sanitizePii: Boolean,
+        uncensoredModel: com.mrx7014.aivo.core.preferences.UncensoredModel =
+            com.mrx7014.aivo.core.preferences.UncensoredModelsDefaults.XORTRON,
         onQueueStatus: suspend (String?) -> Unit = {},
         onPartialUpdate: suspend (ChatMessage) -> Unit
     ): ChatMessage {
         val assistantMsgId = UUID.randomUUID().toString()
         val createdAt = System.currentTimeMillis()
-        val providerLabel = "darkc0de-chat"
-        val modelLabel = if (webSearch) "uncensored+web" else "uncensored"
+        val providerLabel = uncensoredModel.name
+        val modelLabel = if (webSearch) "${uncensoredModel.terminalHandle}+web" else uncensoredModel.terminalHandle
 
         val activeMemories = memoryDao.getEnabled().map {
             MemoryEntry(it.id, it.content, it.category, it.isEnabled, it.createdAt, it.updatedAt)
@@ -582,8 +584,8 @@ class ChatRepository @Inject constructor(
 
         activityLog.record(
             type = ActivityEventType.REQUEST,
-            title = "POST darkc0de-chat.hf.space/v1/chat/completions",
-            detail = "mode=uncensored messages=${wireMessages.size} web=$webSearch sanitize=$sanitizePii$scrubNote",
+            title = "POST ${uncensoredModel.endpointUrl}",
+            detail = "mode=uncensored model=${uncensoredModel.name} messages=${wireMessages.size} web=$webSearch sanitize=$sanitizePii$scrubNote",
             conversationId = conversationId
         )
 
@@ -598,7 +600,10 @@ class ChatRepository @Inject constructor(
             web = webSearch
         )
 
-        apiClient.streamUncensoredChat(requestDto = requestDto).collect { event ->
+        apiClient.streamUncensoredChat(
+            requestDto = requestDto,
+            endpointUrl = uncensoredModel.endpointUrl
+        ).collect { event ->
             when (event) {
                 is ChatStreamEvent.Connected -> {
                     activityLog.record(

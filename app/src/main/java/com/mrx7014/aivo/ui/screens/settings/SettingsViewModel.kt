@@ -169,6 +169,38 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setUncensoredPassword(
+        password: String,
+        question: com.mrx7014.aivo.core.crypto.SecurityQuestion,
+        answer: String
+    ) {
+        viewModelScope.launch {
+            preferences.setUncensoredPassword(password, question, answer)
+        }
+    }
+
+    fun verifyUncensoredPassword(candidate: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            onResult(preferences.verifyUncensoredPassword(candidate))
+        }
+    }
+
+    fun resetUncensoredPasswordWithAnswer(
+        answer: String,
+        newPassword: String,
+        onResult: (Boolean) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(preferences.resetUncensoredPasswordWithAnswer(answer, newPassword))
+        }
+    }
+
+    fun clearUncensoredPassword() {
+        viewModelScope.launch {
+            preferences.clearUncensoredPassword()
+        }
+    }
+
     fun clearStatusMessage() {
         statusMsg.value = null
     }

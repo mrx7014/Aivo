@@ -26,7 +26,6 @@ import javax.inject.Inject
 
 enum class ModelsTab {
     VERIFIED_FREE,
-    LIVE_BROWSER,
     FAVORITES
 }
 

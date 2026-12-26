@@ -303,7 +303,7 @@ fun ChatScreen(
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Column {
                                     Text(
-                                        text = "XORTRON://dark" + if (darkCursorVisible) "_" else " ",
+                                        text = "${state.activeUncensoredModel.name.uppercase()}://dark" + if (darkCursorVisible) "_" else " ",
                                         style = MaterialTheme.typography.titleMedium.copy(
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Black,
@@ -314,7 +314,7 @@ fun ChatScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                     Text(
-                                        text = "darkc0de-chat.hf.space",
+                                        text = state.activeUncensoredModel.hostLabel,
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = FontFamily.Monospace
                                         ),
@@ -922,7 +922,7 @@ fun ChatScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                text = "XORTRON://DARK",
+                                text = "${state.activeUncensoredModel.name.uppercase()}://DARK",
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Black,
@@ -1367,7 +1367,7 @@ private fun ChatMessageBubble(
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
-                                text = if (isUser) "root@you:~$" else "xortron@aivo:~#",
+                                text = if (isUser) "root@aivo:~$" else "${message.modelId?.substringBefore('+')?.lowercase()?.replace(" ", "-")?.ifBlank { "xortron" } ?: "xortron"}@aivo:~#",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold
@@ -1431,6 +1431,7 @@ private fun ChatMessageBubble(
 
                 val textColor = when {
                     message.isError -> MaterialTheme.colorScheme.onErrorContainer
+                    isUncensored -> Color.White
                     isUser -> MaterialTheme.colorScheme.onPrimaryContainer
                     else -> MaterialTheme.colorScheme.onSurface
                 }
@@ -1457,6 +1458,13 @@ private fun ChatMessageBubble(
                 }
 
                 if (!message.isStreaming) {
+                    val actionTint = if (isUncensored) {
+                        Color.White
+                    } else if (isUser) {
+                        MaterialTheme.colorScheme.onPrimaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -1468,7 +1476,7 @@ private fun ChatMessageBubble(
                                     message.latencyMs?.let { append(" · ${it}ms") }
                                 },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = if (isUncensored) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
                         }
@@ -1482,6 +1490,7 @@ private fun ChatMessageBubble(
                                     contentDescription = stringResource(
                                         if (isSpeaking) R.string.chat_stop_speaking else R.string.chat_speak
                                     ),
+                                    tint = actionTint,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -1494,6 +1503,7 @@ private fun ChatMessageBubble(
                                 Icon(
                                     imageVector = Icons.Rounded.BookmarkAdd,
                                     contentDescription = stringResource(R.string.chat_save_as_memory),
+                                    tint = actionTint,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -1505,6 +1515,7 @@ private fun ChatMessageBubble(
                             Icon(
                                 imageVector = Icons.Rounded.ContentCopy,
                                 contentDescription = stringResource(R.string.action_copy),
+                                tint = actionTint,
                                 modifier = Modifier.size(16.dp)
                             )
                         }
@@ -1517,6 +1528,7 @@ private fun ChatMessageBubble(
                                 Icon(
                                     imageVector = Icons.Rounded.Edit,
                                     contentDescription = stringResource(R.string.chat_edit_message),
+                                    tint = actionTint,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }
@@ -1529,6 +1541,7 @@ private fun ChatMessageBubble(
                                 Icon(
                                     imageVector = Icons.Rounded.Refresh,
                                     contentDescription = stringResource(R.string.chat_regenerate),
+                                    tint = actionTint,
                                     modifier = Modifier.size(16.dp)
                                 )
                             }

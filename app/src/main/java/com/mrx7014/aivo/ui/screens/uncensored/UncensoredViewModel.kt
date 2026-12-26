@@ -22,9 +22,52 @@ class UncensoredViewModel @Inject constructor(
         initialValue = UserSettings()
     )
 
-    fun setXortronEnabled(enabled: Boolean) {
+    fun activateModel(modelId: String) {
         viewModelScope.launch {
-            preferences.setUncensoredMode(enabled)
+            preferences.activateUncensoredModel(modelId)
+        }
+    }
+
+    fun deactivateUncensoredMode() {
+        viewModelScope.launch {
+            preferences.setUncensoredMode(false)
+        }
+    }
+
+    fun addModel(name: String, rawUrl: String, logoUrl: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val created = preferences.addUncensoredModel(name = name, rawUrl = rawUrl, logoUrl = logoUrl)
+            onResult(created != null)
+        }
+    }
+
+    fun updateModel(
+        modelId: String,
+        newName: String,
+        rawUrl: String,
+        logoUrl: String,
+        onResult: (Boolean) -> Unit
+    ) {
+        viewModelScope.launch {
+            val ok = preferences.updateUncensoredModel(
+                modelId = modelId,
+                newName = newName,
+                rawUrl = rawUrl,
+                logoUrl = logoUrl
+            )
+            onResult(ok)
+        }
+    }
+
+    fun deleteModel(modelId: String) {
+        viewModelScope.launch {
+            preferences.deleteUncensoredModel(modelId)
+        }
+    }
+
+    fun resetBuiltInXortron() {
+        viewModelScope.launch {
+            preferences.resetBuiltInXortron()
         }
     }
 
@@ -37,6 +80,20 @@ class UncensoredViewModel @Inject constructor(
     fun setSanitizePiiEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferences.setUncensoredSanitizePii(enabled)
+        }
+    }
+
+    fun verifyPassword(candidate: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = preferences.verifyUncensoredPassword(candidate)
+            onResult(ok)
+        }
+    }
+
+    fun resetPasswordWithAnswer(answer: String, newPassword: String, onResult: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val ok = preferences.resetUncensoredPasswordWithAnswer(answer, newPassword)
+            onResult(ok)
         }
     }
 }

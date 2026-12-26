@@ -307,4 +307,64 @@
     <string name="about_license_value">GNU GPL-3.0 (مفتوح المصدر)</string>
     <string name="about_version_label">الإصدار %1$s (%2$d)</string>
     <string name="about_tech_stack">مبني بـ Kotlin · Jetpack Compose · Material 3 Expressive · Hilt · Room · DataStore · OkHttp SSE</string>
+
+    <!-- Uncensored Multi-Model & Hugging Face Import -->
+    <string name="uncensored_add_model">إضافة موديل</string>
+    <string name="uncensored_add_model_title">إضافة موديل من Hugging Face</string>
+    <string name="uncensored_edit_model">تعديل الموديل</string>
+    <string name="uncensored_edit_model_title">تعديل اسم ورابط الموديل</string>
+    <string name="uncensored_model_info">معلومات الموديل</string>
+    <string name="uncensored_badge_active">نشط</string>
+    <string name="uncensored_activate_model">تفعيل %1$s</string>
+    <string name="uncensored_deactivate_model">إلغاء تفعيل %1$s</string>
+    <string name="uncensored_hf_link_label">رابط Hugging Face أو الخادم</string>
+    <string name="uncensored_invalid_link">أدخل رابط Hugging Face Space أو رابط HTTPS صحيح.</string>
+    <string name="uncensored_model_name_label">اسم الموديل (اختياري — يُستخرج تلقائياً)</string>
+    <string name="uncensored_model_name_hint">يُستخرج تلقائياً من الرابط</string>
+    <string name="uncensored_model_logo_label">رابط لوجو الموديل (اختياري)</string>
+    <string name="uncensored_detected_name">الاسم المستخرج</string>
+    <string name="uncensored_info_source_link">رابط المصدر / Hugging Face</string>
+    <string name="uncensored_info_endpoint">نقطة الاتصال (Endpoint)</string>
+    <string name="uncensored_lock_now">قفل Uncensored</string>
+
+    <!-- Uncensored Password & Security Question Recovery -->
+    <string name="settings_uncensored_password_title">Uncensored Password</string>
+    <string name="settings_uncensored_password_subtitle">اقفل قائمة Uncensored بكلمة مرور (أرقام أو حروف) مع سؤال أمان عشوائي لاستعادة كلمة المرور عند نسيانها.</string>
+    <string name="settings_uncensored_password_set">محمي</string>
+    <string name="settings_uncensored_password_not_set">غير مفعّل</string>
+    <string name="settings_uncensored_password_setup_btn">تعيين كلمة مرور</string>
+    <string name="settings_uncensored_password_manage_btn">إدارة كلمة المرور</string>
+    <string name="uncensored_locked_title">قائمة Uncensored مقفلة</string>
+    <string name="uncensored_locked_subtitle">أدخل كلمة مرور Uncensored للوصول إلى Xortron والموديلات المضافة.</string>
+    <string name="uncensored_pass_enter_label">كلمة المرور (أرقام أو حروف)</string>
+    <string name="uncensored_pass_current_label">كلمة المرور الحالية</string>
+    <string name="uncensored_pass_new_label">كلمة المرور الجديدة (أرقام أو حروف)</string>
+    <string name="uncensored_pass_confirm_label">تأكيد كلمة المرور</string>
+    <string name="uncensored_pass_wrong">كلمة المرور غير صحيحة. حاول مجدداً أو استعدها بالسؤال.</string>
+    <string name="uncensored_pass_too_short">يجب أن تكون كلمة المرور 4 أحرف أو أرقام على الأقل.</string>
+    <string name="uncensored_pass_mismatch">كلمتا المرور غير متطابقتين.</string>
+    <string name="uncensored_pass_answer_required">يرجى كتابة إجابة لسؤال الأمان.</string>
+    <string name="uncensored_pass_wrong_answer">إجابة سؤال الأمان غير صحيحة.</string>
+    <string name="uncensored_unlock_action">فتح القفل</string>
+    <string name="uncensored_pass_forgot">نسيت كلمة المرور؟</string>
+    <string name="uncensored_pass_recover_title">إعادة تعيين كلمة مرور Uncensored</string>
+    <string name="uncensored_pass_security_q_label">سؤال الأمان</string>
+    <string name="uncensored_pass_answer_label">إجابتك</string>
+    <string name="uncensored_pass_shuffle_q">سؤال عشوائي آخر</string>
+    <string name="uncensored_pass_reset_unlock">إعادة التعيين والفتح</string>
+    <string name="uncensored_pass_next">التالي: سؤال الأمان</string>
+    <string name="uncensored_pass_save">حفظ كلمة المرور</string>
+    <string name="uncensored_pass_change_action">تغيير كلمة المرور</string>
+    <string name="uncensored_pass_remove_action">إزالة كلمة المرور</string>
+    <string name="uncensored_pass_verify_action">تحقق</string>
+    <string name="uncensored_pass_step2_note">أجب عن هذا السؤال العشوائي بدقة — ستستخدمه لإعادة تعيين كلمة المرور إذا نسيتها.</string>
+
+    <string name="security_q_father_name">ما هو اسم والدك الأول؟</string>
+    <string name="security_q_pet_name">ما هو اسم حيوانك الأليف أو كلبك الأول؟</string>
+    <string name="security_q_birth_city">في أي مدينة وُلدت؟</string>
+    <string name="security_q_first_school">ما اسم أول مدرسة التحقت بها؟</string>
+    <string name="security_q_best_friend">ما اسم أعز أصدقائك في الطفولة؟</string>
+    <string name="security_q_favorite_food">ما هي أكلتك المفضلة دائماً؟</string>
+    <string name="security_q_favorite_movie">ما هو فيلمك أو مسلسلك المفضل؟</string>
+    <string name="security_q_dream_place">ما هو المكان الذي تحلم بزيارته في العالم؟</string>
 </resources>

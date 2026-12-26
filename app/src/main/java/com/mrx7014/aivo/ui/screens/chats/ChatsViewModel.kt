@@ -77,7 +77,7 @@ class ChatsViewModel @Inject constructor(
             val conv = chatRepository.createConversation(
                 title = defaultTitle,
                 providerId = if (settings.uncensoredMode) null else active?.id,
-                modelId = if (settings.uncensoredMode) "darkc0de-chat" else active?.defaultModel?.takeIf { it.isNotBlank() },
+                modelId = if (settings.uncensoredMode) settings.activeUncensoredModel.name else active?.defaultModel?.takeIf { it.isNotBlank() },
                 personaId = settings.activePersonaId,
                 isUncensored = settings.uncensoredMode
             )

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,12 +24,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Verified
@@ -79,6 +76,8 @@ import com.mrx7014.aivo.domain.model.AiModel
 import com.mrx7014.aivo.domain.model.ModelUseCase
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.domain.model.VerifiedFreeModel
+import com.mrx7014.aivo.ui.components.ModelBrandLogo
+import com.mrx7014.aivo.ui.components.ProviderLogoBadge
 import com.mrx7014.aivo.ui.theme.DarkwebSurface
 import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 
@@ -134,17 +133,6 @@ fun ModelsScreen(
                     }
                 )
                 Tab(
-                    selected = state.activeTab == ModelsTab.LIVE_BROWSER,
-                    onClick = { viewModel.selectTab(ModelsTab.LIVE_BROWSER) },
-                    text = {
-                        Text(
-                            stringResource(R.string.models_tab_browse),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
-                Tab(
                     selected = state.activeTab == ModelsTab.FAVORITES,
                     onClick = { viewModel.selectTab(ModelsTab.FAVORITES) },
                     text = {
@@ -190,25 +178,6 @@ fun ModelsScreen(
                             activeConversationId = activeConversationId
                         )
                     }
-                )
-                ModelsTab.LIVE_BROWSER -> LiveBrowserTab(
-                    state = state,
-                    onSelectProvider = viewModel::selectProvider,
-                    onFetch = viewModel::fetchLiveModels,
-                    onToggleFree = viewModel::toggleFreeFilter,
-                    onToggleVision = viewModel::toggleVisionFilter,
-                    onToggleTools = viewModel::toggleToolsFilter,
-                    onToggleFavorite = viewModel::toggleFavorite,
-                    onOpenLink = { url -> openExternalUrl(context, url) },
-                    onUseModel = { model ->
-                        viewModel.useModel(
-                            preset = model.providerPreset,
-                            modelId = model.id,
-                            explicitProviderId = model.providerId ?: state.selectedProviderId,
-                            activeConversationId = activeConversationId
-                        )
-                    },
-                    onOpenSettings = onOpenSettings
                 )
                 ModelsTab.FAVORITES -> FavoritesTab(
                     favorites = state.favorites,
@@ -393,181 +362,6 @@ private fun VerifiedFreeTab(
 }
 
 @Composable
-private fun LiveBrowserTab(
-    state: ModelsUiState,
-    onSelectProvider: (String) -> Unit,
-    onFetch: () -> Unit,
-    onToggleFree: () -> Unit,
-    onToggleVision: () -> Unit,
-    onToggleTools: () -> Unit,
-    onToggleFavorite: (AiModel) -> Unit,
-    onOpenLink: (String) -> Unit,
-    onUseModel: (AiModel) -> Unit,
-    onOpenSettings: () -> Unit
-) {
-    if (state.providers.isEmpty()) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Card(
-                shape = RoundedCornerShape(28.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-            ) {
-                Column(
-                    modifier = Modifier.padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(40.dp)
-                    )
-                    Text(stringResource(R.string.chat_no_provider_title), style = MaterialTheme.typography.titleLarge)
-                    Text(
-                        stringResource(R.string.models_empty_live),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    FilledTonalButton(onClick = onOpenSettings) {
-                        Icon(Icons.Rounded.Settings, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.chat_open_settings))
-                    }
-                }
-            }
-        }
-        return
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            state.providers.forEach { provider ->
-                FilterChip(
-                    selected = provider.id == state.selectedProviderId,
-                    onClick = { onSelectProvider(provider.id) },
-                    label = { Text(provider.name) }
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FilledTonalButton(
-                onClick = onFetch,
-                enabled = !state.isLoadingLive && state.selectedProviderId != null
-            ) {
-                Icon(Icons.Rounded.CloudDownload, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(stringResource(R.string.models_fetch_live))
-            }
-            if (state.liveModels.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.models_count_loaded, state.liveModels.size),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            FilterChip(
-                selected = state.filterFreeOnly,
-                onClick = onToggleFree,
-                label = { Text(stringResource(R.string.models_filter_free_only)) }
-            )
-            FilterChip(
-                selected = state.filterVisionOnly,
-                onClick = onToggleVision,
-                label = { Text(stringResource(R.string.models_filter_vision_only)) }
-            )
-            FilterChip(
-                selected = state.filterToolsOnly,
-                onClick = onToggleTools,
-                label = { Text(stringResource(R.string.models_filter_tools_only)) }
-            )
-        }
-
-        if (state.isLoadingLive) {
-            LinearWavyProgressIndicator(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-        }
-
-        state.liveError?.let { err ->
-            Surface(
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp)
-            ) {
-                Text(
-                    text = err,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(12.dp)
-                )
-            }
-        }
-
-        if (state.liveModels.isEmpty() && !state.isLoadingLive) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(32.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = stringResource(R.string.models_empty_live),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                items(state.liveModels, key = { "${it.providerPreset.name}_${it.id}" }) { model ->
-                    LiveModelCard(
-                        model = model,
-                        onToggleFavorite = { onToggleFavorite(model) },
-                        onOpenPage = { onOpenLink(model.modelPageUrl) },
-                        onUseModel = { onUseModel(model) }
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun FavoritesTab(
     favorites: List<AiModel>,
     onToggleFavorite: (AiModel) -> Unit,
@@ -605,7 +399,7 @@ private fun FavoritesTab(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(favorites, key = { "fav_${it.providerPreset.name}_${it.id}" }) { model ->
-                LiveModelCard(
+                FavoriteModelCard(
                     model = model,
                     onToggleFavorite = { onToggleFavorite(model) },
                     onOpenPage = { onOpenLink(model.modelPageUrl) },
@@ -638,8 +432,14 @@ private fun VerifiedModelCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                ModelBrandLogo(
+                    modelId = model.id,
+                    providerPreset = model.providerPreset,
+                    size = 42.dp
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = model.displayName,
@@ -668,8 +468,8 @@ private fun VerifiedModelCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                BadgeChip(
-                    text = model.providerPreset.displayName,
+                ProviderBadgeChip(
+                    preset = model.providerPreset,
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
@@ -775,7 +575,7 @@ private fun VerifiedModelCard(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun LiveModelCard(
+private fun FavoriteModelCard(
     model: AiModel,
     onToggleFavorite: () -> Unit,
     onOpenPage: () -> Unit,
@@ -792,8 +592,14 @@ private fun LiveModelCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                ModelBrandLogo(
+                    modelId = model.id,
+                    providerPreset = model.providerPreset,
+                    size = 40.dp
+                )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = model.displayName,
@@ -822,8 +628,8 @@ private fun LiveModelCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                BadgeChip(
-                    text = model.providerPreset.displayName,
+                ProviderBadgeChip(
+                    preset = model.providerPreset,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface
                 )
@@ -901,10 +707,35 @@ private fun LiveModelCard(
 }
 
 @Composable
+private fun ProviderBadgeChip(
+    preset: ProviderPreset,
+    containerColor: Color,
+    contentColor: Color
+) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = containerColor
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            ProviderLogoBadge(preset = preset, size = 14.dp)
+            Text(
+                text = preset.displayName,
+                style = MaterialTheme.typography.labelSmall,
+                color = contentColor
+            )
+        }
+    }
+}
+
+@Composable
 private fun BadgeChip(
     text: String,
-    containerColor: androidx.compose.ui.graphics.Color,
-    contentColor: androidx.compose.ui.graphics.Color
+    containerColor: Color,
+    contentColor: Color
 ) {
     Surface(
         shape = RoundedCornerShape(10.dp),

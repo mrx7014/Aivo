@@ -7,9 +7,14 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mrx7014.aivo.core.crypto.SecretCipher
+import com.mrx7014.aivo.core.crypto.SecurityQuestion
+import com.mrx7014.aivo.core.crypto.UncensoredPasswordHasher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -67,14 +72,28 @@ data class UserSettings(
     val hasSearchApiKey: Boolean = false,
     val uncensoredMode: Boolean = false,
     val uncensoredWebSearch: Boolean = false,
-    val uncensoredSanitizePii: Boolean = true
-)
+    val uncensoredSanitizePii: Boolean = true,
+    val uncensoredModels: List<UncensoredModel> = UncensoredModelsDefaults.DEFAULT_LIST,
+    val activeUncensoredModelId: String = UncensoredModelsDefaults.XORTRON_ID,
+    val hasUncensoredPassword: Boolean = false,
+    val uncensoredRecoveryQuestionId: String? = null
+) {
+    val activeUncensoredModel: UncensoredModel
+        get() = uncensoredModels.firstOrNull { it.id == activeUncensoredModelId }
+            ?: uncensoredModels.firstOrNull()
+            ?: UncensoredModelsDefaults.XORTRON
+}
 
 @Singleton
 class AppPreferences @Inject constructor(
     private val dataStore: DataStore<Preferences>,
     private val secretCipher: SecretCipher
 ) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
     private object Keys {
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DYNAMIC_COLOR = booleanPreferencesKey("dynamic_color")
@@ -94,9 +113,29 @@ class AppPreferences @Inject constructor(
         val UNCENSORED_MODE = booleanPreferencesKey("uncensored_mode")
         val UNCENSORED_WEB_SEARCH = booleanPreferencesKey("uncensored_web_search")
         val UNCENSORED_SANITIZE_PII = booleanPreferencesKey("uncensored_sanitize_pii")
+        val UNCENSORED_MODELS_JSON = stringPreferencesKey("uncensored_models_json")
+        val ACTIVE_UNCENSORED_MODEL_ID = stringPreferencesKey("active_uncensored_model_id")
+        val UNCENSORED_PASS_HASH = stringPreferencesKey("uncensored_pass_hash")
+        val UNCENSORED_PASS_SALT = stringPreferencesKey("uncensored_pass_salt")
+        val UNCENSORED_RECOVERY_Q_ID = stringPreferencesKey("uncensored_recovery_q_id")
+        val UNCENSORED_RECOVERY_A_HASH = stringPreferencesKey("uncensored_recovery_a_hash")
+        val UNCENSORED_RECOVERY_A_SALT = stringPreferencesKey("uncensored_recovery_a_salt")
+    }
+
+    private fun decodeUncensoredModels(raw: String?): List<UncensoredModel> {
+        if (raw.isNullOrBlank()) return UncensoredModelsDefaults.DEFAULT_LIST
+        val parsed = runCatching { json.decodeFromString<List<UncensoredModel>>(raw) }.getOrNull()
+        return if (parsed.isNullOrEmpty()) UncensoredModelsDefaults.DEFAULT_LIST else parsed
     }
 
     val settingsFlow: Flow<UserSettings> = dataStore.data.map { prefs ->
+        val models = decodeUncensoredModels(prefs[Keys.UNCENSORED_MODELS_JSON])
+        val savedActiveId = prefs[Keys.ACTIVE_UNCENSORED_MODEL_ID]
+        val resolvedActiveId = savedActiveId?.takeIf { id -> models.any { it.id == id } }
+            ?: models.first().id
+        val hasPassword = !prefs[Keys.UNCENSORED_PASS_HASH].isNullOrBlank() &&
+            !prefs[Keys.UNCENSORED_PASS_SALT].isNullOrBlank()
+
         UserSettings(
             themeMode = prefs[Keys.THEME_MODE]?.let {
                 runCatching { ThemeMode.valueOf(it) }.getOrDefault(ThemeMode.SYSTEM)
@@ -123,7 +162,11 @@ class AppPreferences @Inject constructor(
             hasSearchApiKey = !prefs[Keys.SEARCH_API_KEY_ENC].isNullOrEmpty(),
             uncensoredMode = prefs[Keys.UNCENSORED_MODE] ?: false,
             uncensoredWebSearch = prefs[Keys.UNCENSORED_WEB_SEARCH] ?: false,
-            uncensoredSanitizePii = prefs[Keys.UNCENSORED_SANITIZE_PII] ?: true
+            uncensoredSanitizePii = prefs[Keys.UNCENSORED_SANITIZE_PII] ?: true,
+            uncensoredModels = models,
+            activeUncensoredModelId = resolvedActiveId,
+            hasUncensoredPassword = hasPassword,
+            uncensoredRecoveryQuestionId = if (hasPassword) prefs[Keys.UNCENSORED_RECOVERY_Q_ID] else null
         )
     }
 
@@ -188,12 +231,144 @@ class AppPreferences @Inject constructor(
         dataStore.edit { it[Keys.UNCENSORED_MODE] = enabled }
     }
 
+    suspend fun activateUncensoredModel(modelId: String) {
+        dataStore.edit { prefs ->
+            prefs[Keys.ACTIVE_UNCENSORED_MODEL_ID] = modelId
+            prefs[Keys.UNCENSORED_MODE] = true
+        }
+    }
+
+    suspend fun addUncensoredModel(
+        name: String,
+        rawUrl: String,
+        logoUrl: String = ""
+    ): UncensoredModel? {
+        val parsed = HuggingFaceUrlParser.parse(rawUrl, name) ?: return null
+        val created = UncensoredModel(
+            id = "hf-${UUID.randomUUID()}",
+            name = parsed.suggestedName,
+            sourceUrl = parsed.sourceUrl,
+            endpointUrl = parsed.endpointUrl,
+            logoUrl = logoUrl.trim(),
+            description = parsed.description,
+            isBuiltIn = false
+        )
+        dataStore.edit { prefs ->
+            val current = decodeUncensoredModels(prefs[Keys.UNCENSORED_MODELS_JSON])
+            prefs[Keys.UNCENSORED_MODELS_JSON] = json.encodeToString(current + created)
+        }
+        return created
+    }
+
+    suspend fun updateUncensoredModel(
+        modelId: String,
+        newName: String,
+        rawUrl: String,
+        logoUrl: String
+    ): Boolean {
+        val parsed = HuggingFaceUrlParser.parse(rawUrl, newName) ?: return false
+        dataStore.edit { prefs ->
+            val current = decodeUncensoredModels(prefs[Keys.UNCENSORED_MODELS_JSON])
+            val updated = current.map { existing ->
+                if (existing.id == modelId) {
+                    existing.copy(
+                        name = parsed.suggestedName,
+                        sourceUrl = parsed.sourceUrl,
+                        endpointUrl = parsed.endpointUrl,
+                        logoUrl = logoUrl.trim(),
+                        description = if (existing.isBuiltIn && parsed.sourceUrl == UncensoredModelsDefaults.XORTRON.sourceUrl) {
+                            UncensoredModelsDefaults.XORTRON.description
+                        } else {
+                            parsed.description
+                        }
+                    )
+                } else {
+                    existing
+                }
+            }
+            prefs[Keys.UNCENSORED_MODELS_JSON] = json.encodeToString(updated)
+        }
+        return true
+    }
+
+    suspend fun deleteUncensoredModel(modelId: String) {
+        if (modelId == UncensoredModelsDefaults.XORTRON_ID) return
+        dataStore.edit { prefs ->
+            val current = decodeUncensoredModels(prefs[Keys.UNCENSORED_MODELS_JSON])
+            val remaining = current.filterNot { it.id == modelId }.ifEmpty { UncensoredModelsDefaults.DEFAULT_LIST }
+            prefs[Keys.UNCENSORED_MODELS_JSON] = json.encodeToString(remaining)
+            if (prefs[Keys.ACTIVE_UNCENSORED_MODEL_ID] == modelId) {
+                prefs[Keys.ACTIVE_UNCENSORED_MODEL_ID] = remaining.first().id
+            }
+        }
+    }
+
+    suspend fun resetBuiltInXortron() {
+        dataStore.edit { prefs ->
+            val current = decodeUncensoredModels(prefs[Keys.UNCENSORED_MODELS_JSON])
+            val updated = current.map {
+                if (it.id == UncensoredModelsDefaults.XORTRON_ID) UncensoredModelsDefaults.XORTRON else it
+            }
+            prefs[Keys.UNCENSORED_MODELS_JSON] = json.encodeToString(updated)
+        }
+    }
+
     suspend fun setUncensoredWebSearch(enabled: Boolean) {
         dataStore.edit { it[Keys.UNCENSORED_WEB_SEARCH] = enabled }
     }
 
     suspend fun setUncensoredSanitizePii(enabled: Boolean) {
         dataStore.edit { it[Keys.UNCENSORED_SANITIZE_PII] = enabled }
+    }
+
+    suspend fun setUncensoredPassword(password: String, question: SecurityQuestion, answer: String) {
+        val passHash = UncensoredPasswordHasher.hashPassword(password)
+        val answerHash = UncensoredPasswordHasher.hashAnswer(answer)
+        dataStore.edit { prefs ->
+            prefs[Keys.UNCENSORED_PASS_HASH] = passHash.hashBase64
+            prefs[Keys.UNCENSORED_PASS_SALT] = passHash.saltBase64
+            prefs[Keys.UNCENSORED_RECOVERY_Q_ID] = question.id
+            prefs[Keys.UNCENSORED_RECOVERY_A_HASH] = answerHash.hashBase64
+            prefs[Keys.UNCENSORED_RECOVERY_A_SALT] = answerHash.saltBase64
+        }
+    }
+
+    suspend fun verifyUncensoredPassword(candidate: String): Boolean {
+        val prefs = dataStore.data.first()
+        return UncensoredPasswordHasher.verifyPassword(
+            candidate = candidate,
+            storedHashBase64 = prefs[Keys.UNCENSORED_PASS_HASH].orEmpty(),
+            storedSaltBase64 = prefs[Keys.UNCENSORED_PASS_SALT].orEmpty()
+        )
+    }
+
+    suspend fun verifyUncensoredRecoveryAnswer(candidate: String): Boolean {
+        val prefs = dataStore.data.first()
+        return UncensoredPasswordHasher.verifyAnswer(
+            candidate = candidate,
+            storedHashBase64 = prefs[Keys.UNCENSORED_RECOVERY_A_HASH].orEmpty(),
+            storedSaltBase64 = prefs[Keys.UNCENSORED_RECOVERY_A_SALT].orEmpty()
+        )
+    }
+
+    suspend fun resetUncensoredPasswordWithAnswer(answer: String, newPassword: String): Boolean {
+        if (!verifyUncensoredRecoveryAnswer(answer)) return false
+        val newHash = UncensoredPasswordHasher.hashPassword(newPassword)
+        dataStore.edit { prefs ->
+            prefs[Keys.UNCENSORED_PASS_HASH] = newHash.hashBase64
+            prefs[Keys.UNCENSORED_PASS_SALT] = newHash.saltBase64
+        }
+        return true
+    }
+
+    suspend fun clearUncensoredPassword() {
+        dataStore.edit { prefs ->
+            prefs.remove(Keys.UNCENSORED_PASS_HASH)
+            prefs.remove(Keys.UNCENSORED_PASS_SALT)
+            prefs.remove(Keys.UNCENSORED_RECOVERY_Q_ID)
+            prefs.remove(Keys.UNCENSORED_RECOVERY_A_HASH)
+            prefs.remove(Keys.UNCENSORED_RECOVERY_A_SALT)
+        }
     }
 
     suspend fun setSearchConfig(

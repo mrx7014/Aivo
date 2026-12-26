@@ -6,7 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-- **Xortron in Uncensored Tab**: Moved Uncensored Darkweb Mode out of Settings into the dedicated **Uncensored** tab under the name **Xortron**, featuring a prominent **Activate / Deactivate Xortron** button, quick jump to isolated Xortron chats, and web search / PII scrub controls.
+- **Xortron & Custom Hugging Face Models in Uncensored Tab**: Moved Uncensored Darkweb Mode out of Settings into the dedicated **Uncensored** tab under **Xortron**, added a **+ Add Model** Hugging Face importer that auto-detects model names and Space endpoints, and gave every model its own bar featuring a custom or fixed crimson logo, Activate/Deactivate button, pencil **Edit** button (name, link, logo), and `!` **Info** dialog with clickable/copyable source & endpoint links.
+- **Uncensored Password Lock with Random Security Question Recovery**: Added a standout **Uncensored Password** control in Settings supporting alphanumeric passwords (salted PBKDF2-SHA256) paired with a randomly selected security question (with shuffle option) for self-service password reset on the Uncensored lock gate.
+- **Models & Providers Brand Logos (Live Browser Removed)**: Removed the Live Browser tab from Models, added crisp vector brand logos for every model family in **Models**, and replaced `+` prefixes with provider logos beside each provider in **Settings**.
+- **Uncensored Chat Polish**: Rendered message action icons (Copy, Edit, Bookmark, Speak, Regenerate) in crisp white in Uncensored mode and updated the terminal prompt prefix from `root@you` to `root@aivo`.
 - **Native In-App Back & Edge Swipe-Back Navigation**: Added Compose `BackHandler` with tab history and Android 13+ `enableOnBackInvokedCallback` so swiping back from the screen edge or pressing Back returns cleanly across chats, Settings subpages (`About`, `Memory`), overlays, and tabs instead of exiting the app.
 - **Expanded Custom App Icons (Terminal Removed)**: Removed the `Terminal` launcher icon and added 4 new adaptive icon styles (`Emerald Pulse`, `Arctic Prism`, `Golden Aura`, and `Xortron`), bringing the picker to 9 total icons including the Material You default.
 

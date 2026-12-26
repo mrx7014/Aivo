@@ -116,6 +116,7 @@ fun AivoApp(
     var inPhoneChatDetail by rememberSaveable { mutableStateOf(false) }
     var inMemoryManager by rememberSaveable { mutableStateOf(false) }
     var inAboutScreen by rememberSaveable { mutableStateOf(false) }
+    var uncensoredUnlocked by rememberSaveable { mutableStateOf(false) }
 
     // Strictly isolate normal vs uncensored open conversations and lock Models/Top Models in Xortron mode
     LaunchedEffect(isUncensored) {
@@ -335,12 +336,16 @@ fun AivoApp(
                                 else -> SettingsScreen(
                                     onOpenMemories = { inMemoryManager = true },
                                     onOpenAbout = { inAboutScreen = true },
-                                    onOpenUncensored = openUncensored
+                                    onOpenUncensored = openUncensored,
+                                    onPasswordChanged = { uncensoredUnlocked = false }
                                 )
                             }
                         }
                         TopDestination.UNCENSORED -> {
                             UncensoredScreen(
+                                isUnlocked = uncensoredUnlocked,
+                                onUnlocked = { uncensoredUnlocked = true },
+                                onLock = { uncensoredUnlocked = false },
                                 onOpenChats = openChatsTab
                             )
                         }
@@ -366,6 +371,7 @@ fun AivoApp(
                     CompactTabContent(
                         currentTab = currentTab,
                         isUncensored = isUncensored,
+                        uncensoredUnlocked = uncensoredUnlocked,
                         activeConversationId = activeConversationId,
                         appIcon = appIcon,
                         extraBottomPadding = 84.dp,
@@ -374,7 +380,9 @@ fun AivoApp(
                         onOpenMemories = { inMemoryManager = true },
                         onOpenAbout = { inAboutScreen = true },
                         onOpenUncensored = openUncensored,
-                        onOpenChatsTab = openChatsTab
+                        onOpenChatsTab = openChatsTab,
+                        onUnlockedUncensored = { uncensoredUnlocked = true },
+                        onLockUncensored = { uncensoredUnlocked = false }
                     )
 
                     FloatingNavigationBar(
@@ -449,6 +457,7 @@ fun AivoApp(
                         CompactTabContent(
                             currentTab = currentTab,
                             isUncensored = isUncensored,
+                            uncensoredUnlocked = uncensoredUnlocked,
                             activeConversationId = activeConversationId,
                             appIcon = appIcon,
                             extraBottomPadding = 0.dp,
@@ -457,7 +466,9 @@ fun AivoApp(
                             onOpenMemories = { inMemoryManager = true },
                             onOpenAbout = { inAboutScreen = true },
                             onOpenUncensored = openUncensored,
-                            onOpenChatsTab = openChatsTab
+                            onOpenChatsTab = openChatsTab,
+                            onUnlockedUncensored = { uncensoredUnlocked = true },
+                            onLockUncensored = { uncensoredUnlocked = false }
                         )
                     }
                 }
@@ -485,6 +496,7 @@ fun AivoApp(
 private fun CompactTabContent(
     currentTab: TopDestination,
     isUncensored: Boolean,
+    uncensoredUnlocked: Boolean,
     activeConversationId: String?,
     appIcon: AppIconVariant,
     extraBottomPadding: androidx.compose.ui.unit.Dp,
@@ -493,7 +505,9 @@ private fun CompactTabContent(
     onOpenMemories: () -> Unit,
     onOpenAbout: () -> Unit,
     onOpenUncensored: () -> Unit,
-    onOpenChatsTab: () -> Unit
+    onOpenChatsTab: () -> Unit,
+    onUnlockedUncensored: () -> Unit,
+    onLockUncensored: () -> Unit
 ) {
     when (currentTab) {
         TopDestination.CHATS -> {
@@ -535,12 +549,16 @@ private fun CompactTabContent(
             SettingsScreen(
                 onOpenMemories = onOpenMemories,
                 onOpenAbout = onOpenAbout,
-                onOpenUncensored = onOpenUncensored
+                onOpenUncensored = onOpenUncensored,
+                onPasswordChanged = onLockUncensored
             )
         }
         TopDestination.UNCENSORED -> {
             UncensoredScreen(
                 extraBottomPadding = extraBottomPadding,
+                isUnlocked = uncensoredUnlocked,
+                onUnlocked = onUnlockedUncensored,
+                onLock = onLockUncensored,
                 onOpenChats = onOpenChatsTab
             )
         }

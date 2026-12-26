@@ -100,6 +100,7 @@ import com.mrx7014.aivo.domain.model.HealthStatus
 import com.mrx7014.aivo.domain.model.ProviderConfig
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.ui.components.AivoIconPreview
+import com.mrx7014.aivo.ui.components.ProviderLogoBadge
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebCrimson
 import com.mrx7014.aivo.ui.theme.DarkwebCrimsonBright
@@ -115,6 +116,7 @@ fun SettingsScreen(
     onOpenMemories: (() -> Unit)? = null,
     onOpenAbout: (() -> Unit)? = null,
     onOpenUncensored: (() -> Unit)? = null,
+    onPasswordChanged: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -124,6 +126,7 @@ fun SettingsScreen(
     var editingProvider by remember { mutableStateOf<ProviderConfig?>(null) }
     var showProviderDialog by remember { mutableStateOf(false) }
     var presetForNewProvider by remember { mutableStateOf(ProviderPreset.OPENROUTER) }
+    var showUncensoredPasswordDialog by remember { mutableStateOf(false) }
 
     val termuxInstalled = remember(context) {
         try {
@@ -266,7 +269,13 @@ fun SettingsScreen(
                                     presetForNewProvider = preset
                                     showProviderDialog = true
                                 },
-                                label = { Text("+ ${preset.displayName}") }
+                                leadingIcon = {
+                                    ProviderLogoBadge(
+                                        preset = preset,
+                                        size = 18.dp
+                                    )
+                                },
+                                label = { Text(preset.displayName) }
                             )
                         }
                     }
@@ -668,6 +677,15 @@ fun SettingsScreen(
                 }
             }
 
+            // Standout Uncensored Password protection card
+            item {
+                UncensoredPasswordCard(
+                    hasPassword = state.settings.hasUncensoredPassword,
+                    isUncensored = isUncensored,
+                    onClick = { showUncensoredPasswordDialog = true }
+                )
+            }
+
             // About Aivo (at bottom of Settings)
             if (onOpenAbout != null) {
                 item {
@@ -688,7 +706,7 @@ fun SettingsScreen(
                             horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             AivoIconPreview(
-                                variant = if (isUncensored) AppIconVariant.CRIMSON_EYE else state.settings.appIcon,
+                                variant = if (isUncensored) AppIconVariant.XORTRON_CREST else state.settings.appIcon,
                                 size = 42.dp,
                                 cornerRadius = if (isUncensored) 6.dp else 12.dp
                             )
@@ -728,6 +746,29 @@ fun SettingsScreen(
 
             item { Spacer(modifier = Modifier.height(84.dp)) }
         }
+    }
+
+    if (showUncensoredPasswordDialog) {
+        UncensoredPasswordDialog(
+            hasExistingPassword = state.settings.hasUncensoredPassword,
+            savedQuestionId = state.settings.uncensoredRecoveryQuestionId,
+            onVerifyCurrent = { candidate, cb -> viewModel.verifyUncensoredPassword(candidate, cb) },
+            onResetWithAnswer = { answer, newPass, cb ->
+                viewModel.resetUncensoredPasswordWithAnswer(answer, newPass) { ok ->
+                    if (ok) onPasswordChanged?.invoke()
+                    cb(ok)
+                }
+            },
+            onSavePassword = { pass, question, answer ->
+                viewModel.setUncensoredPassword(pass, question, answer)
+                onPasswordChanged?.invoke()
+            },
+            onClearPassword = {
+                viewModel.clearUncensoredPassword()
+                onPasswordChanged?.invoke()
+            },
+            onDismiss = { showUncensoredPasswordDialog = false }
+        )
     }
 
     if (showProviderDialog && !isUncensored) {
@@ -796,9 +837,13 @@ private fun ProviderCard(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
+                    ProviderLogoBadge(
+                        preset = provider.preset,
+                        size = 28.dp
+                    )
                     Text(
                         text = provider.name,
                         style = MaterialTheme.typography.titleMedium
