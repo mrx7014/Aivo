@@ -269,7 +269,7 @@ fun DarkwebBootOverlay(
             Box(contentAlignment = Alignment.Center) {
                 if (glitchActive) {
                     Text(
-                        text = "AIVO://DARK",
+                        text = "XORTRON://DARK",
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Black,
                         fontSize = 30.sp,
@@ -278,7 +278,7 @@ fun DarkwebBootOverlay(
                         modifier = Modifier.offset { IntOffset(-glitchShiftX, -2) }
                     )
                     Text(
-                        text = "AIVO://DARK",
+                        text = "XORTRON://DARK",
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Black,
                         fontSize = 30.sp,
@@ -288,7 +288,7 @@ fun DarkwebBootOverlay(
                     )
                 }
                 Text(
-                    text = "AIVO://DARK",
+                    text = "XORTRON://DARK",
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Black,
                     fontSize = 30.sp,
@@ -300,7 +300,7 @@ fun DarkwebBootOverlay(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "UNCENSORED TERMINAL OVERRIDE",
+                text = "XORTRON // UNCENSORED OVERRIDE",
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 11.sp,

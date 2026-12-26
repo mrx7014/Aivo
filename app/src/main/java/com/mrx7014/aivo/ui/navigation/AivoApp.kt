@@ -1,5 +1,6 @@
 package com.mrx7014.aivo.ui.navigation
 
+import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
@@ -65,10 +66,10 @@ import com.mrx7014.aivo.ui.screens.about.AboutScreen
 import com.mrx7014.aivo.ui.screens.chat.ChatScreen
 import com.mrx7014.aivo.ui.screens.chats.ChatsScreen
 import com.mrx7014.aivo.ui.screens.comingsoon.TopModelsComingSoonScreen
-import com.mrx7014.aivo.ui.screens.comingsoon.UncensoredHubComingSoonScreen
 import com.mrx7014.aivo.ui.screens.memory.MemoryScreen
 import com.mrx7014.aivo.ui.screens.models.ModelsScreen
 import com.mrx7014.aivo.ui.screens.settings.SettingsScreen
+import com.mrx7014.aivo.ui.screens.uncensored.UncensoredScreen
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebBorder
 import com.mrx7014.aivo.ui.theme.DarkwebCrimson
@@ -110,41 +111,101 @@ fun AivoApp(
     val useRail = windowSizeClass.widthSizeClass != WindowWidthSizeClass.Compact
 
     var currentTab by rememberSaveable { mutableStateOf(TopDestination.CHATS) }
+    var tabHistory by rememberSaveable { mutableStateOf(listOf<String>()) }
     var activeConversationId by rememberSaveable { mutableStateOf<String?>(null) }
     var inPhoneChatDetail by rememberSaveable { mutableStateOf(false) }
     var inMemoryManager by rememberSaveable { mutableStateOf(false) }
     var inAboutScreen by rememberSaveable { mutableStateOf(false) }
 
-    // Strictly isolate normal vs uncensored open conversations and lock Models/Top Models in Uncensored Mode
+    // Strictly isolate normal vs uncensored open conversations and lock Models/Top Models in Xortron mode
     LaunchedEffect(isUncensored) {
         activeConversationId = null
         inPhoneChatDetail = false
-        if (isUncensored && (currentTab == TopDestination.MODELS || currentTab == TopDestination.TOP_MODELS)) {
-            currentTab = TopDestination.CHATS
+        if (isUncensored) {
+            tabHistory = tabHistory.filterNot {
+                it == TopDestination.MODELS.name || it == TopDestination.TOP_MODELS.name
+            }
+            if (currentTab == TopDestination.MODELS || currentTab == TopDestination.TOP_MODELS) {
+                currentTab = TopDestination.CHATS
+            }
         }
+    }
+
+    val navigateToTab: (TopDestination) -> Unit = { dest ->
+        if (dest == TopDestination.CHATS) {
+            tabHistory = emptyList()
+        } else if (dest != currentTab) {
+            tabHistory = (tabHistory.filterNot { it == dest.name } + currentTab.name).takeLast(10)
+        }
+        currentTab = dest
+        inPhoneChatDetail = false
+        inMemoryManager = false
+        inAboutScreen = false
     }
 
     val openChat: (String) -> Unit = { id ->
         activeConversationId = id
-        currentTab = TopDestination.CHATS
+        if (currentTab != TopDestination.CHATS) {
+            tabHistory = emptyList()
+            currentTab = TopDestination.CHATS
+        }
         inMemoryManager = false
         inAboutScreen = false
         if (!isExpanded) inPhoneChatDetail = true
     }
 
     val openSettings: () -> Unit = {
-        inPhoneChatDetail = false
-        inMemoryManager = false
-        inAboutScreen = false
-        currentTab = TopDestination.SETTINGS
+        navigateToTab(TopDestination.SETTINGS)
     }
 
     val openModels: () -> Unit = {
         if (!isUncensored) {
-            inPhoneChatDetail = false
-            inMemoryManager = false
-            inAboutScreen = false
-            currentTab = TopDestination.MODELS
+            navigateToTab(TopDestination.MODELS)
+        }
+    }
+
+    val openUncensored: () -> Unit = {
+        navigateToTab(TopDestination.UNCENSORED)
+    }
+
+    val openChatsTab: () -> Unit = {
+        navigateToTab(TopDestination.CHATS)
+    }
+
+    // Intercept system back button & edge swipe-back to navigate backward inside the app
+    val canHandleBack = showDarkwebBoot ||
+        showStartupBoot ||
+        (currentTab == TopDestination.CHATS && !isExpanded && inPhoneChatDetail) ||
+        (currentTab == TopDestination.SETTINGS && (inMemoryManager || inAboutScreen)) ||
+        tabHistory.isNotEmpty() ||
+        currentTab != TopDestination.CHATS
+
+    BackHandler(enabled = canHandleBack) {
+        when {
+            showDarkwebBoot -> onDismissDarkwebBoot()
+            showStartupBoot -> onDismissStartupBoot()
+            currentTab == TopDestination.CHATS && !isExpanded && inPhoneChatDetail -> {
+                inPhoneChatDetail = false
+            }
+            currentTab == TopDestination.SETTINGS && inMemoryManager -> {
+                inMemoryManager = false
+            }
+            currentTab == TopDestination.SETTINGS && inAboutScreen -> {
+                inAboutScreen = false
+            }
+            else -> {
+                val allowedNames = visibleDestinations.mapTo(mutableSetOf()) { it.name }
+                val filtered = tabHistory.filter { it in allowedNames && it != currentTab.name }
+                if (filtered.isNotEmpty()) {
+                    val targetName = filtered.last()
+                    tabHistory = filtered.dropLast(1)
+                    currentTab = runCatching { TopDestination.valueOf(targetName) }
+                        .getOrDefault(TopDestination.CHATS)
+                } else {
+                    tabHistory = emptyList()
+                    currentTab = TopDestination.CHATS
+                }
+            }
         }
     }
 
@@ -166,12 +227,7 @@ fun AivoApp(
                         val selected = currentTab == dest
                         NavigationRailItem(
                             selected = selected,
-                            onClick = {
-                                currentTab = dest
-                                inPhoneChatDetail = false
-                                inMemoryManager = false
-                                inAboutScreen = false
-                            },
+                            onClick = { navigateToTab(dest) },
                             icon = {
                                 DestinationIcon(
                                     dest = dest,
@@ -278,12 +334,15 @@ fun AivoApp(
                                 inAboutScreen -> AboutScreen(appIcon = appIcon, onBack = { inAboutScreen = false })
                                 else -> SettingsScreen(
                                     onOpenMemories = { inMemoryManager = true },
-                                    onOpenAbout = { inAboutScreen = true }
+                                    onOpenAbout = { inAboutScreen = true },
+                                    onOpenUncensored = openUncensored
                                 )
                             }
                         }
                         TopDestination.UNCENSORED -> {
-                            UncensoredHubComingSoonScreen()
+                            UncensoredScreen(
+                                onOpenChats = openChatsTab
+                            )
                         }
                     }
                 }
@@ -313,18 +372,16 @@ fun AivoApp(
                         onOpenConversation = openChat,
                         onOpenSettings = openSettings,
                         onOpenMemories = { inMemoryManager = true },
-                        onOpenAbout = { inAboutScreen = true }
+                        onOpenAbout = { inAboutScreen = true },
+                        onOpenUncensored = openUncensored,
+                        onOpenChatsTab = openChatsTab
                     )
 
                     FloatingNavigationBar(
                         destinations = visibleDestinations,
                         currentTab = currentTab,
                         isUncensored = isUncensored,
-                        onSelect = { dest ->
-                            currentTab = dest
-                            inMemoryManager = false
-                            inAboutScreen = false
-                        },
+                        onSelect = navigateToTab,
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .navigationBarsPadding()
@@ -350,11 +407,7 @@ fun AivoApp(
                                     val selected = currentTab == dest
                                     NavigationBarItem(
                                         selected = selected,
-                                        onClick = {
-                                            currentTab = dest
-                                            inMemoryManager = false
-                                            inAboutScreen = false
-                                        },
+                                        onClick = { navigateToTab(dest) },
                                         icon = {
                                             DestinationIcon(
                                                 dest = dest,
@@ -402,7 +455,9 @@ fun AivoApp(
                             onOpenConversation = openChat,
                             onOpenSettings = openSettings,
                             onOpenMemories = { inMemoryManager = true },
-                            onOpenAbout = { inAboutScreen = true }
+                            onOpenAbout = { inAboutScreen = true },
+                            onOpenUncensored = openUncensored,
+                            onOpenChatsTab = openChatsTab
                         )
                     }
                 }
@@ -436,7 +491,9 @@ private fun CompactTabContent(
     onOpenConversation: (String) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenMemories: () -> Unit,
-    onOpenAbout: () -> Unit
+    onOpenAbout: () -> Unit,
+    onOpenUncensored: () -> Unit,
+    onOpenChatsTab: () -> Unit
 ) {
     when (currentTab) {
         TopDestination.CHATS -> {
@@ -477,11 +534,15 @@ private fun CompactTabContent(
         TopDestination.SETTINGS -> {
             SettingsScreen(
                 onOpenMemories = onOpenMemories,
-                onOpenAbout = onOpenAbout
+                onOpenAbout = onOpenAbout,
+                onOpenUncensored = onOpenUncensored
             )
         }
         TopDestination.UNCENSORED -> {
-            UncensoredHubComingSoonScreen()
+            UncensoredScreen(
+                extraBottomPadding = extraBottomPadding,
+                onOpenChats = onOpenChatsTab
+            )
         }
     }
 }

@@ -24,8 +24,11 @@ fun iconBackgroundDrawable(variant: AppIconVariant): Int = when (variant) {
     AppIconVariant.NEO_SPARK -> R.drawable.ic_icon_neo_bg
     AppIconVariant.OBSIDIAN -> R.drawable.ic_icon_obsidian_bg
     AppIconVariant.SOLAR_CORAL -> R.drawable.ic_icon_coral_bg
-    AppIconVariant.CYBER_TERMINAL -> R.drawable.ic_icon_terminal_bg
+    AppIconVariant.EMERALD_PULSE -> R.drawable.ic_icon_emerald_bg
+    AppIconVariant.ARCTIC_PRISM -> R.drawable.ic_icon_arctic_bg
+    AppIconVariant.GOLDEN_AURA -> R.drawable.ic_icon_golden_bg
     AppIconVariant.CRIMSON_EYE -> R.drawable.ic_icon_crimson_bg
+    AppIconVariant.XORTRON_CREST -> R.drawable.ic_icon_xortron_bg
 }
 
 @DrawableRes
@@ -34,8 +37,11 @@ fun iconForegroundDrawable(variant: AppIconVariant): Int = when (variant) {
     AppIconVariant.NEO_SPARK -> R.drawable.ic_icon_neo_fg
     AppIconVariant.OBSIDIAN -> R.drawable.ic_icon_obsidian_fg
     AppIconVariant.SOLAR_CORAL -> R.drawable.ic_icon_coral_fg
-    AppIconVariant.CYBER_TERMINAL -> R.drawable.ic_icon_terminal_fg
+    AppIconVariant.EMERALD_PULSE -> R.drawable.ic_icon_emerald_fg
+    AppIconVariant.ARCTIC_PRISM -> R.drawable.ic_icon_arctic_fg
+    AppIconVariant.GOLDEN_AURA -> R.drawable.ic_icon_golden_fg
     AppIconVariant.CRIMSON_EYE -> R.drawable.ic_icon_crimson_fg
+    AppIconVariant.XORTRON_CREST -> R.drawable.ic_icon_xortron_fg
 }
 
 /**

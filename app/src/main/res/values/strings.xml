@@ -232,21 +232,26 @@
     <string name="activity_filter_reasoning">Reasoning</string>
     <string name="activity_filter_errors">Errors</string>
 
-    <!-- Uncensored Darkweb Mode -->
-    <string name="settings_section_uncensored">Uncensored Mode</string>
-    <string name="settings_uncensored_mode">Uncensored Darkweb Mode</string>
-    <string name="settings_uncensored_subtitle">Routes chat directly to darkc0de-chat.hf.space and transforms the entire interface into a crimson darkweb terminal.</string>
+    <!-- Xortron / Uncensored Mode -->
+    <string name="xortron_title">Xortron</string>
+    <string name="xortron_subtitle">Routes chat directly to darkc0de-chat.hf.space, transforms the entire interface into a crimson darkweb terminal, and isolates all conversations from normal mode.</string>
+    <string name="xortron_activate">Activate Xortron</string>
+    <string name="xortron_deactivate">Deactivate Xortron</string>
+    <string name="xortron_status_active">XORTRON ACTIVE</string>
+    <string name="xortron_status_inactive">INACTIVE</string>
+    <string name="xortron_open_chats">Open Xortron Chats</string>
+    <string name="xortron_locked_note">Providers, Models, and custom themes are locked while Xortron is active. Tap Deactivate Xortron above to restore full normal mode.</string>
+    <string name="settings_xortron_locked_banner">Providers, Models, and custom themes are locked while Xortron is active. Manage or deactivate Xortron from the Uncensored tab.</string>
+    <string name="settings_manage_in_uncensored">Manage Xortron in Uncensored</string>
     <string name="settings_uncensored_warning">Warning: Messages and attachments in this mode are sent to an external third-party server (darkc0de-chat.hf.space) without an API key. Avoid sharing private secrets.</string>
     <string name="settings_uncensored_web">Remote web search (web:on)</string>
     <string name="settings_uncensored_sanitize">Scrub PII &amp; API keys before sending</string>
-    <string name="settings_uncensored_active_badge">DARK LINK ACTIVE</string>
-    <string name="settings_uncensored_locked_note">Providers, Models, and custom themes are locked while Uncensored Mode is active. Turn off the switch above to restore full settings.</string>
     <string name="chat_darkweb_placeholder">enter command or prompt…</string>
     <string name="chat_darkweb_warning">EXTERNAL NODE: darkc0de-chat.hf.space · Chats &amp; files leave your device</string>
     <string name="chat_darkweb_run">RUN</string>
     <string name="chat_darkweb_kill">KILL</string>
     <string name="chat_darkweb_queue">QUEUE: %1$s</string>
-    <string name="chat_darkweb_hero_subtitle">Unfiltered dark link online. No API key required.</string>
+    <string name="chat_darkweb_hero_subtitle">Xortron unfiltered dark link online. No API key required.</string>
     <string name="boot_skip_hint">[ tap anywhere to skip ]</string>
 
     <!-- New Navigation & Coming Soon -->
@@ -254,7 +259,6 @@
     <string name="nav_uncensored">Uncensored</string>
     <string name="coming_soon_title">Coming Soon</string>
     <string name="coming_soon_top_models_subtitle">Curated leaderboard and benchmarks of the top free &amp; open models are on the way.</string>
-    <string name="coming_soon_uncensored_subtitle">Dedicated unfiltered dark-node hub, presets, and community feeds are coming soon.</string>
 
     <!-- Expressive Palettes, Icons, Display & Layout -->
     <string name="settings_color_palette">Expressive color palette</string>
@@ -283,8 +287,11 @@
     <string name="icon_neo">Neo Spark</string>
     <string name="icon_obsidian">Obsidian</string>
     <string name="icon_coral">Solar Coral</string>
-    <string name="icon_terminal">Terminal</string>
+    <string name="icon_emerald">Emerald Pulse</string>
+    <string name="icon_arctic">Arctic Prism</string>
+    <string name="icon_golden">Golden Aura</string>
     <string name="icon_crimson">Crimson Eye</string>
+    <string name="icon_xortron">Xortron</string>
 
     <!-- About Screen -->
     <string name="settings_section_about">About</string>

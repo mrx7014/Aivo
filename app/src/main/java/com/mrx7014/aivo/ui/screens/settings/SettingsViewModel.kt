@@ -169,18 +169,6 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    fun setUncensoredMode(enabled: Boolean) {
-        viewModelScope.launch { preferences.setUncensoredMode(enabled) }
-    }
-
-    fun setUncensoredWebSearch(enabled: Boolean) {
-        viewModelScope.launch { preferences.setUncensoredWebSearch(enabled) }
-    }
-
-    fun setUncensoredSanitizePii(enabled: Boolean) {
-        viewModelScope.launch { preferences.setUncensoredSanitizePii(enabled) }
-    }
-
     fun clearStatusMessage() {
         statusMsg.value = null
     }

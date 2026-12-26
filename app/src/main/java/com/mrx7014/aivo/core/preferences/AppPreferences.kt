@@ -34,8 +34,11 @@ enum class AppIconVariant(val aliasClassName: String) {
     NEO_SPARK("com.mrx7014.aivo.MainActivityNeo"),
     OBSIDIAN("com.mrx7014.aivo.MainActivityObsidian"),
     SOLAR_CORAL("com.mrx7014.aivo.MainActivityCoral"),
-    CYBER_TERMINAL("com.mrx7014.aivo.MainActivityTerminal"),
-    CRIMSON_EYE("com.mrx7014.aivo.MainActivityCrimson")
+    EMERALD_PULSE("com.mrx7014.aivo.MainActivityEmerald"),
+    ARCTIC_PRISM("com.mrx7014.aivo.MainActivityArctic"),
+    GOLDEN_AURA("com.mrx7014.aivo.MainActivityGolden"),
+    CRIMSON_EYE("com.mrx7014.aivo.MainActivityCrimson"),
+    XORTRON_CREST("com.mrx7014.aivo.MainActivityXortron")
 }
 
 enum class SearchApiProvider {

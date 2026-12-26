@@ -232,21 +232,26 @@
     <string name="activity_filter_reasoning">التفكير</string>
     <string name="activity_filter_errors">الأخطاء</string>
 
-    <!-- Uncensored Darkweb Mode -->
-    <string name="settings_section_uncensored">الوضع غير المقيد (Darkweb)</string>
-    <string name="settings_uncensored_mode">وضع Uncensored</string>
-    <string name="settings_uncensored_subtitle">يحوّل المحادثة مباشرة إلى darkc0de-chat.hf.space ويغيّر واجهة التطبيق بالكامل لوضع Darkweb الأحمر.</string>
+    <!-- Xortron / Uncensored Mode -->
+    <string name="xortron_title">Xortron</string>
+    <string name="xortron_subtitle">يحوّل المحادثة مباشرة إلى darkc0de-chat.hf.space ويغيّر واجهة التطبيق بالكامل لوضع Darkweb الأحمر مع عزل كامل لمحادثاته عن الوضع العادي.</string>
+    <string name="xortron_activate">تفعيل Xortron</string>
+    <string name="xortron_deactivate">إلغاء تفعيل Xortron</string>
+    <string name="xortron_status_active">Xortron نشط</string>
+    <string name="xortron_status_inactive">غير مفعّل</string>
+    <string name="xortron_open_chats">فتح محادثات Xortron</string>
+    <string name="xortron_locked_note">المزودون والنماذج والسمات الأخرى مقفلة أثناء تفعيل Xortron. اضغط على «إلغاء تفعيل Xortron» بالأعلى للعودة إلى الوضع العادي.</string>
+    <string name="settings_xortron_locked_banner">المزودون والنماذج والسمات الأخرى مقفلة أثناء تفعيل Xortron. يمكنك التحكم في الوضع أو إلغاء تفعيله من تبويب Uncensored.</string>
+    <string name="settings_manage_in_uncensored">إدارة Xortron في Uncensored</string>
     <string name="settings_uncensored_warning">تحذير: في هذا الوضع تُرسل الرسائل والمرفقات إلى خادم خارجي (darkc0de-chat.hf.space) بدون مفتاح API. تجنّب مشاركة أي بيانات سرية.</string>
     <string name="settings_uncensored_web">البحث على الويب عبر الخادم (web:on)</string>
     <string name="settings_uncensored_sanitize">إخفاء البيانات الحساسة ومفاتيح API قبل الإرسال</string>
-    <string name="settings_uncensored_active_badge">الوضع الأحمر نشط</string>
-    <string name="settings_uncensored_locked_note">المزودون والنماذج والسمات الأخرى مقفلة أثناء تفعيل وضع Uncensored. أوقف الزر بالأعلى للعودة إلى كل الإعدادات والنماذج.</string>
     <string name="chat_darkweb_placeholder">اكتب أمرك أو رسالتك…</string>
     <string name="chat_darkweb_warning">خادم خارجي: darkc0de-chat.hf.space · الرسائل والملفات تُرسل للخادم</string>
     <string name="chat_darkweb_run">تشغيل</string>
     <string name="chat_darkweb_kill">إيقاف</string>
     <string name="chat_darkweb_queue">الطابور: %1$s</string>
-    <string name="chat_darkweb_hero_subtitle">الرابط غير المقيد متصل الآن بدون الحاجة لمفتاح API.</string>
+    <string name="chat_darkweb_hero_subtitle">رابط Xortron غير المقيد متصل الآن بدون الحاجة لمفتاح API.</string>
     <string name="boot_skip_hint">[ اضغط في أي مكان للتخطي ]</string>
 
     <!-- New Navigation & Coming Soon -->
@@ -254,7 +259,6 @@
     <string name="nav_uncensored">Uncensored</string>
     <string name="coming_soon_title">قريباً — Coming Soon</string>
     <string name="coming_soon_top_models_subtitle">قائمة مرتّبة لأقوى النماذج المجانية والمفتوحة ومقارناتها قريباً.</string>
-    <string name="coming_soon_uncensored_subtitle">قسم مخصّص للمحادثات غير المقيدة والإعدادات المتقدمة قريباً.</string>
 
     <!-- Expressive Palettes, Icons, Display & Layout -->
     <string name="settings_color_palette">لوحة ألوان Material 3 Expressive</string>
@@ -283,8 +287,11 @@
     <string name="icon_neo">نيو سبارك</string>
     <string name="icon_obsidian">أوبسيديان</string>
     <string name="icon_coral">مرجاني</string>
-    <string name="icon_terminal">طرفية</string>
+    <string name="icon_emerald">زمرد نابض</string>
+    <string name="icon_arctic">منشور جليدي</string>
+    <string name="icon_golden">هالة ذهبية</string>
     <string name="icon_crimson">العين الحمراء</string>
+    <string name="icon_xortron">Xortron</string>
 
     <!-- About Screen -->
     <string name="settings_section_about">حول التطبيق</string>

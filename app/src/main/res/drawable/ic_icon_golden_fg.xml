@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Brushed gold orbital halo + radiant 4-point star -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#F59E0B"
+        android:strokeWidth="4.5"
+        android:pathData="M54,27 A27,27 0 1,1 53.99,27 Z" />
+    <path
+        android:fillColor="#FDE68A"
+        android:pathData="M54,32 C56,45 63,52 76,54 C63,56 56,63 54,76 C52,63 45,56 32,54 C45,52 52,45 54,32 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,42 C55.2,49 59,52.8 66,54 C59,55.2 55.2,59 54,66 C52.8,59 49,55.2 42,54 C49,52.8 52.8,49 54,42 Z" />
+</vector>

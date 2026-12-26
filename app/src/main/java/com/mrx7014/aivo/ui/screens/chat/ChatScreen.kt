@@ -303,7 +303,7 @@ fun ChatScreen(
                             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                                 Column {
                                     Text(
-                                        text = "AIVO://dark" + if (darkCursorVisible) "_" else " ",
+                                        text = "XORTRON://dark" + if (darkCursorVisible) "_" else " ",
                                         style = MaterialTheme.typography.titleMedium.copy(
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.Black,
@@ -922,7 +922,7 @@ fun ChatScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
-                                text = "AIVO://DARK",
+                                text = "XORTRON://DARK",
                                 style = MaterialTheme.typography.headlineMedium.copy(
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Black,

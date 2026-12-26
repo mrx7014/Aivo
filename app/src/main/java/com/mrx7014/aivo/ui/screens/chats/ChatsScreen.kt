@@ -137,12 +137,12 @@ fun ChatsScreen(
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         AivoIconPreview(
-                            variant = if (isUncensored) AppIconVariant.CRIMSON_EYE else appIcon,
+                            variant = if (isUncensored) AppIconVariant.XORTRON_CREST else appIcon,
                             size = 34.dp,
                             cornerRadius = if (isUncensored) 6.dp else 10.dp
                         )
                         Text(
-                            text = if (isUncensored) "AIVO://DARK" else stringResource(R.string.app_name),
+                            text = if (isUncensored) "XORTRON://DARK" else stringResource(R.string.app_name),
                             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                             color = if (isUncensored) DarkwebCrimson else MaterialTheme.colorScheme.onSurface
                         )

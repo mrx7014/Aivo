@@ -6,7 +6,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-- _No unreleased changes yet._
+- **Xortron in Uncensored Tab**: Moved Uncensored Darkweb Mode out of Settings into the dedicated **Uncensored** tab under the name **Xortron**, featuring a prominent **Activate / Deactivate Xortron** button, quick jump to isolated Xortron chats, and web search / PII scrub controls.
+- **Native In-App Back & Edge Swipe-Back Navigation**: Added Compose `BackHandler` with tab history and Android 13+ `enableOnBackInvokedCallback` so swiping back from the screen edge or pressing Back returns cleanly across chats, Settings subpages (`About`, `Memory`), overlays, and tabs instead of exiting the app.
+- **Expanded Custom App Icons (Terminal Removed)**: Removed the `Terminal` launcher icon and added 4 new adaptive icon styles (`Emerald Pulse`, `Arctic Prism`, `Golden Aura`, and `Xortron`), bringing the picker to 9 total icons including the Material You default.
 
 ## [2.0.0] - 2026-12-26
 

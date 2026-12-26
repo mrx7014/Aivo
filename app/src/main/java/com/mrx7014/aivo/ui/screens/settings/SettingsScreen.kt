@@ -2,7 +2,6 @@ package com.mrx7014.aivo.ui.screens.settings
 
 import android.content.pm.PackageManager
 import android.os.Build
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -43,7 +42,6 @@ import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
@@ -63,7 +61,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -104,11 +101,9 @@ import com.mrx7014.aivo.domain.model.ProviderConfig
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.ui.components.AivoIconPreview
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
-import com.mrx7014.aivo.ui.theme.DarkwebBorder
 import com.mrx7014.aivo.ui.theme.DarkwebCrimson
 import com.mrx7014.aivo.ui.theme.DarkwebCrimsonBright
 import com.mrx7014.aivo.ui.theme.DarkwebSurface
-import com.mrx7014.aivo.ui.theme.DarkwebTextPrimary
 import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 import com.mrx7014.aivo.ui.theme.paletteSwatchColors
 import kotlin.math.abs
@@ -119,6 +114,7 @@ import kotlin.math.roundToInt
 fun SettingsScreen(
     onOpenMemories: (() -> Unit)? = null,
     onOpenAbout: (() -> Unit)? = null,
+    onOpenUncensored: (() -> Unit)? = null,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -185,157 +181,58 @@ fun SettingsScreen(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // Uncensored Darkweb Mode toggle card
-            item {
-                SectionHeader(title = stringResource(R.string.settings_section_uncensored))
-                Spacer(modifier = Modifier.height(10.dp))
-                val active = state.settings.uncensoredMode
-                Card(
-                    shape = if (active) RoundedCornerShape(6.dp) else RoundedCornerShape(24.dp),
-                    border = BorderStroke(
-                        width = if (active) 1.5.dp else 1.dp,
-                        color = if (active) DarkwebCrimson else DarkwebCrimson.copy(alpha = 0.35f)
-                    ),
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (active) {
-                            DarkwebSurface.copy(alpha = 0.92f)
-                        } else {
-                            MaterialTheme.colorScheme.surfaceContainerLow
-                        }
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+            if (isUncensored) {
+                item {
+                    Card(
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.2.dp, DarkwebCrimson.copy(alpha = 0.75f)),
+                        colors = CardDefaults.cardColors(
+                            containerColor = DarkwebSurface.copy(alpha = 0.92f)
+                        )
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
-                                modifier = Modifier.weight(1f),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Visibility,
-                                    contentDescription = null,
-                                    tint = DarkwebCrimson,
-                                    modifier = Modifier.size(22.dp)
-                                )
-                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Surface(
+                                    shape = RoundedCornerShape(4.dp),
+                                    color = DarkwebBlood,
+                                    border = BorderStroke(1.dp, DarkwebCrimson)
+                                ) {
                                     Text(
-                                        text = stringResource(R.string.settings_uncensored_mode),
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (active) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSurface
+                                        text = stringResource(R.string.xortron_status_active),
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = DarkwebCrimsonBright,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
-                                    if (active) {
-                                        Surface(
-                                            shape = RoundedCornerShape(3.dp),
-                                            color = DarkwebBlood,
-                                            border = BorderStroke(1.dp, DarkwebCrimson)
-                                        ) {
-                                            Text(
-                                                text = stringResource(R.string.settings_uncensored_active_badge),
-                                                style = MaterialTheme.typography.labelSmall.copy(
-                                                    fontFamily = FontFamily.Monospace,
-                                                    fontWeight = FontWeight.Bold
-                                                ),
-                                                color = DarkwebCrimsonBright,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
                                 }
                             }
-                            Switch(
-                                checked = active,
-                                onCheckedChange = viewModel::setUncensoredMode,
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = DarkwebTextPrimary,
-                                    checkedTrackColor = DarkwebCrimson,
-                                    checkedBorderColor = DarkwebCrimsonBright
-                                )
+                            Text(
+                                text = stringResource(R.string.settings_xortron_locked_banner),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                        }
-
-                        Text(
-                            text = stringResource(R.string.settings_uncensored_subtitle),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-
-                        Surface(
-                            shape = if (active) RoundedCornerShape(4.dp) else RoundedCornerShape(14.dp),
-                            color = if (active) {
-                                DarkwebBlood.copy(alpha = 0.55f)
-                            } else {
-                                MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.45f)
-                            },
-                            border = if (active) BorderStroke(1.dp, DarkwebBorder) else null
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(10.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.Top
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Warning,
-                                    contentDescription = null,
-                                    tint = if (active) DarkwebCrimsonBright else MaterialTheme.colorScheme.error,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_uncensored_warning),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = if (active) DarkwebTextPrimary else MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-
-                        AnimatedVisibility(visible = active) {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                HorizontalDivider(color = DarkwebBorder)
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                            if (onOpenUncensored != null) {
+                                OutlinedButton(
+                                    onClick = onOpenUncensored,
+                                    shape = RoundedCornerShape(6.dp),
+                                    border = BorderStroke(1.dp, DarkwebCrimson),
+                                    modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = stringResource(R.string.settings_uncensored_web),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Switch(
-                                        checked = state.settings.uncensoredWebSearch,
-                                        onCheckedChange = viewModel::setUncensoredWebSearch
+                                        text = stringResource(R.string.settings_manage_in_uncensored),
+                                        color = DarkwebCrimsonBright
                                     )
                                 }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.settings_uncensored_sanitize),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Switch(
-                                        checked = state.settings.uncensoredSanitizePii,
-                                        onCheckedChange = viewModel::setUncensoredSanitizePii
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(R.string.settings_uncensored_locked_note),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
                             }
                         }
                     }
@@ -343,8 +240,6 @@ fun SettingsScreen(
             }
 
             if (!isUncensored) {
-                item { HorizontalDivider() }
-
                 item {
                     SectionHeader(title = stringResource(R.string.settings_section_providers))
                     Spacer(modifier = Modifier.height(6.dp))
@@ -1423,8 +1318,11 @@ private fun AppIconPickerCard(
         AppIconVariant.NEO_SPARK to R.string.icon_neo,
         AppIconVariant.OBSIDIAN to R.string.icon_obsidian,
         AppIconVariant.SOLAR_CORAL to R.string.icon_coral,
-        AppIconVariant.CYBER_TERMINAL to R.string.icon_terminal,
-        AppIconVariant.CRIMSON_EYE to R.string.icon_crimson
+        AppIconVariant.EMERALD_PULSE to R.string.icon_emerald,
+        AppIconVariant.ARCTIC_PRISM to R.string.icon_arctic,
+        AppIconVariant.GOLDEN_AURA to R.string.icon_golden,
+        AppIconVariant.CRIMSON_EYE to R.string.icon_crimson,
+        AppIconVariant.XORTRON_CREST to R.string.icon_xortron
     )
 
     Card(
