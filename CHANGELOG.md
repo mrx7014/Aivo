@@ -6,6 +6,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+- _No unreleased changes yet._
+
+## [3.0.0] - 2026-12-27
+
 ### Highlights
 - **Top Models Leaderboard & Side-by-Side Arena Mode**: Replaced the Coming Soon placeholder with a live **Top Models** leaderboard ranked across 6 categories (`All`, `Coding`, `Reasoning`, `Arabic`, `Vision`, `Fast`) with one-tap Chat launch and a parallel **Arena** split-screen comparator streaming two models side by side with latency / `tok/s` stats and **Continue with Winner**.
 - **Non-Destructive Message Branching & Live Token Telemetry**: Regenerating any reply saves a new sibling branch (`< 1/N >`) instead of overwriting previous answers; every assistant message displays live generation speed (`tok/s`) and token count alongside latency.
