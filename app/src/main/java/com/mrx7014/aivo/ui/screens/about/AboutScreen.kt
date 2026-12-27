@@ -50,6 +50,7 @@ import com.mrx7014.aivo.core.preferences.AppIconVariant
 import com.mrx7014.aivo.ui.components.AivoIconPreview
 import com.mrx7014.aivo.ui.theme.DarkwebBorder
 import com.mrx7014.aivo.ui.theme.DarkwebCrimson
+import com.mrx7014.aivo.ui.theme.DarkwebCrimsonBright
 import com.mrx7014.aivo.ui.theme.DarkwebSurface
 import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 
@@ -87,7 +88,22 @@ fun AboutScreen(
                     }
                 },
                 title = {
-                    Text(if (isUncensored) "AIVO://ABOUT" else stringResource(R.string.settings_about_title))
+                    if (isUncensored) {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.aivo_dark_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = DarkwebCrimson
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_about_title),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DarkwebCrimsonBright.copy(alpha = 0.85f)
+                            )
+                        }
+                    } else {
+                        Text(stringResource(R.string.settings_about_title))
+                    }
                 }
             )
         }
@@ -117,7 +133,7 @@ fun AboutScreen(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         AivoIconPreview(
-                            variant = if (isUncensored) AppIconVariant.CRIMSON_EYE else appIcon,
+                            variant = if (isUncensored) AppIconVariant.XORTRON_CREST else appIcon,
                             size = 80.dp,
                             cornerRadius = if (isUncensored) 10.dp else 22.dp
                         )

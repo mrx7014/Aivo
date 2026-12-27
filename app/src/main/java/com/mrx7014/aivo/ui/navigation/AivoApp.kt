@@ -96,6 +96,8 @@ fun AivoApp(
     windowSizeClass: WindowSizeClass,
     appIcon: AppIconVariant = AppIconVariant.DEFAULT,
     floatingNavBar: Boolean = false,
+    activeUncensoredModelName: String = "",
+    darkwebBootTrigger: Int = 0,
     showStartupBoot: Boolean = false,
     onDismissStartupBoot: () -> Unit = {},
     showDarkwebBoot: Boolean = false,
@@ -118,7 +120,7 @@ fun AivoApp(
     var inAboutScreen by rememberSaveable { mutableStateOf(false) }
     var uncensoredUnlocked by rememberSaveable { mutableStateOf(false) }
 
-    // Strictly isolate normal vs uncensored open conversations and lock Models/Top Models in Xortron mode
+    // Strictly isolate normal vs uncensored open conversations and lock Models/Top Models in Aivo Dark mode
     LaunchedEffect(isUncensored) {
         activeConversationId = null
         inPhoneChatDetail = false
@@ -487,7 +489,11 @@ fun AivoApp(
         }
 
         if (showDarkwebBoot) {
-            DarkwebBootOverlay(onFinished = onDismissDarkwebBoot)
+            DarkwebBootOverlay(
+                activeModelName = activeUncensoredModelName,
+                bootTriggerId = darkwebBootTrigger,
+                onFinished = onDismissDarkwebBoot
+            )
         }
     }
 }
@@ -529,7 +535,8 @@ private fun CompactTabContent(
             } else {
                 ModelsScreen(
                     activeConversationId = activeConversationId,
-                    onOpenSettings = onOpenSettings
+                    onOpenSettings = onOpenSettings,
+                    extraBottomPadding = extraBottomPadding
                 )
             }
         }
@@ -550,7 +557,8 @@ private fun CompactTabContent(
                 onOpenMemories = onOpenMemories,
                 onOpenAbout = onOpenAbout,
                 onOpenUncensored = onOpenUncensored,
-                onPasswordChanged = onLockUncensored
+                onPasswordChanged = onLockUncensored,
+                extraBottomPadding = extraBottomPadding
             )
         }
         TopDestination.UNCENSORED -> {

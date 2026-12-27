@@ -73,6 +73,8 @@ data class UserSettings(
     val uncensoredMode: Boolean = false,
     val uncensoredWebSearch: Boolean = false,
     val uncensoredSanitizePii: Boolean = true,
+    val chatWebSearchEnabled: Boolean = false,
+    val chatThinkingEnabled: Boolean = false,
     val uncensoredModels: List<UncensoredModel> = UncensoredModelsDefaults.DEFAULT_LIST,
     val activeUncensoredModelId: String = UncensoredModelsDefaults.XORTRON_ID,
     val hasUncensoredPassword: Boolean = false,
@@ -113,6 +115,8 @@ class AppPreferences @Inject constructor(
         val UNCENSORED_MODE = booleanPreferencesKey("uncensored_mode")
         val UNCENSORED_WEB_SEARCH = booleanPreferencesKey("uncensored_web_search")
         val UNCENSORED_SANITIZE_PII = booleanPreferencesKey("uncensored_sanitize_pii")
+        val CHAT_WEB_SEARCH_ENABLED = booleanPreferencesKey("chat_web_search_enabled")
+        val CHAT_THINKING_ENABLED = booleanPreferencesKey("chat_thinking_enabled")
         val UNCENSORED_MODELS_JSON = stringPreferencesKey("uncensored_models_json")
         val ACTIVE_UNCENSORED_MODEL_ID = stringPreferencesKey("active_uncensored_model_id")
         val UNCENSORED_PASS_HASH = stringPreferencesKey("uncensored_pass_hash")
@@ -163,6 +167,8 @@ class AppPreferences @Inject constructor(
             uncensoredMode = prefs[Keys.UNCENSORED_MODE] ?: false,
             uncensoredWebSearch = prefs[Keys.UNCENSORED_WEB_SEARCH] ?: false,
             uncensoredSanitizePii = prefs[Keys.UNCENSORED_SANITIZE_PII] ?: true,
+            chatWebSearchEnabled = prefs[Keys.CHAT_WEB_SEARCH_ENABLED] ?: false,
+            chatThinkingEnabled = prefs[Keys.CHAT_THINKING_ENABLED] ?: false,
             uncensoredModels = models,
             activeUncensoredModelId = resolvedActiveId,
             hasUncensoredPassword = hasPassword,
@@ -238,20 +244,45 @@ class AppPreferences @Inject constructor(
         }
     }
 
+    suspend fun setChatWebSearchEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.CHAT_WEB_SEARCH_ENABLED] = enabled }
+    }
+
+    suspend fun setChatThinkingEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.CHAT_THINKING_ENABLED] = enabled }
+    }
+
     suspend fun addUncensoredModel(
         name: String,
         rawUrl: String,
-        logoUrl: String = ""
+        logoUrl: String = "",
+        providerPreset: com.mrx7014.aivo.domain.model.ProviderPreset = com.mrx7014.aivo.domain.model.ProviderPreset.HUGGINGFACE,
+        modelId: String = "",
+        rawApiKey: String = "",
+        endpointUrlOverride: String? = null,
+        apiModeOverride: String? = null,
+        descriptionOverride: String? = null
     ): UncensoredModel? {
-        val parsed = HuggingFaceUrlParser.parse(rawUrl, name) ?: return null
+        val effectiveUrl = rawUrl.trim().ifBlank { providerPreset.defaultBaseUrl }
+        val parsed = HuggingFaceUrlParser.parse(effectiveUrl, name, modelId) ?: return null
+        val encryptedKey = if (rawApiKey.trim().isNotEmpty()) secretCipher.encrypt(rawApiKey.trim()) else ""
+        val resolvedMode = apiModeOverride ?: if (providerPreset != com.mrx7014.aivo.domain.model.ProviderPreset.HUGGINGFACE) {
+            UncensoredApiMode.OPENAI
+        } else {
+            parsed.apiMode
+        }
         val created = UncensoredModel(
-            id = "hf-${UUID.randomUUID()}",
+            id = "dark-${UUID.randomUUID()}",
             name = parsed.suggestedName,
             sourceUrl = parsed.sourceUrl,
-            endpointUrl = parsed.endpointUrl,
+            endpointUrl = endpointUrlOverride?.takeIf { it.isNotBlank() } ?: parsed.endpointUrl,
             logoUrl = logoUrl.trim(),
-            description = parsed.description,
-            isBuiltIn = false
+            description = descriptionOverride?.takeIf { it.isNotBlank() } ?: parsed.description,
+            isBuiltIn = false,
+            providerPresetName = providerPreset.name,
+            modelId = modelId.trim().ifBlank { parsed.suggestedModelId },
+            apiMode = resolvedMode,
+            encryptedApiKey = encryptedKey
         )
         dataStore.edit { prefs ->
             val current = decodeUncensoredModels(prefs[Keys.UNCENSORED_MODELS_JSON])
@@ -261,26 +292,51 @@ class AppPreferences @Inject constructor(
     }
 
     suspend fun updateUncensoredModel(
-        modelId: String,
+        modelIdKey: String,
         newName: String,
         rawUrl: String,
-        logoUrl: String
+        logoUrl: String,
+        providerPreset: com.mrx7014.aivo.domain.model.ProviderPreset = com.mrx7014.aivo.domain.model.ProviderPreset.HUGGINGFACE,
+        modelId: String = "",
+        newApiKey: String? = null,
+        endpointUrlOverride: String? = null,
+        apiModeOverride: String? = null,
+        descriptionOverride: String? = null
     ): Boolean {
-        val parsed = HuggingFaceUrlParser.parse(rawUrl, newName) ?: return false
+        val effectiveUrl = rawUrl.trim().ifBlank { providerPreset.defaultBaseUrl }
+        val parsed = HuggingFaceUrlParser.parse(effectiveUrl, newName, modelId) ?: return false
+        val newEncryptedKey = when {
+            newApiKey == null -> null
+            newApiKey.isBlank() -> ""
+            else -> secretCipher.encrypt(newApiKey.trim())
+        }
         dataStore.edit { prefs ->
             val current = decodeUncensoredModels(prefs[Keys.UNCENSORED_MODELS_JSON])
             val updated = current.map { existing ->
-                if (existing.id == modelId) {
+                if (existing.id == modelIdKey) {
+                    val resolvedMode = apiModeOverride
+                        ?: if (existing.isBuiltIn && parsed.sourceUrl == UncensoredModelsDefaults.XORTRON.sourceUrl) {
+                            UncensoredApiMode.DARKLINK
+                        } else if (providerPreset != com.mrx7014.aivo.domain.model.ProviderPreset.HUGGINGFACE) {
+                            UncensoredApiMode.OPENAI
+                        } else {
+                            parsed.apiMode
+                        }
                     existing.copy(
                         name = parsed.suggestedName,
                         sourceUrl = parsed.sourceUrl,
-                        endpointUrl = parsed.endpointUrl,
+                        endpointUrl = endpointUrlOverride?.takeIf { it.isNotBlank() } ?: parsed.endpointUrl,
                         logoUrl = logoUrl.trim(),
-                        description = if (existing.isBuiltIn && parsed.sourceUrl == UncensoredModelsDefaults.XORTRON.sourceUrl) {
-                            UncensoredModelsDefaults.XORTRON.description
-                        } else {
-                            parsed.description
-                        }
+                        providerPresetName = providerPreset.name,
+                        modelId = modelId.trim().ifBlank { parsed.suggestedModelId },
+                        apiMode = resolvedMode,
+                        encryptedApiKey = newEncryptedKey ?: existing.encryptedApiKey,
+                        description = descriptionOverride?.takeIf { it.isNotBlank() }
+                            ?: if (existing.isBuiltIn && parsed.sourceUrl == UncensoredModelsDefaults.XORTRON.sourceUrl) {
+                                UncensoredModelsDefaults.XORTRON.description
+                            } else {
+                                parsed.description
+                            }
                     )
                 } else {
                     existing
@@ -290,6 +346,9 @@ class AppPreferences @Inject constructor(
         }
         return true
     }
+
+    fun decryptUncensoredApiKey(model: UncensoredModel): String =
+        if (model.encryptedApiKey.isBlank()) "" else runCatching { secretCipher.decrypt(model.encryptedApiKey) }.getOrDefault("")
 
     suspend fun deleteUncensoredModel(modelId: String) {
         if (modelId == UncensoredModelsDefaults.XORTRON_ID) return

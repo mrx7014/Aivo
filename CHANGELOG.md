@@ -6,7 +6,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-- _No unreleased changes yet._
+### Highlights
+- **Aivo Dark Rebrand & Cleaner Uncensored UX**: Renamed the active Uncensored mode identity across top bars, activation boot overlays, settings lock banners, and New Chat headers to **Aivo Dark** (`Uncensored Mode On`), displayed the active model's actual name in the New Chat hero banner, removed the New Chat warning box and `Remote web search` toggle, removed hardcoded `.space` URLs from warnings, and moved the **Delete** button onto each custom model card's outer action row.
+- **Full Hugging Face Support & Built-in Provider Preset**: Added **Hugging Face** as a first-class provider preset in both Normal Settings and Uncensored Add Model, supporting all Hugging Face link formats — **Spaces** (`huggingface.co/spaces/...` with live Gradio `/gradio_api/info` & streaming), **Blogs** (`huggingface.co/blog/...` with live embedded OpenAI API/model discovery), direct `.hf.space` hosts, model repos (`router.huggingface.co/v1`), and any OpenAI-compatible API.
+- **Multi-Provider Uncensored Models & Live Endpoint Tester**: Unlocked all providers (NVIDIA NIM, OpenRouter, Groq, Google Gemini, Hugging Face, Custom OpenAI) inside Uncensored **Add/Edit Model** with Keystore-encrypted API keys, realistic example placeholders in every field, and a live **Test** button with detailed copyable diagnostic output before saving.
+- **Chat Search & Thinking Toggles (Normal & Aivo Dark)**: Added icon-labeled **Search** and **Thinking** toggle chips directly in both Normal and Uncensored chat composers with automatic graceful fallback (live search fallback + HTTP 400/422 retry without `reasoning_effort`/tools) so unsupported models keep replying smoothly without errors.
+- **Randomized Aivo Dark Boot Animations**: Added 5 distinct randomized crimson boot sequences (`Radar Lock`, `Neural Lattice`, `Cipher Oscilloscope`, `Hex Matrix Breach`, `Abyss Eye`) that cycle without repeating each time Aivo Dark is activated.
+- **Real Official Brand Logos & Full UI Audit**: Replaced all hand-drawn provider and model badges with official brand logos (dynamically theme-tinted in Light/Dark mode), added provider logos to the Chat switcher dropdown, unified Aivo Dark headers across About/Memory/Settings/Chats, and fixed Floating Navigation Bar bottom padding across Models, Chats, and Settings.
 
 ## [2.1.0] - 2026-12-26
 

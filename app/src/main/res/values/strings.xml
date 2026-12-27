@@ -60,7 +60,7 @@
     <string name="chat_attach_file">Attach file</string>
     <string name="chat_activity_button">Activity</string>
     <string name="chat_no_provider_title">No provider configured</string>
-    <string name="chat_no_provider_subtitle">Add an API key for NVIDIA, OpenRouter, Groq, Google, or a custom OpenAI-compatible endpoint in Settings.</string>
+    <string name="chat_no_provider_subtitle">Add an API key for NVIDIA, OpenRouter, Groq, Google, Hugging Face, or a custom OpenAI-compatible endpoint in Settings.</string>
     <string name="chat_open_settings">Open Settings</string>
     <string name="chat_fallback_banner">Fallback: switched from %1$s to %2$s (%3$s)</string>
     <string name="chat_reasoning_title">Reasoning</string>
@@ -232,27 +232,31 @@
     <string name="activity_filter_reasoning">Reasoning</string>
     <string name="activity_filter_errors">Errors</string>
 
-    <!-- Xortron / Uncensored Mode -->
+    <!-- Aivo Dark / Uncensored Mode -->
+    <string name="aivo_dark_title">Aivo Dark</string>
+    <string name="aivo_dark_mode_on">Uncensored Mode On</string>
     <string name="xortron_title">Xortron</string>
-    <string name="xortron_subtitle">Routes chat directly to darkc0de-chat.hf.space, transforms the entire interface into a crimson darkweb terminal, and isolates all conversations from normal mode.</string>
-    <string name="xortron_activate">Activate Xortron</string>
-    <string name="xortron_deactivate">Deactivate Xortron</string>
-    <string name="xortron_status_active">XORTRON ACTIVE</string>
+    <string name="xortron_subtitle">Transforms the interface into Aivo Dark crimson terminal mode and isolates all conversations from normal mode.</string>
+    <string name="xortron_activate">Activate</string>
+    <string name="xortron_deactivate">Deactivate</string>
+    <string name="xortron_status_active">AIVO DARK ACTIVE</string>
     <string name="xortron_status_inactive">INACTIVE</string>
-    <string name="xortron_open_chats">Open Xortron Chats</string>
-    <string name="xortron_locked_note">Providers, Models, and custom themes are locked while Xortron is active. Tap Deactivate Xortron above to restore full normal mode.</string>
-    <string name="settings_xortron_locked_banner">Providers, Models, and custom themes are locked while Xortron is active. Manage or deactivate Xortron from the Uncensored tab.</string>
-    <string name="settings_manage_in_uncensored">Manage Xortron in Uncensored</string>
-    <string name="settings_uncensored_warning">Warning: Messages and attachments in this mode are sent to an external third-party server (darkc0de-chat.hf.space) without an API key. Avoid sharing private secrets.</string>
-    <string name="settings_uncensored_web">Remote web search (web:on)</string>
+    <string name="xortron_open_chats">Open Aivo Dark Chats</string>
+    <string name="xortron_locked_note">Providers, Models, and custom themes are locked while Aivo Dark is active. Tap Deactivate above to restore full normal mode.</string>
+    <string name="settings_xortron_locked_banner">Providers, Models, and custom themes are locked while Aivo Dark is active. Manage or deactivate Aivo Dark from the Uncensored tab.</string>
+    <string name="settings_manage_in_uncensored">Manage Aivo Dark in Uncensored</string>
+    <string name="settings_uncensored_warning">Warning: Messages and attachments in this mode are sent to the external server configured for your active model. Avoid sharing private secrets.</string>
     <string name="settings_uncensored_sanitize">Scrub PII &amp; API keys before sending</string>
-    <string name="chat_darkweb_placeholder">enter command or prompt…</string>
-    <string name="chat_darkweb_warning">EXTERNAL NODE: darkc0de-chat.hf.space · Chats &amp; files leave your device</string>
+    <string name="chat_darkweb_placeholder">Message Aivo Dark…</string>
     <string name="chat_darkweb_run">RUN</string>
     <string name="chat_darkweb_kill">KILL</string>
     <string name="chat_darkweb_queue">QUEUE: %1$s</string>
-    <string name="chat_darkweb_hero_subtitle">Xortron unfiltered dark link online. No API key required.</string>
+    <string name="chat_darkweb_hero_subtitle">Active model: %1$s · Unfiltered session ready.</string>
     <string name="boot_skip_hint">[ tap anywhere to skip ]</string>
+
+    <!-- Chat Composer Toggles -->
+    <string name="chat_toggle_search">Search</string>
+    <string name="chat_toggle_thinking">Thinking</string>
 
     <!-- New Navigation & Coming Soon -->
     <string name="nav_top_models">Top Models</string>
@@ -280,6 +284,8 @@
     <string name="settings_dpi_hint">Adjust the slider and tap Apply to resize the entire UI scale.</string>
     <string name="action_apply">Apply</string>
     <string name="action_reset">Reset</string>
+    <string name="action_test">Test</string>
+    <string name="action_testing">Testing…</string>
 
     <string name="settings_section_app_icon">App Icon</string>
     <string name="settings_app_icon_subtitle">Default icon adapts dynamically to Material You wallpaper colors on Android 13+. Pick any custom shape below.</string>
@@ -291,13 +297,13 @@
     <string name="icon_arctic">Arctic Prism</string>
     <string name="icon_golden">Golden Aura</string>
     <string name="icon_crimson">Crimson Eye</string>
-    <string name="icon_xortron">Xortron</string>
+    <string name="icon_xortron">Aivo Dark</string>
 
     <!-- About Screen -->
     <string name="settings_section_about">About</string>
     <string name="settings_about_title">About Aivo</string>
     <string name="settings_about_subtitle">Version, developer, source repository &amp; license</string>
-    <string name="about_description">Aivo is a calm, open-source native Android AI chat client built with Jetpack Compose and Material 3 Expressive. Connect any OpenAI-compatible provider with on-device Android Keystore encryption, zero tracking, and full Arabic RTL &amp; English support.</string>
+    <string name="about_description">Aivo is a calm, open-source native Android AI chat client built with Jetpack Compose and Material 3 Expressive. Connect any OpenAI-compatible provider or Hugging Face link with on-device Android Keystore encryption, zero tracking, and full Arabic RTL &amp; English support.</string>
     <string name="about_developer_label">Developer</string>
     <string name="about_developer_name">MRX7014</string>
     <string name="about_repository">GitHub Repository</string>
@@ -308,24 +314,38 @@
     <string name="about_version_label">Version %1$s (%2$d)</string>
     <string name="about_tech_stack">Built with Kotlin · Jetpack Compose · Material 3 Expressive · Hilt · Room · DataStore · OkHttp SSE</string>
 
-    <!-- Uncensored Multi-Model & Hugging Face Import -->
+    <!-- Uncensored Multi-Model & All-Provider Import -->
     <string name="uncensored_add_model">Add Model</string>
-    <string name="uncensored_add_model_title">Add Hugging Face Model</string>
+    <string name="uncensored_add_model_title">Add Uncensored Model</string>
     <string name="uncensored_edit_model">Edit model</string>
-    <string name="uncensored_edit_model_title">Edit Uncensored Model</string>
+    <string name="uncensored_edit_model_title">Edit Model</string>
     <string name="uncensored_model_info">Model info</string>
     <string name="uncensored_badge_active">ACTIVE</string>
     <string name="uncensored_activate_model">Activate %1$s</string>
     <string name="uncensored_deactivate_model">Deactivate %1$s</string>
-    <string name="uncensored_hf_link_label">Hugging Face or Endpoint URL</string>
-    <string name="uncensored_invalid_link">Enter a valid Hugging Face Space or HTTPS endpoint link.</string>
-    <string name="uncensored_model_name_label">Model name (optional — auto from link)</string>
-    <string name="uncensored_model_name_hint">Auto-detected from URL</string>
-    <string name="uncensored_model_logo_label">Logo image URL (optional)</string>
+    <string name="uncensored_provider_label">Provider</string>
+    <string name="uncensored_hf_link_label">Endpoint or Hugging Face URL</string>
+    <string name="uncensored_invalid_link">Enter a valid provider URL or Hugging Face Space/Blog/Model link.</string>
+    <string name="uncensored_model_name_label">Display name (optional — auto-detected)</string>
+    <string name="uncensored_model_name_hint">e.g. Qwen Uncensored or My Model</string>
+    <string name="uncensored_model_id_label">Model ID (required for API providers)</string>
+    <string name="uncensored_api_key_label">API Key (optional for public Spaces)</string>
+    <string name="uncensored_model_logo_label">Custom logo URL (optional)</string>
+    <string name="uncensored_model_logo_hint">e.g. https://example.com/logo.png</string>
     <string name="uncensored_detected_name">Detected name</string>
-    <string name="uncensored_info_source_link">Source / Hugging Face link</string>
+    <string name="uncensored_info_source_link">Source link</string>
     <string name="uncensored_info_endpoint">Chat endpoint</string>
+    <string name="uncensored_info_provider">Provider</string>
+    <string name="uncensored_info_model_id">Model ID</string>
     <string name="uncensored_lock_now">Lock Uncensored</string>
+    <string name="uncensored_delete_confirm_title">Delete model?</string>
+    <string name="uncensored_delete_confirm_body">Remove \"%1$s\" from your Uncensored models list?</string>
+    <string name="hf_links_supported_hint">Supports HF Spaces, *.hf.space, HF Blogs, HF model repos, and OpenAI /v1 URLs.</string>
+    <string name="test_output_title">Test output</string>
+    <string name="test_status_passed">Passed</string>
+    <string name="test_status_failed">Failed</string>
+    <string name="placeholder_provider_name">e.g. My OpenRouter or Hugging Face</string>
+    <string name="placeholder_priority">e.g. 0</string>
 
     <!-- Uncensored Password & Security Question Recovery -->
     <string name="settings_uncensored_password_title">Uncensored Password</string>
@@ -335,7 +355,7 @@
     <string name="settings_uncensored_password_setup_btn">Set Password</string>
     <string name="settings_uncensored_password_manage_btn">Manage Password</string>
     <string name="uncensored_locked_title">Uncensored Locked</string>
-    <string name="uncensored_locked_subtitle">Enter your Uncensored Password to access Xortron and custom models.</string>
+    <string name="uncensored_locked_subtitle">Enter your Uncensored Password to access Aivo Dark and your models.</string>
     <string name="uncensored_pass_enter_label">Password (letters or numbers)</string>
     <string name="uncensored_pass_current_label">Current password</string>
     <string name="uncensored_pass_new_label">New password (letters or numbers)</string>

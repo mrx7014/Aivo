@@ -12,7 +12,8 @@ data class ChatCompletionRequestDto(
     val temperature: Double? = null,
     val stream: Boolean = true,
     val tools: List<ToolDefinitionDto>? = null,
-    @SerialName("tool_choice") val toolChoice: String? = null
+    @SerialName("tool_choice") val toolChoice: String? = null,
+    @SerialName("reasoning_effort") val reasoningEffort: String? = null
 )
 
 @Serializable

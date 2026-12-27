@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Terminal
@@ -47,6 +48,7 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -86,6 +88,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -96,10 +99,12 @@ import com.mrx7014.aivo.core.preferences.AppColorPalette
 import com.mrx7014.aivo.core.preferences.AppIconVariant
 import com.mrx7014.aivo.core.preferences.SearchApiProvider
 import com.mrx7014.aivo.core.preferences.ThemeMode
+import com.mrx7014.aivo.data.remote.EndpointTestResult
 import com.mrx7014.aivo.domain.model.HealthStatus
 import com.mrx7014.aivo.domain.model.ProviderConfig
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.ui.components.AivoIconPreview
+import com.mrx7014.aivo.ui.components.EndpointTestOutputCard
 import com.mrx7014.aivo.ui.components.ProviderLogoBadge
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebCrimson
@@ -117,6 +122,7 @@ fun SettingsScreen(
     onOpenAbout: (() -> Unit)? = null,
     onOpenUncensored: (() -> Unit)? = null,
     onPasswordChanged: (() -> Unit)? = null,
+    extraBottomPadding: Dp = 0.dp,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -154,9 +160,25 @@ fun SettingsScreen(
                     TopAppBarDefaults.topAppBarColors()
                 },
                 title = {
-                    Text(
-                        if (isUncensored) "AIVO://SETTINGS" else stringResource(R.string.settings_title)
-                    )
+                    if (isUncensored) {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.aivo_dark_title),
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = DarkwebCrimson
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_title),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DarkwebCrimsonBright.copy(alpha = 0.85f)
+                            )
+                        }
+                    } else {
+                        Text(stringResource(R.string.settings_title))
+                    }
                 },
                 actions = {
                     if (!isUncensored) {
@@ -181,7 +203,7 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp + extraBottomPadding),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (isUncensored) {
@@ -256,13 +278,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf(
-                            ProviderPreset.NVIDIA,
-                            ProviderPreset.OPENROUTER,
-                            ProviderPreset.GROQ,
-                            ProviderPreset.GOOGLE,
-                            ProviderPreset.CUSTOM
-                        ).forEach { preset ->
+                        ProviderPreset.entries.forEach { preset ->
                             AssistChip(
                                 onClick = {
                                     editingProvider = null
@@ -744,7 +760,7 @@ fun SettingsScreen(
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(84.dp)) }
+            item { Spacer(modifier = Modifier.height(16.dp)) }
         }
     }
 
@@ -777,6 +793,18 @@ fun SettingsScreen(
             initialPreset = presetForNewProvider,
             defaultPriority = state.providers.size,
             onDismiss = { showProviderDialog = false },
+            onTest = { preset, rawUrl, modelId, apiKeyInput, apiKeyTouched, customName, cb ->
+                viewModel.testProviderConnection(
+                    existingProviderId = editingProvider?.id,
+                    preset = preset,
+                    rawUrl = rawUrl,
+                    modelId = modelId,
+                    apiKeyInput = apiKeyInput,
+                    apiKeyTouched = apiKeyTouched,
+                    customName = customName,
+                    onResult = cb
+                )
+            },
             onSave = { name, preset, baseUrl, newKey, defaultModel, fallbackEnabled, priority ->
                 viewModel.saveProvider(
                     id = editingProvider?.id,
@@ -846,7 +874,10 @@ private fun ProviderCard(
                     )
                     Text(
                         text = provider.name,
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     if (isActive) {
                         Surface(
@@ -875,14 +906,18 @@ private fun ProviderCard(
             Text(
                 text = provider.baseUrl,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
 
             if (provider.defaultModel.isNotBlank()) {
                 Text(
                     text = provider.defaultModel,
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
@@ -961,6 +996,15 @@ private fun ProviderEditorDialog(
     initialPreset: ProviderPreset,
     defaultPriority: Int,
     onDismiss: () -> Unit,
+    onTest: (
+        preset: ProviderPreset,
+        rawUrl: String,
+        modelId: String,
+        apiKeyInput: String,
+        apiKeyTouched: Boolean,
+        customName: String,
+        onResult: (EndpointTestResult) -> Unit
+    ) -> Unit,
     onSave: (
         name: String,
         preset: ProviderPreset,
@@ -980,6 +1024,9 @@ private fun ProviderEditorDialog(
     var showKey by remember { mutableStateOf(false) }
     var fallbackEnabled by remember { mutableStateOf(initial?.fallbackEnabled ?: true) }
     var priorityText by remember { mutableStateOf((initial?.priority ?: defaultPriority).toString()) }
+
+    var isTesting by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<EndpointTestResult?>(null) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1013,11 +1060,13 @@ private fun ProviderEditorDialog(
                                 preset = p
                                 name = p.displayName
                                 baseUrl = p.defaultBaseUrl
+                                testResult = null
                                 if (p.suggestedDefaultModel.isNotBlank()) {
                                     defaultModel = p.suggestedDefaultModel
                                 }
                             },
-                            label = { Text(p.displayName) }
+                            leadingIcon = { ProviderLogoBadge(preset = p, size = 16.dp) },
+                            label = { Text(p.displayName, style = MaterialTheme.typography.labelSmall) }
                         )
                     }
                 }
@@ -1026,14 +1075,22 @@ private fun ProviderEditorDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.settings_provider_name)) },
+                    placeholder = { Text(stringResource(R.string.placeholder_provider_name)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
                 OutlinedTextField(
                     value = baseUrl,
-                    onValueChange = { baseUrl = it },
+                    onValueChange = {
+                        baseUrl = it
+                        testResult = null
+                    },
                     label = { Text(stringResource(R.string.settings_provider_base_url)) },
+                    placeholder = { Text(preset.baseUrlPlaceholder) },
+                    supportingText = if (preset == ProviderPreset.HUGGINGFACE) {
+                        { Text(stringResource(R.string.hf_links_supported_hint)) }
+                    } else null,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1043,8 +1100,10 @@ private fun ProviderEditorDialog(
                     onValueChange = {
                         apiKeyInput = it
                         apiKeyTouched = true
+                        testResult = null
                     },
                     label = { Text(stringResource(R.string.settings_provider_api_key)) },
+                    placeholder = { Text(preset.apiKeyPlaceholder) },
                     supportingText = if (initial?.hasApiKey == true && !apiKeyTouched) {
                         { Text(stringResource(R.string.settings_provider_api_key_saved)) }
                     } else null,
@@ -1064,8 +1123,12 @@ private fun ProviderEditorDialog(
 
                 OutlinedTextField(
                     value = defaultModel,
-                    onValueChange = { defaultModel = it },
+                    onValueChange = {
+                        defaultModel = it
+                        testResult = null
+                    },
                     label = { Text(stringResource(R.string.settings_provider_default_model)) },
+                    placeholder = { Text(preset.modelPlaceholder) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -1074,6 +1137,7 @@ private fun ProviderEditorDialog(
                     value = priorityText,
                     onValueChange = { priorityText = it.filter { c -> c.isDigit() } },
                     label = { Text(stringResource(R.string.settings_provider_priority)) },
+                    placeholder = { Text(stringResource(R.string.placeholder_priority)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
@@ -1094,6 +1158,43 @@ private fun ProviderEditorDialog(
                         onCheckedChange = { fallbackEnabled = it }
                     )
                 }
+
+                // Live Test button with detailed diagnostic output
+                OutlinedButton(
+                    onClick = {
+                        if (isTesting) return@OutlinedButton
+                        isTesting = true
+                        testResult = null
+                        onTest(preset, baseUrl, defaultModel, apiKeyInput, apiKeyTouched, name) { res ->
+                            isTesting = false
+                            testResult = res
+                            if (!res.resolvedBaseUrl.isNullOrBlank() &&
+                                (baseUrl.contains("huggingface.co/blog/", true) || baseUrl.contains("huggingface.co/spaces/", true))
+                            ) {
+                                baseUrl = res.resolvedBaseUrl
+                            }
+                            if (defaultModel.isBlank() && !res.resolvedModelId.isNullOrBlank()) {
+                                defaultModel = res.resolvedModelId
+                            }
+                        }
+                    },
+                    enabled = !isTesting && baseUrl.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (isTesting) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_testing))
+                    } else {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_test))
+                    }
+                }
+
+                testResult?.let { res ->
+                    EndpointTestOutputCard(result = res)
+                }
             }
         },
         confirmButton = {
@@ -1110,7 +1211,7 @@ private fun ProviderEditorDialog(
                         priorityText.toIntOrNull() ?: defaultPriority
                     )
                 },
-                enabled = baseUrl.startsWith("https://") || baseUrl.startsWith("http://")
+                enabled = !isTesting && baseUrl.isNotBlank()
             ) {
                 Text(stringResource(R.string.action_save))
             }
@@ -1180,9 +1281,16 @@ private fun SearchApiConfigCard(
                         value = customUrl,
                         onValueChange = { customUrl = it },
                         label = { Text(stringResource(R.string.settings_search_api_url)) },
+                        placeholder = { Text("https://api.example.com/search?q={query}") },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+                val keyExample = when (selected) {
+                    SearchApiProvider.TAVILY -> "tvly-..."
+                    SearchApiProvider.BRAVE -> "BSA..."
+                    SearchApiProvider.SERPER -> "serper-api-key..."
+                    else -> "api-key..."
                 }
                 OutlinedTextField(
                     value = apiKey,
@@ -1191,6 +1299,7 @@ private fun SearchApiConfigCard(
                         keyEdited = true
                     },
                     label = { Text(stringResource(R.string.settings_search_api_key)) },
+                    placeholder = { Text(keyExample) },
                     supportingText = if (hasSavedKey && !keyEdited) {
                         { Text(stringResource(R.string.settings_provider_api_key_saved)) }
                     } else null,

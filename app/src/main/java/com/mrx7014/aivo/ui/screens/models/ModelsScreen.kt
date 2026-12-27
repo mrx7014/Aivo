@@ -85,6 +85,7 @@ import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 fun ModelsScreen(
     activeConversationId: String?,
     onOpenSettings: () -> Unit,
+    extraBottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
     viewModel: ModelsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -109,7 +110,7 @@ fun ModelsScreen(
                     TopAppBarDefaults.topAppBarColors()
                 },
                 title = {
-                    Text(if (isUncensored) "AIVO://MODELS" else stringResource(R.string.models_title))
+                    Text(if (isUncensored) stringResource(R.string.aivo_dark_title) else stringResource(R.string.models_title))
                 }
             )
         },
@@ -167,6 +168,7 @@ fun ModelsScreen(
             when (state.activeTab) {
                 ModelsTab.VERIFIED_FREE -> VerifiedFreeTab(
                     state = state,
+                    extraBottomPadding = extraBottomPadding,
                     onSelectUseCase = viewModel::selectUseCase,
                     onVerifyOpenRouterLive = viewModel::verifyOpenRouterLive,
                     onToggleFavorite = viewModel::toggleFavoriteVerified,
@@ -181,6 +183,7 @@ fun ModelsScreen(
                 )
                 ModelsTab.FAVORITES -> FavoritesTab(
                     favorites = state.favorites,
+                    extraBottomPadding = extraBottomPadding,
                     onToggleFavorite = viewModel::toggleFavorite,
                     onOpenLink = { url -> openExternalUrl(context, url) },
                     onUseModel = { model ->
@@ -233,6 +236,7 @@ fun ModelsScreen(
 @Composable
 private fun VerifiedFreeTab(
     state: ModelsUiState,
+    extraBottomPadding: androidx.compose.ui.unit.Dp,
     onSelectUseCase: (ModelUseCase?) -> Unit,
     onVerifyOpenRouterLive: () -> Unit,
     onToggleFavorite: (VerifiedFreeModel) -> Unit,
@@ -273,7 +277,12 @@ private fun VerifiedFreeTab(
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 10.dp,
+                bottom = 24.dp + extraBottomPadding
+            ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "verified_header") {
@@ -364,6 +373,7 @@ private fun VerifiedFreeTab(
 @Composable
 private fun FavoritesTab(
     favorites: List<AiModel>,
+    extraBottomPadding: androidx.compose.ui.unit.Dp,
     onToggleFavorite: (AiModel) -> Unit,
     onOpenLink: (String) -> Unit,
     onUseModel: (AiModel) -> Unit
@@ -395,7 +405,12 @@ private fun FavoritesTab(
     } else {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 10.dp,
+                bottom = 24.dp + extraBottomPadding
+            ),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             items(favorites, key = { "fav_${it.providerPreset.name}_${it.id}" }) { model ->

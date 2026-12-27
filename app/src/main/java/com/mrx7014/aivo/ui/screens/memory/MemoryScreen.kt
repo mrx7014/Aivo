@@ -1,5 +1,6 @@
 package com.mrx7014.aivo.ui.screens.memory
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,11 +44,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mrx7014.aivo.R
 import com.mrx7014.aivo.domain.model.MemoryEntry
+import com.mrx7014.aivo.ui.theme.DarkwebBorder
+import com.mrx7014.aivo.ui.theme.DarkwebCrimson
+import com.mrx7014.aivo.ui.theme.DarkwebCrimsonBright
 import com.mrx7014.aivo.ui.theme.DarkwebSurface
 import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 
@@ -79,7 +84,22 @@ fun MemoryScreen(
                     }
                 },
                 title = {
-                    Text(if (isUncensored) "AIVO://MEMORY" else stringResource(R.string.memory_title))
+                    if (isUncensored) {
+                        Column {
+                            Text(
+                                text = stringResource(R.string.aivo_dark_title),
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = DarkwebCrimson
+                            )
+                            Text(
+                                text = stringResource(R.string.memory_title),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = DarkwebCrimsonBright.copy(alpha = 0.85f)
+                            )
+                        }
+                    } else {
+                        Text(stringResource(R.string.memory_title))
+                    }
                 }
             )
         },
@@ -127,6 +147,7 @@ fun MemoryScreen(
                 items(memories, key = { it.id }) { entry ->
                     MemoryEntryCard(
                         entry = entry,
+                        isUncensored = isUncensored,
                         onToggle = { viewModel.toggleEnabled(entry, it) },
                         onEdit = { editingEntry = entry },
                         onDelete = { viewModel.deleteMemory(entry.id) }
@@ -155,13 +176,21 @@ fun MemoryScreen(
 @Composable
 private fun MemoryEntryCard(
     entry: MemoryEntry,
+    isUncensored: Boolean,
     onToggle: (Boolean) -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
     Card(
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        shape = RoundedCornerShape(if (isUncensored) 6.dp else 22.dp),
+        border = if (isUncensored) BorderStroke(1.dp, DarkwebBorder) else null,
+        colors = CardDefaults.cardColors(
+            containerColor = if (isUncensored) {
+                DarkwebSurface.copy(alpha = 0.90f)
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerLow
+            }
+        ),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(

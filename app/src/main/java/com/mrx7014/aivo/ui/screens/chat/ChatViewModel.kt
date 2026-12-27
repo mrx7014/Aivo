@@ -66,6 +66,8 @@ data class ChatUiState(
     val uncensoredMode: Boolean = false,
     val uncensoredWebSearch: Boolean = false,
     val uncensoredSanitizePii: Boolean = true,
+    val chatWebSearchEnabled: Boolean = false,
+    val chatThinkingEnabled: Boolean = false,
     val activeUncensoredModel: com.mrx7014.aivo.core.preferences.UncensoredModel =
         com.mrx7014.aivo.core.preferences.UncensoredModelsDefaults.XORTRON,
     val queueStatusText: String? = null,
@@ -181,6 +183,8 @@ class ChatViewModel @Inject constructor(
             uncensoredMode = settings.uncensoredMode,
             uncensoredWebSearch = settings.uncensoredWebSearch,
             uncensoredSanitizePii = settings.uncensoredSanitizePii,
+            chatWebSearchEnabled = settings.chatWebSearchEnabled,
+            chatThinkingEnabled = settings.chatThinkingEnabled,
             activeUncensoredModel = settings.activeUncensoredModel,
             queueStatusText = ephemeral.queueStatusText,
             isStreaming = streaming != null && streaming.conversationId == conv?.id,
@@ -193,6 +197,18 @@ class ChatViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = ChatUiState()
     )
+
+    fun toggleChatWebSearch() {
+        viewModelScope.launch {
+            preferences.setChatWebSearchEnabled(!uiState.value.chatWebSearchEnabled)
+        }
+    }
+
+    fun toggleChatThinking() {
+        viewModelScope.launch {
+            preferences.setChatThinkingEnabled(!uiState.value.chatThinkingEnabled)
+        }
+    }
 
     fun toggleUncensoredWebSearch() {
         viewModelScope.launch {
@@ -513,7 +529,8 @@ class ChatViewModel @Inject constructor(
                 chatRepository.streamUncensoredReply(
                     conversationId = conversationId,
                     persona = persona,
-                    webSearch = latestSettings.uncensoredWebSearch,
+                    webSearch = latestSettings.chatWebSearchEnabled,
+                    enableThinking = latestSettings.chatThinkingEnabled,
                     sanitizePii = latestSettings.uncensoredSanitizePii,
                     uncensoredModel = latestSettings.activeUncensoredModel,
                     onQueueStatus = { status ->
@@ -530,6 +547,8 @@ class ChatViewModel @Inject constructor(
                     primaryProviderId = providerId,
                     requestedModelId = modelId,
                     persona = persona,
+                    enableWebSearch = latestSettings.chatWebSearchEnabled,
+                    enableThinking = latestSettings.chatThinkingEnabled,
                     toolDefinitions = toolDefs,
                     toolCallHandler = { call, convId ->
                         toolRegistry.execute(call, convId, persona)

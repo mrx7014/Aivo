@@ -198,38 +198,314 @@ class OpenAiCompatibleClient @Inject constructor(
         requestDto: ChatCompletionRequestDto
     ): Flow<ChatStreamEvent> {
         val url = buildEndpoint(baseUrl, "chat/completions")
-        val payload = json.encodeToString(requestDto)
-
-        val request = Request.Builder()
-            .url(url)
-            .post(payload.toRequestBody(jsonMediaType))
-            .applyAuth(apiKey)
-            .header("Accept", "text/event-stream")
-            .header("Cache-Control", "no-cache")
-            .build()
-
-        return streamSseRequest(request = request, knownSecrets = listOf(apiKey))
+        return streamOpenAiDirectEndpoint(url, apiKey, requestDto)
     }
 
     /**
-     * Streams directly from the Uncensored Darkweb endpoint (`darkc0de-chat.hf.space/v1/chat/completions`),
-     * which accepts `{messages, stream, web}` with no API key header and emits `queue_status` + OpenAI SSE deltas.
+     * Streams an OpenAI-compatible completion directly to a fully-qualified `/chat/completions` URL.
      */
-    fun streamUncensoredChat(
-        requestDto: UncensoredChatRequestDto,
-        endpointUrl: String = UNCENSORED_CHAT_URL
+    fun streamOpenAiDirectEndpoint(
+        endpointUrl: String,
+        apiKey: String,
+        requestDto: ChatCompletionRequestDto
     ): Flow<ChatStreamEvent> {
         val payload = json.encodeToString(requestDto)
 
         val request = Request.Builder()
             .url(endpointUrl)
             .post(payload.toRequestBody(jsonMediaType))
+            .applyAuth(apiKey)
             .header("Accept", "text/event-stream")
             .header("Cache-Control", "no-cache")
             .header("User-Agent", "Aivo/${BuildConfig.VERSION_NAME}")
             .build()
 
-        return streamSseRequest(request = request, knownSecrets = emptyList())
+        return streamSseRequest(request = request, knownSecrets = listOf(apiKey).filter { it.isNotBlank() })
+    }
+
+    /**
+     * Streams directly from an Uncensored Darklink endpoint (e.g. `darkc0de-chat.hf.space/v1/chat/completions`),
+     * which accepts `{messages, stream, web}` and emits `queue_status` + OpenAI SSE deltas.
+     */
+    fun streamUncensoredChat(
+        requestDto: UncensoredChatRequestDto,
+        endpointUrl: String = UNCENSORED_CHAT_URL,
+        apiKey: String = ""
+    ): Flow<ChatStreamEvent> {
+        val payload = json.encodeToString(requestDto)
+
+        val request = Request.Builder()
+            .url(endpointUrl)
+            .post(payload.toRequestBody(jsonMediaType))
+            .applyAuth(apiKey)
+            .header("Accept", "text/event-stream")
+            .header("Cache-Control", "no-cache")
+            .header("User-Agent", "Aivo/${BuildConfig.VERSION_NAME}")
+            .build()
+
+        return streamSseRequest(request = request, knownSecrets = listOf(apiKey).filter { it.isNotBlank() })
+    }
+
+    /**
+     * Invokes a standard Gradio 4/5/6 Hugging Face Space (`/gradio_api/info` + `/gradio_api/call/<fn>`)
+     * and streams text or generated image Markdown back as standard [ChatStreamEvent]s.
+     */
+    fun streamGradioSpaceChat(
+        spaceBaseUrl: String,
+        prompt: String,
+        apiKey: String = "",
+        preferredEndpoint: String? = null
+    ): Flow<ChatStreamEvent> = callbackFlow {
+        val startNs = System.nanoTime()
+        val secrets = listOf(apiKey).filter { it.isNotBlank() }
+        val host = spaceBaseUrl.trim().trimEnd('/')
+            .removeSuffix("/v1/chat/completions")
+            .removeSuffix("/v1")
+            .substringBefore("/gradio_api/")
+            .trimEnd('/')
+
+        val client = okHttpClient.newBuilder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(0, TimeUnit.MILLISECONDS)
+            .callTimeout(5, TimeUnit.MINUTES)
+            .build()
+
+        try {
+            // 1. Discover Gradio API schema
+            val infoUrls = listOf("$host/gradio_api/info", "$host/info")
+            var schemaRoot: kotlinx.serialization.json.JsonObject? = null
+            var apiPrefix = "/gradio_api"
+            for (u in infoUrls) {
+                val req = Request.Builder()
+                    .url(u)
+                    .get()
+                    .applyAuth(apiKey)
+                    .header("Accept", "application/json")
+                    .header("User-Agent", "Aivo/${BuildConfig.VERSION_NAME}")
+                    .build()
+                runCatching {
+                    client.newCall(req).execute().use { resp ->
+                        if (resp.isSuccessful) {
+                            schemaRoot = json.parseToJsonElement(resp.body.string()) as? kotlinx.serialization.json.JsonObject
+                            apiPrefix = if (u.contains("/gradio_api/")) "/gradio_api" else ""
+                        }
+                    }
+                }
+                if (schemaRoot != null) break
+            }
+
+            val named = schemaRoot?.get("named_endpoints") as? kotlinx.serialization.json.JsonObject
+            if (named.isNullOrEmpty()) {
+                val ms = (System.nanoTime() - startNs) / 1_000_000L
+                trySend(
+                    ChatStreamEvent.Failed(
+                        httpStatus = 404,
+                        message = "This Hugging Face Space does not expose a compatible OpenAI /v1/chat/completions or Gradio API.",
+                        isRetryable = false,
+                        latencyMs = ms
+                    )
+                )
+                close()
+                return@callbackFlow
+            }
+
+            // 2. Pick best callable endpoint accepting text input
+            val chosenName = preferredEndpoint?.takeIf { named.containsKey(it) }
+                ?: listOf("/chat", "/respond", "/generate", "/infer", "/predict", "/run", "/submit")
+                    .firstNotNullOfOrNull { pref ->
+                        named.keys.firstOrNull { key ->
+                            key.equals(pref, ignoreCase = true) || key.lowercase().contains(pref.removePrefix("/"))
+                        }
+                    }
+                ?: named.keys.first()
+
+            val endpointSchema = named[chosenName] as? kotlinx.serialization.json.JsonObject
+            val paramsArr = endpointSchema?.get("parameters") as? kotlinx.serialization.json.JsonArray
+            val dataArray = kotlinx.serialization.json.buildJsonArray {
+                var promptInjected = false
+                paramsArr?.forEach { el ->
+                    val pObj = el as? kotlinx.serialization.json.JsonObject
+                    val comp = (pObj?.get("component") as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty().lowercase()
+                    val pName = (pObj?.get("parameter_name") as? kotlinx.serialization.json.JsonPrimitive)?.content.orEmpty().lowercase()
+                    val isPromptCandidate = !promptInjected && (
+                        comp.contains("textbox") || comp.contains("multimodal") ||
+                            pName.contains("prompt") || pName.contains("message") || pName == "text"
+                        )
+                    if (isPromptCandidate) {
+                        add(kotlinx.serialization.json.JsonPrimitive(prompt))
+                        promptInjected = true
+                    } else if (pObj?.get("parameter_has_default")?.toString() == "true" && pObj["parameter_default"] != null) {
+                        add(pObj["parameter_default"]!!)
+                    } else {
+                        add(kotlinx.serialization.json.JsonNull)
+                    }
+                }
+                if (!promptInjected && paramsArr.isNullOrEmpty()) {
+                    add(kotlinx.serialization.json.JsonPrimitive(prompt))
+                }
+            }
+
+            // 3. Submit job to POST {host}{apiPrefix}/call{chosenName}
+            val callUrl = "$host$apiPrefix/call$chosenName"
+            val callPayload = kotlinx.serialization.json.buildJsonObject {
+                put("data", dataArray)
+            }.toString()
+
+            val postReq = Request.Builder()
+                .url(callUrl)
+                .post(callPayload.toRequestBody(jsonMediaType))
+                .applyAuth(apiKey)
+                .header("Accept", "application/json")
+                .header("User-Agent", "Aivo/${BuildConfig.VERSION_NAME}")
+                .build()
+
+            var eventId: String? = null
+            client.newCall(postReq).execute().use { resp ->
+                val body = resp.body.string()
+                if (!resp.isSuccessful) {
+                    val ms = (System.nanoTime() - startNs) / 1_000_000L
+                    trySend(
+                        ChatStreamEvent.Failed(
+                            httpStatus = resp.code,
+                            message = SecretRedactor.redact("Gradio call HTTP ${resp.code}: ${body.take(220)}", secrets),
+                            isRetryable = resp.code >= 500 || resp.code == 429,
+                            latencyMs = ms
+                        )
+                    )
+                    close()
+                    return@callbackFlow
+                }
+                val root = runCatching { json.parseToJsonElement(body) as? kotlinx.serialization.json.JsonObject }.getOrNull()
+                eventId = (root?.get("event_id") as? kotlinx.serialization.json.JsonPrimitive)?.content
+            }
+
+            if (eventId.isNullOrBlank()) {
+                val ms = (System.nanoTime() - startNs) / 1_000_000L
+                trySend(
+                    ChatStreamEvent.Failed(
+                        httpStatus = 502,
+                        message = "Gradio Space did not return an event_id.",
+                        isRetryable = true,
+                        latencyMs = ms
+                    )
+                )
+                close()
+                return@callbackFlow
+            }
+
+            trySend(ChatStreamEvent.QueueStatus("running"))
+
+            // 4. Stream SSE from GET {host}{apiPrefix}/call{chosenName}/{eventId}
+            val streamReq = Request.Builder()
+                .url("$callUrl/$eventId")
+                .get()
+                .applyAuth(apiKey)
+                .header("Accept", "text/event-stream")
+                .header("User-Agent", "Aivo/${BuildConfig.VERSION_NAME}")
+                .build()
+
+            val streamCall = client.newCall(streamReq)
+            streamCall.execute().use { resp ->
+                val ttfbMs = (System.nanoTime() - startNs) / 1_000_000L
+                if (!resp.isSuccessful) {
+                    val err = SecretRedactor.redact(resp.body.string().take(240), secrets)
+                    trySend(ChatStreamEvent.Failed(resp.code, "Gradio stream HTTP ${resp.code}: $err", true, ttfbMs))
+                    close()
+                    return@callbackFlow
+                }
+                trySend(ChatStreamEvent.Connected(resp.code, ttfbMs))
+                val source = resp.body.source()
+                var currentEvent = ""
+                val emitted = StringBuilder()
+
+                while (!source.exhausted()) {
+                    val line = source.readUtf8Line() ?: break
+                    when {
+                        line.startsWith("event:") -> currentEvent = line.removePrefix("event:").trim()
+                        line.startsWith("data:") -> {
+                            val dataStr = line.removePrefix("data:").trim()
+                            if (currentEvent.equals("error", ignoreCase = true)) {
+                                val ms = (System.nanoTime() - startNs) / 1_000_000L
+                                trySend(
+                                    ChatStreamEvent.Failed(
+                                        httpStatus = 500,
+                                        message = SecretRedactor.redact("Space error: ${dataStr.take(260)}", secrets),
+                                        isRetryable = false,
+                                        latencyMs = ms
+                                    )
+                                )
+                                close()
+                                return@callbackFlow
+                            }
+                            if (currentEvent.equals("heartbeat", ignoreCase = true)) continue
+                            val parsedText = extractGradioOutputText(dataStr, host)
+                            if (parsedText.isNotBlank()) {
+                                val delta = if (parsedText.startsWith(emitted.toString())) {
+                                    parsedText.substring(emitted.length)
+                                } else {
+                                    if (emitted.isNotEmpty()) "\n\n$parsedText" else parsedText
+                                }
+                                if (delta.isNotEmpty()) {
+                                    emitted.append(delta)
+                                    trySend(ChatStreamEvent.ContentDelta(delta))
+                                }
+                            }
+                            if (currentEvent.equals("complete", ignoreCase = true)) break
+                        }
+                    }
+                }
+
+                val totalMs = (System.nanoTime() - startNs) / 1_000_000L
+                trySend(ChatStreamEvent.Completed(totalLatencyMs = totalMs, finishReason = "stop", usage = null))
+            }
+        } catch (e: Exception) {
+            val ms = (System.nanoTime() - startNs) / 1_000_000L
+            trySend(
+                ChatStreamEvent.Failed(
+                    httpStatus = null,
+                    message = SecretRedactor.redact(e.message ?: "Gradio request failed", secrets),
+                    isRetryable = true,
+                    latencyMs = ms
+                )
+            )
+        } finally {
+            close()
+        }
+        awaitClose {}
+    }.flowOn(Dispatchers.IO)
+
+    private fun extractGradioOutputText(dataJson: String, spaceHost: String): String {
+        val el = runCatching { json.parseToJsonElement(dataJson) }.getOrNull() ?: return ""
+        val parts = mutableListOf<String>()
+
+        fun walk(node: kotlinx.serialization.json.JsonElement) {
+            when (node) {
+                is kotlinx.serialization.json.JsonPrimitive -> {
+                    if (node.isString) {
+                        val s = node.content.trim()
+                        if (s.isNotEmpty() && !s.startsWith("/tmp/")) parts.add(s)
+                    }
+                }
+                is kotlinx.serialization.json.JsonObject -> {
+                    val url = (node["url"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()
+                    val path = (node["path"] as? kotlinx.serialization.json.JsonPrimitive)?.content?.trim()
+                    if (!url.isNullOrBlank() && (url.startsWith("http://") || url.startsWith("https://"))) {
+                        parts.add("![Generated output]($url)\n\n$url")
+                    } else if (!path.isNullOrBlank() && (path.endsWith(".png", true) || path.endsWith(".jpg", true) || path.endsWith(".webp", true))) {
+                        val resolved = "$spaceHost/gradio_api/file=$path"
+                        parts.add("![Generated output]($resolved)\n\n$resolved")
+                    } else {
+                        node["value"]?.let { walk(it) }
+                    }
+                }
+                is kotlinx.serialization.json.JsonArray -> {
+                    node.forEach { walk(it) }
+                }
+            }
+        }
+
+        walk(el)
+        return parts.distinct().joinToString("\n\n").trim()
     }
 
     private fun streamSseRequest(

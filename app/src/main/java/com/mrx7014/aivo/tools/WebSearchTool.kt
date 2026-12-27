@@ -235,4 +235,77 @@ class WebSearchTool @Inject constructor(
             Result.failure(IllegalStateException(safeMsg, e))
         }
     }
+
+    /**
+     * Runs live web search for the chat Search toggle button:
+     * uses the user's configured Search API if set, or falls back seamlessly to
+     * DuckDuckGo Lite public search (zero API key required). Never throws.
+     */
+    suspend fun searchForChatToggle(query: String, maxResults: Int = 5): Result<String> = withContext(Dispatchers.IO) {
+        val cleanQuery = query.trim().take(260)
+        if (cleanQuery.isEmpty()) return@withContext Result.failure(IllegalArgumentException("Empty query"))
+
+        val settings = preferences.settingsFlow.first()
+        if (settings.searchApiProvider != SearchApiProvider.NONE) {
+            val configured = search(cleanQuery, maxResults)
+            if (configured.isSuccess) return@withContext configured
+        }
+
+        // Zero-key DuckDuckGo HTML/Lite fallback
+        val encoded = URLEncoder.encode(cleanQuery, "UTF-8")
+        val client = okHttpClient.newBuilder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(10, TimeUnit.SECONDS)
+            .callTimeout(12, TimeUnit.SECONDS)
+            .build()
+
+        val req = Request.Builder()
+            .url("https://lite.duckduckgo.com/lite/?q=$encoded")
+            .get()
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/126.0 Mobile Safari/537.36")
+            .header("Accept", "text/html")
+            .build()
+
+        runCatching {
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) {
+                    throw IllegalStateException("Public search HTTP ${resp.code}")
+                }
+                val html = resp.body.string()
+                val hits = parseDuckDuckGoLiteHtml(html).take(maxResults.coerceIn(1, 6))
+                if (hits.isEmpty()) {
+                    throw IllegalStateException("No search snippets returned")
+                }
+                WebSearchParsers.formatUntrustedResults(cleanQuery, hits)
+            }
+        }
+    }
+
+    private fun parseDuckDuckGoLiteHtml(html: String): List<SearchHit> {
+        val linkRegex = Regex("""<a[^>]*class=['"]result-link['"][^>]*href=['"]([^'"]+)['"][^>]*>(.*?)</a>""", RegexOption.IGNORE_CASE)
+        val snippetRegex = Regex("""<td[^>]*class=['"]result-snippet['"][^>]*>(.*?)</td>""", setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
+        val links = linkRegex.findAll(html).toList()
+        val snippets = snippetRegex.findAll(html).toList()
+        val hits = mutableListOf<SearchHit>()
+        for (i in links.indices) {
+            val rawUrl = links[i].groupValues[1].trim()
+            val title = stripHtml(links[i].groupValues[2])
+            val snippet = snippets.getOrNull(i)?.groupValues?.getOrNull(1)?.let { stripHtml(it) }.orEmpty()
+            if (title.isNotBlank()) {
+                hits.add(SearchHit(title = title, url = rawUrl, snippet = snippet))
+            }
+        }
+        return hits
+    }
+
+    private fun stripHtml(raw: String): String = raw
+        .replace(Regex("<[^>]+>"), " ")
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
 }

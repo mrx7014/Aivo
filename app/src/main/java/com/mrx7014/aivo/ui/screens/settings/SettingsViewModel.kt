@@ -12,6 +12,9 @@ import com.mrx7014.aivo.core.preferences.AppPreferences
 import com.mrx7014.aivo.core.preferences.SearchApiProvider
 import com.mrx7014.aivo.core.preferences.ThemeMode
 import com.mrx7014.aivo.core.preferences.UserSettings
+import com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
+import com.mrx7014.aivo.data.remote.EndpointTestResult
+import com.mrx7014.aivo.data.remote.EndpointTester
 import com.mrx7014.aivo.data.repository.ProviderRepository
 import com.mrx7014.aivo.domain.model.ProviderConfig
 import com.mrx7014.aivo.domain.model.ProviderPreset
@@ -35,6 +38,7 @@ data class SettingsUiState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val providerRepository: ProviderRepository,
+    private val endpointTester: EndpointTester,
     private val preferences: AppPreferences
 ) : ViewModel() {
 
@@ -59,6 +63,33 @@ class SettingsViewModel @Inject constructor(
         initialValue = SettingsUiState()
     )
 
+    fun testProviderConnection(
+        existingProviderId: String?,
+        preset: ProviderPreset,
+        rawUrl: String,
+        modelId: String,
+        apiKeyInput: String,
+        apiKeyTouched: Boolean,
+        customName: String,
+        onResult: (EndpointTestResult) -> Unit
+    ) {
+        viewModelScope.launch {
+            val effectiveKey = if (!apiKeyTouched && existingProviderId != null) {
+                providerRepository.getProviderWithSecret(existingProviderId)?.apiKey.orEmpty()
+            } else {
+                apiKeyInput
+            }
+            val result = endpointTester.testEndpoint(
+                preset = preset,
+                rawUrl = rawUrl,
+                modelId = modelId,
+                apiKey = effectiveKey,
+                customName = customName
+            )
+            onResult(result)
+        }
+    }
+
     fun saveProvider(
         id: String?,
         name: String,
@@ -71,13 +102,36 @@ class SettingsViewModel @Inject constructor(
         setAsActive: Boolean
     ) {
         viewModelScope.launch {
+            var resolvedBase = baseUrl.trim()
+            var resolvedModel = defaultModel.trim()
+            var resolvedName = name.trim()
+
+            // Support all Hugging Face URLs (Spaces, Blogs, .hf.space, Model Repos) in Normal Mode too
+            val parsed = HuggingFaceUrlParser.parse(resolvedBase, resolvedName, resolvedModel)
+            if (parsed != null && (parsed.needsLiveDiscovery || preset == ProviderPreset.HUGGINGFACE)) {
+                val (live, _) = if (parsed.needsLiveDiscovery) {
+                    endpointTester.resolveInputLive(
+                        rawUrl = resolvedBase,
+                        customName = resolvedName,
+                        customModelId = resolvedModel,
+                        apiKey = newApiKey.orEmpty()
+                    )
+                } else {
+                    parsed to emptyList()
+                }
+                val finalParsed = live ?: parsed
+                resolvedBase = finalParsed.baseUrl
+                if (resolvedModel.isBlank()) resolvedModel = finalParsed.suggestedModelId
+                if (resolvedName.isBlank()) resolvedName = finalParsed.suggestedName
+            }
+
             providerRepository.saveProvider(
                 id = id,
-                name = name,
+                name = resolvedName,
                 preset = preset,
-                baseUrl = baseUrl,
+                baseUrl = resolvedBase,
                 newApiKey = newApiKey,
-                defaultModel = defaultModel,
+                defaultModel = resolvedModel,
                 fallbackEnabled = fallbackEnabled,
                 priority = priority,
                 setAsActive = setAsActive

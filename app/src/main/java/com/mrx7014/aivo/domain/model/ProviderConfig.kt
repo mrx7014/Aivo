@@ -4,37 +4,64 @@ enum class ProviderPreset(
     val displayName: String,
     val defaultBaseUrl: String,
     val suggestedDefaultModel: String,
-    val docsUrl: String
+    val docsUrl: String,
+    val baseUrlPlaceholder: String,
+    val modelPlaceholder: String,
+    val apiKeyPlaceholder: String
 ) {
     NVIDIA(
         displayName = "NVIDIA NIM",
         defaultBaseUrl = "https://integrate.api.nvidia.com/v1",
         suggestedDefaultModel = "nvidia/nemotron-3-ultra-550b-a55b",
-        docsUrl = "https://build.nvidia.com/models"
+        docsUrl = "https://build.nvidia.com/models",
+        baseUrlPlaceholder = "https://integrate.api.nvidia.com/v1",
+        modelPlaceholder = "e.g. nvidia/nemotron-3-ultra-550b-a55b",
+        apiKeyPlaceholder = "nvapi-..."
     ),
     OPENROUTER(
         displayName = "OpenRouter",
         defaultBaseUrl = "https://openrouter.ai/api/v1",
         suggestedDefaultModel = "openrouter/free",
-        docsUrl = "https://openrouter.ai/models"
+        docsUrl = "https://openrouter.ai/models",
+        baseUrlPlaceholder = "https://openrouter.ai/api/v1",
+        modelPlaceholder = "e.g. openrouter/free or deepseek/deepseek-r1:free",
+        apiKeyPlaceholder = "sk-or-v1-..."
     ),
     GROQ(
         displayName = "Groq",
         defaultBaseUrl = "https://api.groq.com/openai/v1",
         suggestedDefaultModel = "openai/gpt-oss-120b",
-        docsUrl = "https://console.groq.com/docs/models"
+        docsUrl = "https://console.groq.com/docs/models",
+        baseUrlPlaceholder = "https://api.groq.com/openai/v1",
+        modelPlaceholder = "e.g. openai/gpt-oss-120b or llama-3.3-70b-versatile",
+        apiKeyPlaceholder = "gsk_..."
     ),
     GOOGLE(
         displayName = "Google Gemini",
         defaultBaseUrl = "https://generativelanguage.googleapis.com/v1beta/openai/",
         suggestedDefaultModel = "gemini-helium",
-        docsUrl = "https://aistudio.google.com/docs/models"
+        docsUrl = "https://aistudio.google.com/docs/models",
+        baseUrlPlaceholder = "https://generativelanguage.googleapis.com/v1beta/openai/",
+        modelPlaceholder = "e.g. gemini-3.8-flash or gemini-helium",
+        apiKeyPlaceholder = "AIza..."
+    ),
+    HUGGINGFACE(
+        displayName = "Hugging Face",
+        defaultBaseUrl = "https://router.huggingface.co/v1",
+        suggestedDefaultModel = "Qwen/Qwen2.5-72B-Instruct",
+        docsUrl = "https://huggingface.co/models",
+        baseUrlPlaceholder = "https://router.huggingface.co/v1 or any HF Space/Blog/Model URL",
+        modelPlaceholder = "e.g. Qwen/Qwen2.5-72B-Instruct (optional for HF Space)",
+        apiKeyPlaceholder = "hf_... (optional for public Spaces)"
     ),
     CUSTOM(
         displayName = "Custom OpenAI-Compatible",
         defaultBaseUrl = "https://api.openai.com/v1",
         suggestedDefaultModel = "",
-        docsUrl = ""
+        docsUrl = "",
+        baseUrlPlaceholder = "https://api.example.com/v1 or https://space.hf.space/",
+        modelPlaceholder = "e.g. gpt-4o-mini or custom-model-id",
+        apiKeyPlaceholder = "sk-... (optional if public)"
     )
 }
 

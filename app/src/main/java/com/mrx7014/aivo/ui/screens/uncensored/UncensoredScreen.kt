@@ -6,10 +6,11 @@ import android.net.Uri
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -33,7 +34,9 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Visibility
@@ -44,8 +47,10 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -92,6 +97,11 @@ import com.mrx7014.aivo.R
 import com.mrx7014.aivo.core.crypto.SecurityQuestion
 import com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
 import com.mrx7014.aivo.core.preferences.UncensoredModel
+import com.mrx7014.aivo.data.remote.EndpointTestResult
+import com.mrx7014.aivo.domain.model.ProviderPreset
+import com.mrx7014.aivo.ui.components.EndpointTestOutputCard
+import com.mrx7014.aivo.ui.components.ModelBrandLogo
+import com.mrx7014.aivo.ui.components.ProviderLogoBadge
 import com.mrx7014.aivo.ui.components.labelRes
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebBorder
@@ -113,6 +123,7 @@ fun UncensoredScreen(
 ) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     val isUncensored = LocalUncensoredMode.current || settings.uncensoredMode
 
@@ -133,8 +144,7 @@ fun UncensoredScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var editingModel by remember { mutableStateOf<UncensoredModel?>(null) }
     var infoModel by remember { mutableStateOf<UncensoredModel?>(null) }
-
-    val activeModel = settings.activeUncensoredModel
+    var deletingModel by remember { mutableStateOf<UncensoredModel?>(null) }
 
     Scaffold(
         containerColor = if (isUncensored) Color.Transparent else MaterialTheme.colorScheme.background,
@@ -156,20 +166,31 @@ fun UncensoredScreen(
                             tint = DarkwebCrimson,
                             modifier = Modifier.size(26.dp)
                         )
-                        Text(
-                            text = if (isUncensored) {
-                                "${activeModel.name.uppercase()}://HUB"
-                            } else {
-                                stringResource(R.string.nav_uncensored)
-                            },
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontFamily = if (isUncensored) FontFamily.Monospace else FontFamily.Default,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = DarkwebCrimson,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Column {
+                            Text(
+                                text = if (isUncensored) {
+                                    stringResource(R.string.aivo_dark_title)
+                                } else {
+                                    stringResource(R.string.nav_uncensored)
+                                },
+                                style = MaterialTheme.typography.titleLarge.copy(
+                                    fontFamily = if (isUncensored) FontFamily.Monospace else FontFamily.Default,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = DarkwebCrimson,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isUncensored) {
+                                Text(
+                                    text = stringResource(R.string.aivo_dark_mode_on),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DarkwebCrimsonBright.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 },
                 actions = {
@@ -228,11 +249,17 @@ fun UncensoredScreen(
                     onDeactivate = viewModel::deactivateUncensoredMode,
                     onEdit = { editingModel = model },
                     onInfo = { infoModel = model },
+                    onDelete = if (!model.isBuiltIn) {
+                        { deletingModel = model }
+                    } else null,
+                    onResetBuiltIn = if (model.isBuiltIn) {
+                        { viewModel.resetBuiltInXortron() }
+                    } else null,
                     onOpenChats = if (isModelActive) onOpenChats else null
                 )
             }
 
-            // Active mode controls & warning card
+            // Bottom caution notice (no hardcoded .space URL) & PII scrubber toggle (Web Remote removed)
             item(key = "uncensored_options") {
                 Card(
                     shape = RoundedCornerShape(if (isUncensored) 8.dp else 22.dp),
@@ -281,27 +308,6 @@ fun UncensoredScreen(
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
-                                        text = stringResource(R.string.settings_uncensored_web),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = DarkwebTextPrimary,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Switch(
-                                        checked = settings.uncensoredWebSearch,
-                                        onCheckedChange = viewModel::setWebSearchEnabled,
-                                        colors = SwitchDefaults.colors(
-                                            checkedThumbColor = DarkwebTextPrimary,
-                                            checkedTrackColor = DarkwebCrimson,
-                                            checkedBorderColor = DarkwebCrimsonBright
-                                        )
-                                    )
-                                }
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
                                         text = stringResource(R.string.settings_uncensored_sanitize),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = DarkwebTextPrimary,
@@ -334,8 +340,28 @@ fun UncensoredScreen(
         UncensoredModelEditorDialog(
             initial = null,
             onDismiss = { showAddDialog = false },
-            onSave = { name, rawUrl, logoUrl, onInvalid ->
-                viewModel.addModel(name = name, rawUrl = rawUrl, logoUrl = logoUrl) { ok ->
+            onTest = { preset, rawUrl, modelId, apiKey, customName, cb ->
+                viewModel.testModelConnection(
+                    preset = preset,
+                    rawUrl = rawUrl,
+                    modelId = modelId,
+                    apiKey = apiKey,
+                    customName = customName,
+                    onResult = cb
+                )
+            },
+            onSave = { name, rawUrl, logoUrl, preset, modelId, apiKey, endpointOverride, apiModeOverride, descOverride, onInvalid ->
+                viewModel.addModel(
+                    name = name,
+                    rawUrl = rawUrl,
+                    logoUrl = logoUrl,
+                    providerPreset = preset,
+                    modelId = modelId,
+                    apiKey = apiKey.orEmpty(),
+                    resolvedEndpointOverride = endpointOverride,
+                    resolvedApiModeOverride = apiModeOverride,
+                    resolvedDescriptionOverride = descOverride
+                ) { ok ->
                     if (ok) showAddDialog = false else onInvalid()
                 }
             }
@@ -346,28 +372,60 @@ fun UncensoredScreen(
         UncensoredModelEditorDialog(
             initial = target,
             onDismiss = { editingModel = null },
-            onSave = { name, rawUrl, logoUrl, onInvalid ->
+            onTest = { preset, rawUrl, modelId, apiKey, customName, cb ->
+                viewModel.testModelConnection(
+                    preset = preset,
+                    rawUrl = rawUrl,
+                    modelId = modelId,
+                    apiKey = apiKey,
+                    customName = customName,
+                    existingModelIdKey = target.id,
+                    onResult = cb
+                )
+            },
+            onSave = { name, rawUrl, logoUrl, preset, modelId, apiKey, endpointOverride, apiModeOverride, descOverride, onInvalid ->
                 viewModel.updateModel(
-                    modelId = target.id,
+                    modelIdKey = target.id,
                     newName = name,
                     rawUrl = rawUrl,
-                    logoUrl = logoUrl
+                    logoUrl = logoUrl,
+                    providerPreset = preset,
+                    modelId = modelId,
+                    newApiKey = apiKey,
+                    resolvedEndpointOverride = endpointOverride,
+                    resolvedApiModeOverride = apiModeOverride,
+                    resolvedDescriptionOverride = descOverride
                 ) { ok ->
                     if (ok) editingModel = null else onInvalid()
                 }
+            }
+        )
+    }
+
+    deletingModel?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deletingModel = null },
+            title = { Text(stringResource(R.string.uncensored_delete_confirm_title)) },
+            text = { Text(stringResource(R.string.uncensored_delete_confirm_body, target.name)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteModel(target.id)
+                        deletingModel = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(stringResource(R.string.action_delete))
+                }
             },
-            onDelete = if (!target.isBuiltIn) {
-                {
-                    viewModel.deleteModel(target.id)
-                    editingModel = null
+            dismissButton = {
+                TextButton(onClick = { deletingModel = null }) {
+                    Text(stringResource(R.string.action_cancel))
                 }
-            } else null,
-            onResetBuiltIn = if (target.isBuiltIn) {
-                {
-                    viewModel.resetBuiltInXortron()
-                    editingModel = null
-                }
-            } else null
+            }
         )
     }
 
@@ -390,6 +448,8 @@ private fun UncensoredModelBar(
     onDeactivate: () -> Unit,
     onEdit: () -> Unit,
     onInfo: () -> Unit,
+    onDelete: (() -> Unit)?,
+    onResetBuiltIn: (() -> Unit)?,
     onOpenChats: (() -> Unit)?
 ) {
     Card(
@@ -407,14 +467,13 @@ private fun UncensoredModelBar(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Top bar: Model Logo (custom URL or fixed crimson emblem) + Model Name + Status
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 UncensoredModelLogo(
-                    logoUrl = model.logoUrl,
+                    model = model,
                     isActive = isActive,
                     size = 54.dp
                 )
@@ -431,7 +490,7 @@ private fun UncensoredModelBar(
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.Black,
-                                letterSpacing = 0.8.sp
+                                letterSpacing = 0.6.sp
                             ),
                             color = DarkwebCrimsonBright,
                             maxLines = 1,
@@ -460,13 +519,21 @@ private fun UncensoredModelBar(
                             )
                         }
                     }
-                    Text(
-                        text = model.hostLabel,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = DarkwebTextMuted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (!model.isBuiltIn) {
+                            ProviderLogoBadge(preset = model.providerPreset, size = 14.dp)
+                        }
+                        Text(
+                            text = model.modelId.ifBlank { model.hostLabel },
+                            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                            color = DarkwebTextMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -520,7 +587,7 @@ private fun UncensoredModelBar(
                 }
             }
 
-            // Bottom action bar: Pencil (Edit name & link) + Exclamation (Model Info) + optional Open Chats
+            // Bottom action bar: Pencil (Edit) + Exclamation (Info) + Delete (outside!) + Open Aivo Dark Chats
             HorizontalDivider(color = DarkwebBorder.copy(alpha = 0.7f))
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -557,6 +624,35 @@ private fun UncensoredModelBar(
                             modifier = Modifier.size(20.dp)
                         )
                     }
+                    if (onDelete != null) {
+                        FilledTonalIconButton(
+                            onClick = onDelete,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = Color(0xFF2B080D),
+                                contentColor = Color(0xFFFF6B7A)
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = stringResource(R.string.action_delete),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    } else if (onResetBuiltIn != null) {
+                        FilledTonalIconButton(
+                            onClick = onResetBuiltIn,
+                            colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                containerColor = Color(0xFF21090E),
+                                contentColor = DarkwebTextMuted
+                            )
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Refresh,
+                                contentDescription = stringResource(R.string.action_reset),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
 
                 if (onOpenChats != null) {
@@ -589,11 +685,19 @@ private fun UncensoredModelBar(
 
 @Composable
 private fun UncensoredModelLogo(
-    logoUrl: String,
+    model: UncensoredModel,
     isActive: Boolean,
     size: Dp
 ) {
     val shape = RoundedCornerShape(if (isActive) 10.dp else 16.dp)
+    if (model.logoUrl.isBlank() && !model.isBuiltIn) {
+        ModelBrandLogo(
+            modelId = model.modelId.ifBlank { model.name },
+            providerPreset = model.providerPreset,
+            size = size
+        )
+        return
+    }
     Surface(
         shape = shape,
         color = DarkwebBlood,
@@ -601,16 +705,15 @@ private fun UncensoredModelLogo(
         modifier = Modifier.size(size)
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-            // Fixed fallback emblem always underneath so broken/loading URLs gracefully display the crest
             Icon(
                 painter = painterResource(R.drawable.ic_nav_uncensored),
                 contentDescription = null,
                 tint = DarkwebCrimsonBright,
                 modifier = Modifier.size(size * 0.58f)
             )
-            if (logoUrl.isNotBlank()) {
+            if (model.logoUrl.isNotBlank()) {
                 AsyncImage(
-                    model = logoUrl,
+                    model = model.logoUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
@@ -622,21 +725,48 @@ private fun UncensoredModelLogo(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UncensoredModelEditorDialog(
     initial: UncensoredModel?,
     onDismiss: () -> Unit,
-    onSave: (name: String, rawUrl: String, logoUrl: String, onInvalid: () -> Unit) -> Unit,
-    onDelete: (() -> Unit)? = null,
-    onResetBuiltIn: (() -> Unit)? = null
+    onTest: (
+        preset: ProviderPreset,
+        rawUrl: String,
+        modelId: String,
+        apiKey: String,
+        customName: String,
+        onResult: (EndpointTestResult) -> Unit
+    ) -> Unit,
+    onSave: (
+        name: String,
+        rawUrl: String,
+        logoUrl: String,
+        preset: ProviderPreset,
+        modelId: String,
+        apiKey: String?,
+        endpointOverride: String?,
+        apiModeOverride: String?,
+        descOverride: String?,
+        onInvalid: () -> Unit
+    ) -> Unit
 ) {
+    var preset by remember(initial) { mutableStateOf(initial?.providerPreset ?: ProviderPreset.HUGGINGFACE) }
     var link by remember(initial) { mutableStateOf(initial?.sourceUrl ?: "") }
     var name by remember(initial) { mutableStateOf(initial?.name ?: "") }
+    var modelId by remember(initial) { mutableStateOf(initial?.modelId ?: "") }
+    var apiKey by remember(initial) { mutableStateOf("") }
+    var apiKeyTouched by remember(initial) { mutableStateOf(initial == null) }
+    var showKey by remember { mutableStateOf(false) }
     var logoUrl by remember(initial) { mutableStateOf(initial?.logoUrl ?: "") }
     var invalidError by remember { mutableStateOf(false) }
 
-    val parsedPreview = remember(link, name) {
-        HuggingFaceUrlParser.parse(link, name)
+    var isTesting by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<EndpointTestResult?>(null) }
+
+    val effectiveUrl = link.trim().ifBlank { preset.defaultBaseUrl }
+    val parsedPreview = remember(effectiveUrl, name, modelId) {
+        HuggingFaceUrlParser.parse(effectiveUrl, name, modelId)
     }
 
     AlertDialog(
@@ -651,22 +781,107 @@ private fun UncensoredModelEditorDialog(
         },
         text = {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                Text(
+                    text = stringResource(R.string.uncensored_provider_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    ProviderPreset.entries.forEach { p ->
+                        FilterChip(
+                            selected = preset == p,
+                            onClick = {
+                                preset = p
+                                invalidError = false
+                                testResult = null
+                                if (p != ProviderPreset.HUGGINGFACE && p != ProviderPreset.CUSTOM) {
+                                    link = p.defaultBaseUrl
+                                    if (modelId.isBlank() && p.suggestedDefaultModel.isNotBlank()) {
+                                        modelId = p.suggestedDefaultModel
+                                    }
+                                } else if (link.isBlank() || ProviderPreset.entries.any { it.defaultBaseUrl == link }) {
+                                    link = if (p == ProviderPreset.HUGGINGFACE) "" else p.defaultBaseUrl
+                                }
+                            },
+                            leadingIcon = { ProviderLogoBadge(preset = p, size = 16.dp) },
+                            label = { Text(p.displayName, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+
                 OutlinedTextField(
                     value = link,
                     onValueChange = {
                         link = it
                         invalidError = false
+                        testResult = null
                     },
                     label = { Text(stringResource(R.string.uncensored_hf_link_label)) },
-                    placeholder = { Text("https://huggingface.co/spaces/owner/space") },
-                    singleLine = true,
-                    isError = invalidError,
+                    placeholder = {
+                        Text(
+                            text = if (preset == ProviderPreset.HUGGINGFACE) {
+                                "https://huggingface.co/spaces/owner/space or /blog/... or *.hf.space"
+                            } else {
+                                preset.baseUrlPlaceholder
+                            },
+                            maxLines = 2
+                        )
+                    },
                     supportingText = if (invalidError) {
                         { Text(stringResource(R.string.uncensored_invalid_link)) }
+                    } else if (preset == ProviderPreset.HUGGINGFACE) {
+                        { Text(stringResource(R.string.hf_links_supported_hint)) }
                     } else null,
+                    isError = invalidError,
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = modelId,
+                    onValueChange = {
+                        modelId = it
+                        testResult = null
+                    },
+                    label = { Text(stringResource(R.string.uncensored_model_id_label)) },
+                    placeholder = {
+                        Text(parsedPreview?.suggestedModelId?.takeIf { it.isNotBlank() } ?: preset.modelPlaceholder)
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = {
+                        apiKey = it
+                        apiKeyTouched = true
+                        testResult = null
+                    },
+                    label = { Text(stringResource(R.string.uncensored_api_key_label)) },
+                    placeholder = { Text(preset.apiKeyPlaceholder) },
+                    supportingText = if (initial?.hasApiKey == true && !apiKeyTouched) {
+                        { Text(stringResource(R.string.settings_provider_api_key_saved)) }
+                    } else null,
+                    leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        IconButton(onClick = { showKey = !showKey }) {
+                            Icon(
+                                imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = null
+                            )
+                        }
+                    },
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -685,12 +900,12 @@ private fun UncensoredModelEditorDialog(
                     value = logoUrl,
                     onValueChange = { logoUrl = it },
                     label = { Text(stringResource(R.string.uncensored_model_logo_label)) },
-                    placeholder = { Text("https://.../logo.png") },
+                    placeholder = { Text(stringResource(R.string.uncensored_model_logo_hint)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (parsedPreview != null) {
+                if (parsedPreview != null && testResult == null) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -698,7 +913,7 @@ private fun UncensoredModelEditorDialog(
                     ) {
                         Column(
                             modifier = Modifier.padding(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
                                 text = "${stringResource(R.string.uncensored_detected_name)}: ${parsedPreview.suggestedName}",
@@ -716,30 +931,62 @@ private fun UncensoredModelEditorDialog(
                     }
                 }
 
-                if (onDelete != null) {
-                    TextButton(
-                        onClick = onDelete,
-                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)
-                    ) {
-                        Icon(Icons.Rounded.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                // Live Test button with detailed diagnostic output
+                OutlinedButton(
+                    onClick = {
+                        if (isTesting) return@OutlinedButton
+                        isTesting = true
+                        testResult = null
+                        onTest(preset, effectiveUrl, modelId, apiKey, name) { res ->
+                            isTesting = false
+                            testResult = res
+                            if (name.isBlank() && !res.resolvedName.isNullOrBlank()) {
+                                name = res.resolvedName
+                            }
+                            if (modelId.isBlank() && !res.resolvedModelId.isNullOrBlank()) {
+                                modelId = res.resolvedModelId
+                            }
+                        }
+                    },
+                    enabled = !isTesting && effectiveUrl.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (isTesting) {
+                        CircularProgressIndicator(
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.action_testing))
+                    } else {
+                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_delete))
+                        Text(stringResource(R.string.action_test))
                     }
-                } else if (onResetBuiltIn != null) {
-                    TextButton(onClick = onResetBuiltIn) {
-                        Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_reset))
-                    }
+                }
+
+                testResult?.let { res ->
+                    EndpointTestOutputCard(result = res)
                 }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    onSave(name, link, logoUrl) { invalidError = true }
+                    val keyToSave = if (apiKeyTouched) apiKey else null
+                    onSave(
+                        name,
+                        effectiveUrl,
+                        logoUrl,
+                        preset,
+                        modelId,
+                        keyToSave,
+                        testResult?.resolvedEndpointUrl,
+                        testResult?.resolvedApiMode,
+                        testResult?.resolvedDescription
+                    ) { invalidError = true }
                 },
-                enabled = link.isNotBlank()
+                enabled = !isTesting && effectiveUrl.isNotBlank()
             ) {
                 Text(stringResource(R.string.action_save))
             }
@@ -767,7 +1014,7 @@ private fun UncensoredModelInfoDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                UncensoredModelLogo(logoUrl = model.logoUrl, isActive = isActive, size = 40.dp)
+                UncensoredModelLogo(model = model, isActive = isActive, size = 40.dp)
                 Column {
                     Text(text = model.name, style = MaterialTheme.typography.titleLarge)
                     Text(
@@ -782,12 +1029,38 @@ private fun UncensoredModelInfoDialog(
             }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 if (model.description.isNotBlank()) {
                     Text(
                         text = model.description,
                         style = MaterialTheme.typography.bodyMedium
                     )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    ProviderLogoBadge(preset = model.providerPreset, size = 18.dp)
+                    Text(
+                        text = "${stringResource(R.string.uncensored_info_provider)}: ${model.providerPreset.displayName}",
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+                if (model.modelId.isNotBlank()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = stringResource(R.string.uncensored_info_model_id),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = model.modelId,
+                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                        )
+                    }
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
@@ -885,7 +1158,7 @@ private fun UncensoredLockGate(
                             tint = DarkwebCrimson
                         )
                         Text(
-                            text = stringResource(R.string.nav_uncensored),
+                            text = if (isUncensored) stringResource(R.string.aivo_dark_title) else stringResource(R.string.nav_uncensored),
                             color = DarkwebCrimson,
                             fontWeight = FontWeight.Bold
                         )

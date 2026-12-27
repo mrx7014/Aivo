@@ -56,26 +56,35 @@ class MainActivity : AppCompatActivity() {
             }
 
             var previousUncensored by remember { mutableStateOf<Boolean?>(null) }
+            var previousUncensoredModelId by remember { mutableStateOf<String?>(null) }
             var initialBootDone by remember { mutableStateOf(false) }
             var showStartupBoot by remember { mutableStateOf(false) }
             var showDarkwebBoot by remember { mutableStateOf(false) }
+            var darkwebBootTrigger by remember { mutableStateOf(0) }
 
-            LaunchedEffect(loadedSettings?.uncensoredMode) {
+            LaunchedEffect(loadedSettings?.uncensoredMode, loadedSettings?.activeUncensoredModelId) {
                 val current = loadedSettings?.uncensoredMode ?: return@LaunchedEffect
+                val currentModelId = loadedSettings?.activeUncensoredModelId
                 if (!initialBootDone) {
                     initialBootDone = true
                     if (current) {
+                        darkwebBootTrigger++
                         showDarkwebBoot = true
                     } else {
                         showStartupBoot = true
                     }
                 } else if (previousUncensored == false && current) {
                     showStartupBoot = false
+                    darkwebBootTrigger++
+                    showDarkwebBoot = true
+                } else if (current && previousUncensored == true && previousUncensoredModelId != null && previousUncensoredModelId != currentModelId) {
+                    darkwebBootTrigger++
                     showDarkwebBoot = true
                 } else if (!current) {
                     showDarkwebBoot = false
                 }
                 previousUncensored = current
+                previousUncensoredModelId = currentModelId
             }
 
             AivoTheme(
@@ -90,6 +99,8 @@ class MainActivity : AppCompatActivity() {
                     windowSizeClass = windowSizeClass,
                     appIcon = settings.appIcon,
                     floatingNavBar = settings.floatingNavBar,
+                    activeUncensoredModelName = settings.activeUncensoredModel.name,
+                    darkwebBootTrigger = darkwebBootTrigger,
                     showStartupBoot = showStartupBoot,
                     onDismissStartupBoot = { showStartupBoot = false },
                     showDarkwebBoot = showDarkwebBoot,

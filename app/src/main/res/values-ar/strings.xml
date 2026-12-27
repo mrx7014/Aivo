@@ -60,7 +60,7 @@
     <string name="chat_attach_file">إرفاق ملف</string>
     <string name="chat_activity_button">النشاط</string>
     <string name="chat_no_provider_title">لم يتم إعداد أي مزود</string>
-    <string name="chat_no_provider_subtitle">أضف مفتاح API لـ NVIDIA أو OpenRouter أو Groq أو Google أو أي نقطة نهاية متوافقة مع OpenAI في الإعدادات.</string>
+    <string name="chat_no_provider_subtitle">أضف مفتاح API لـ NVIDIA أو OpenRouter أو Groq أو Google أو Hugging Face أو أي نقطة نهاية متوافقة مع OpenAI في الإعدادات.</string>
     <string name="chat_open_settings">فتح الإعدادات</string>
     <string name="chat_fallback_banner">تحويل تلقائي: تم الانتقال من %1$s إلى %2$s (%3$s)</string>
     <string name="chat_reasoning_title">خطوات التفكير</string>
@@ -232,27 +232,31 @@
     <string name="activity_filter_reasoning">التفكير</string>
     <string name="activity_filter_errors">الأخطاء</string>
 
-    <!-- Xortron / Uncensored Mode -->
+    <!-- Aivo Dark / Uncensored Mode -->
+    <string name="aivo_dark_title">Aivo Dark</string>
+    <string name="aivo_dark_mode_on">Uncensored Mode On</string>
     <string name="xortron_title">Xortron</string>
-    <string name="xortron_subtitle">يحوّل المحادثة مباشرة إلى darkc0de-chat.hf.space ويغيّر واجهة التطبيق بالكامل لوضع Darkweb الأحمر مع عزل كامل لمحادثاته عن الوضع العادي.</string>
-    <string name="xortron_activate">تفعيل Xortron</string>
-    <string name="xortron_deactivate">إلغاء تفعيل Xortron</string>
-    <string name="xortron_status_active">Xortron نشط</string>
+    <string name="xortron_subtitle">يحوّل واجهة التطبيق بالكامل لوضع Aivo Dark الأحمر مع عزل كامل لمحادثاته عن الوضع العادي.</string>
+    <string name="xortron_activate">تفعيل</string>
+    <string name="xortron_deactivate">إلغاء التفعيل</string>
+    <string name="xortron_status_active">Aivo Dark نشط</string>
     <string name="xortron_status_inactive">غير مفعّل</string>
-    <string name="xortron_open_chats">فتح محادثات Xortron</string>
-    <string name="xortron_locked_note">المزودون والنماذج والسمات الأخرى مقفلة أثناء تفعيل Xortron. اضغط على «إلغاء تفعيل Xortron» بالأعلى للعودة إلى الوضع العادي.</string>
-    <string name="settings_xortron_locked_banner">المزودون والنماذج والسمات الأخرى مقفلة أثناء تفعيل Xortron. يمكنك التحكم في الوضع أو إلغاء تفعيله من تبويب Uncensored.</string>
-    <string name="settings_manage_in_uncensored">إدارة Xortron في Uncensored</string>
-    <string name="settings_uncensored_warning">تحذير: في هذا الوضع تُرسل الرسائل والمرفقات إلى خادم خارجي (darkc0de-chat.hf.space) بدون مفتاح API. تجنّب مشاركة أي بيانات سرية.</string>
-    <string name="settings_uncensored_web">البحث على الويب عبر الخادم (web:on)</string>
+    <string name="xortron_open_chats">فتح محادثات Aivo Dark</string>
+    <string name="xortron_locked_note">المزودون والنماذج والسمات الأخرى مقفلة أثناء تفعيل Aivo Dark. اضغط على «إلغاء التفعيل» بالأعلى للعودة إلى الوضع العادي.</string>
+    <string name="settings_xortron_locked_banner">المزودون والنماذج والسمات الأخرى مقفلة أثناء تفعيل Aivo Dark. يمكنك التحكم في الوضع أو إلغاء تفعيله من تبويب Uncensored.</string>
+    <string name="settings_manage_in_uncensored">إدارة Aivo Dark في Uncensored</string>
+    <string name="settings_uncensored_warning">تحذير: في هذا الوضع تُرسل الرسائل والمرفقات إلى الخادم الخارجي الخاص بالموديل المفعّل. تجنّب مشاركة أي بيانات سرية.</string>
     <string name="settings_uncensored_sanitize">إخفاء البيانات الحساسة ومفاتيح API قبل الإرسال</string>
-    <string name="chat_darkweb_placeholder">اكتب أمرك أو رسالتك…</string>
-    <string name="chat_darkweb_warning">خادم خارجي: darkc0de-chat.hf.space · الرسائل والملفات تُرسل للخادم</string>
+    <string name="chat_darkweb_placeholder">اكتب رسالتك في Aivo Dark…</string>
     <string name="chat_darkweb_run">تشغيل</string>
     <string name="chat_darkweb_kill">إيقاف</string>
     <string name="chat_darkweb_queue">الطابور: %1$s</string>
-    <string name="chat_darkweb_hero_subtitle">رابط Xortron غير المقيد متصل الآن بدون الحاجة لمفتاح API.</string>
+    <string name="chat_darkweb_hero_subtitle">الموديل المفعّل: %1$s · الجلسة جاهزة الآن.</string>
     <string name="boot_skip_hint">[ اضغط في أي مكان للتخطي ]</string>
+
+    <!-- Chat Composer Toggles -->
+    <string name="chat_toggle_search">بحث</string>
+    <string name="chat_toggle_thinking">تفكير</string>
 
     <!-- New Navigation & Coming Soon -->
     <string name="nav_top_models">أفضل النماذج</string>
@@ -280,6 +284,8 @@
     <string name="settings_dpi_hint">حرّك الشريط ثم اضغط تطبيق (Apply) لتغيير أبعاد الواجهة بالكامل.</string>
     <string name="action_apply">تطبيق</string>
     <string name="action_reset">استعادة</string>
+    <string name="action_test">اختبار</string>
+    <string name="action_testing">جارٍ الاختبار…</string>
 
     <string name="settings_section_app_icon">أيقونة التطبيق</string>
     <string name="settings_app_icon_subtitle">الأيقونة الافتراضية تتفاعل تلقائياً مع ألوان جهازك (Material You) على أندرويد 13+، أو اختر شكلاً مخصصاً من الأشكال أدناه.</string>
@@ -291,13 +297,13 @@
     <string name="icon_arctic">منشور جليدي</string>
     <string name="icon_golden">هالة ذهبية</string>
     <string name="icon_crimson">العين الحمراء</string>
-    <string name="icon_xortron">Xortron</string>
+    <string name="icon_xortron">Aivo Dark</string>
 
     <!-- About Screen -->
     <string name="settings_section_about">حول التطبيق</string>
     <string name="settings_about_title">حول Aivo</string>
     <string name="settings_about_subtitle">الإصدار، المطور، رابط المشروع، والرخصة</string>
-    <string name="about_description">Aivo هو تطبيق محادثة ذكاء اصطناعي أصلي ومفتوح المصدر لأندرويد مبني بـ Jetpack Compose وMaterial 3 Expressive. يدعم أي مزود متوافق مع OpenAI بتشفير محلي عبر Android Keystore وبدون أي تتبع، مع دعم كامل للعربية (RTL) والإنجليزية.</string>
+    <string name="about_description">Aivo هو تطبيق محادثة ذكاء اصطناعي أصلي ومفتوح المصدر لأندرويد مبني بـ Jetpack Compose وMaterial 3 Expressive. يدعم أي مزود متوافق مع OpenAI وروابط Hugging Face بتشفير محلي عبر Android Keystore وبدون أي تتبع، مع دعم كامل للعربية (RTL) والإنجليزية.</string>
     <string name="about_developer_label">المطور</string>
     <string name="about_developer_name">MRX7014</string>
     <string name="about_repository">مستودع GitHub</string>
@@ -308,24 +314,38 @@
     <string name="about_version_label">الإصدار %1$s (%2$d)</string>
     <string name="about_tech_stack">مبني بـ Kotlin · Jetpack Compose · Material 3 Expressive · Hilt · Room · DataStore · OkHttp SSE</string>
 
-    <!-- Uncensored Multi-Model & Hugging Face Import -->
+    <!-- Uncensored Multi-Model & All-Provider Import -->
     <string name="uncensored_add_model">إضافة موديل</string>
-    <string name="uncensored_add_model_title">إضافة موديل من Hugging Face</string>
+    <string name="uncensored_add_model_title">إضافة موديل جديد</string>
     <string name="uncensored_edit_model">تعديل الموديل</string>
-    <string name="uncensored_edit_model_title">تعديل اسم ورابط الموديل</string>
+    <string name="uncensored_edit_model_title">تعديل بيانات الموديل</string>
     <string name="uncensored_model_info">معلومات الموديل</string>
     <string name="uncensored_badge_active">نشط</string>
     <string name="uncensored_activate_model">تفعيل %1$s</string>
     <string name="uncensored_deactivate_model">إلغاء تفعيل %1$s</string>
-    <string name="uncensored_hf_link_label">رابط Hugging Face أو الخادم</string>
-    <string name="uncensored_invalid_link">أدخل رابط Hugging Face Space أو رابط HTTPS صحيح.</string>
-    <string name="uncensored_model_name_label">اسم الموديل (اختياري — يُستخرج تلقائياً)</string>
-    <string name="uncensored_model_name_hint">يُستخرج تلقائياً من الرابط</string>
-    <string name="uncensored_model_logo_label">رابط لوجو الموديل (اختياري)</string>
+    <string name="uncensored_provider_label">المزوّد (Provider)</string>
+    <string name="uncensored_hf_link_label">رابط المزوّد أو رابط Hugging Face</string>
+    <string name="uncensored_invalid_link">أدخل رابط مزوّد صحيح أو رابط Hugging Face (Space أو Blog أو Model).</string>
+    <string name="uncensored_model_name_label">اسم الموديل للعرض (اختياري — تلقائي)</string>
+    <string name="uncensored_model_name_hint">مثال: Qwen Uncensored أو اسم الموديل</string>
+    <string name="uncensored_model_id_label">معرّف الموديل (Model ID)</string>
+    <string name="uncensored_api_key_label">مفتاح API (اختياري لروابط Space العامة)</string>
+    <string name="uncensored_model_logo_label">رابط لوجو مخصص (اختياري)</string>
+    <string name="uncensored_model_logo_hint">مثال: https://example.com/logo.png</string>
     <string name="uncensored_detected_name">الاسم المستخرج</string>
-    <string name="uncensored_info_source_link">رابط المصدر / Hugging Face</string>
+    <string name="uncensored_info_source_link">رابط المصدر</string>
     <string name="uncensored_info_endpoint">نقطة الاتصال (Endpoint)</string>
+    <string name="uncensored_info_provider">المزوّد</string>
+    <string name="uncensored_info_model_id">معرّف الموديل</string>
     <string name="uncensored_lock_now">قفل Uncensored</string>
+    <string name="uncensored_delete_confirm_title">حذف الموديل؟</string>
+    <string name="uncensored_delete_confirm_body">هل تريد حذف «%1$s» من قائمة موديلات Uncensored؟</string>
+    <string name="hf_links_supported_hint">يدعم روابط HF Spaces و*.hf.space وHF Blogs ونماذج HF وروابط OpenAI /v1.</string>
+    <string name="test_output_title">نتيجة الاختبار التفصيلية</string>
+    <string name="test_status_passed">ناجح</string>
+    <string name="test_status_failed">فشل</string>
+    <string name="placeholder_provider_name">مثال: OpenRouter أو Hugging Face</string>
+    <string name="placeholder_priority">مثال: 0</string>
 
     <!-- Uncensored Password & Security Question Recovery -->
     <string name="settings_uncensored_password_title">Uncensored Password</string>
@@ -335,7 +355,7 @@
     <string name="settings_uncensored_password_setup_btn">تعيين كلمة مرور</string>
     <string name="settings_uncensored_password_manage_btn">إدارة كلمة المرور</string>
     <string name="uncensored_locked_title">قائمة Uncensored مقفلة</string>
-    <string name="uncensored_locked_subtitle">أدخل كلمة مرور Uncensored للوصول إلى Xortron والموديلات المضافة.</string>
+    <string name="uncensored_locked_subtitle">أدخل كلمة مرور Uncensored للوصول إلى Aivo Dark والموديلات المضافة.</string>
     <string name="uncensored_pass_enter_label">كلمة المرور (أرقام أو حروف)</string>
     <string name="uncensored_pass_current_label">كلمة المرور الحالية</string>
     <string name="uncensored_pass_new_label">كلمة المرور الجديدة (أرقام أو حروف)</string>

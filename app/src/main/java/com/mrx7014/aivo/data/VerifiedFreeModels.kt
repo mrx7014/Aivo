@@ -422,6 +422,7 @@ object VerifiedFreeModels {
             ProviderPreset.NVIDIA -> "https://build.nvidia.com/$clean"
             ProviderPreset.GROQ -> "https://console.groq.com/docs/model/$clean"
             ProviderPreset.GOOGLE -> "https://aistudio.google.com/docs/models/${clean.removePrefix("models/")}"
+            ProviderPreset.HUGGINGFACE -> "https://huggingface.co/$clean"
             ProviderPreset.CUSTOM -> ""
         }
     }

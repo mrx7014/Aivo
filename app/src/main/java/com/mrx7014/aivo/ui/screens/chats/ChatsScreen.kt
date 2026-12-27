@@ -141,21 +141,35 @@ fun ChatsScreen(
                             size = 34.dp,
                             cornerRadius = if (isUncensored) 6.dp else 10.dp
                         )
-                        Text(
-                            text = if (isUncensored) "XORTRON://DARK" else stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = if (isUncensored) DarkwebCrimson else MaterialTheme.colorScheme.onSurface
-                        )
-                        Surface(
-                            shape = RoundedCornerShape(if (isUncensored) 4.dp else 99.dp),
-                            color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Text(
-                                text = "v${BuildConfig.VERSION_NAME}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
+                        Column {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = if (isUncensored) stringResource(R.string.aivo_dark_title) else stringResource(R.string.app_name),
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isUncensored) DarkwebCrimson else MaterialTheme.colorScheme.onSurface
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(if (isUncensored) 4.dp else 99.dp),
+                                    color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = "v${BuildConfig.VERSION_NAME}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                    )
+                                }
+                            }
+                            if (isUncensored) {
+                                Text(
+                                    text = stringResource(R.string.aivo_dark_mode_on),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = DarkwebCrimsonBright.copy(alpha = 0.85f)
+                                )
+                            }
                         }
                     }
                 }
@@ -225,7 +239,12 @@ fun ChatsScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+                    contentPadding = PaddingValues(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 4.dp,
+                        bottom = 96.dp + extraBottomPadding
+                    ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (state.pinned.isNotEmpty()) {
