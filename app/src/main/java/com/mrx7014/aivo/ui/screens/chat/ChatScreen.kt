@@ -2,6 +2,7 @@ package com.mrx7014.aivo.ui.screens.chat
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +27,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -42,19 +44,24 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
@@ -64,6 +71,7 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -107,6 +115,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -121,6 +130,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.preferences.PromptTemplate
 import com.mrx7014.aivo.core.voice.VoiceController
 import com.mrx7014.aivo.domain.model.AttachmentType
 import com.mrx7014.aivo.domain.model.ChatMessage
@@ -155,10 +165,15 @@ fun ChatScreen(
     onOpenSettings: () -> Unit,
     onOpenModels: () -> Unit = {},
     onConversationCreated: ((String) -> Unit)? = null,
+    isGhostSession: Boolean = false,
+    initialSharedText: String? = null,
+    initialSharedUri: Uri? = null,
+    initialSharedMime: String? = null,
+    onSharedContentConsumed: () -> Unit = {},
     viewModel: ChatViewModel = hiltViewModel()
 ) {
-    LaunchedEffect(conversationId) {
-        viewModel.loadConversation(conversationId)
+    LaunchedEffect(conversationId, isGhostSession) {
+        viewModel.loadConversation(conversationId, ghostMode = isGhostSession)
     }
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -173,6 +188,19 @@ fun ChatScreen(
     var providerMenuExpanded by remember { mutableStateOf(false) }
     var attachMenuExpanded by remember { mutableStateOf(false) }
     var showActivitySheet by remember { mutableStateOf(false) }
+    var showAddTemplateDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(initialSharedText, initialSharedUri) {
+        if (!initialSharedText.isNullOrBlank() || initialSharedUri != null) {
+            if (!initialSharedText.isNullOrBlank()) {
+                inputText = if (inputText.isBlank()) initialSharedText else "$inputText\n$initialSharedText"
+            }
+            if (initialSharedUri != null) {
+                viewModel.attachSharedUri(initialSharedUri, initialSharedMime)
+            }
+            onSharedContentConsumed()
+        }
+    }
 
     val voiceController = remember(context) {
         VoiceController(context) { transcript ->
@@ -262,6 +290,23 @@ fun ChatScreen(
     val isUncensored = state.uncensoredMode || LocalUncensoredMode.current
     val canSend = state.providers.isNotEmpty() || isUncensored
 
+    val slashQuery = if (inputText.startsWith("/") && !inputText.contains("\n") && !state.isStreaming) {
+        inputText.trim().lowercase()
+    } else {
+        null
+    }
+    val matchingTemplates = remember(slashQuery, state.promptTemplates) {
+        if (slashQuery == null) emptyList()
+        else {
+            val q = slashQuery.removePrefix("/")
+            state.promptTemplates.filter {
+                it.normalizedCommand.startsWith(slashQuery) ||
+                    it.title.lowercase().contains(q) ||
+                    it.titleAr.lowercase().contains(q)
+            }
+        }
+    }
+
     val darkCursorVisible = if (isUncensored) {
         val infinite = rememberInfiniteTransition(label = "dark_header_cursor")
         val blink by infinite.animateFloat(
@@ -317,7 +362,7 @@ fun ChatScreen(
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = "${state.activeUncensoredModel.name} · ${stringResource(R.string.aivo_dark_mode_on)}",
+                                    text = "${state.activeUncensoredModel.name} · ${if (state.isGhostMode) stringResource(R.string.ghost_mode_badge) else stringResource(R.string.aivo_dark_mode_on)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = DarkwebCrimsonBright.copy(alpha = 0.85f),
                                     maxLines = 1,
@@ -331,7 +376,11 @@ fun ChatScreen(
                                 }
                             ) {
                                 Text(
-                                    text = state.conversation?.title ?: stringResource(R.string.app_name),
+                                    text = if (state.isGhostMode) {
+                                        stringResource(R.string.ghost_mode_title)
+                                    } else {
+                                        state.conversation?.title ?: stringResource(R.string.app_name)
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
@@ -403,6 +452,18 @@ fun ChatScreen(
                         }
                     },
                     actions = {
+                        IconButton(onClick = viewModel::toggleGhostMode) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = stringResource(R.string.ghost_mode_toggle),
+                                tint = when {
+                                    state.isGhostMode && isUncensored -> DarkwebCrimsonBright
+                                    state.isGhostMode -> MaterialTheme.colorScheme.primary
+                                    isUncensored -> DarkwebTextMuted
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                        }
                         IconButton(onClick = { showActivitySheet = true }) {
                             Icon(
                                 imageVector = Icons.Rounded.Terminal,
@@ -421,6 +482,33 @@ fun ChatScreen(
                         }
                     }
                 )
+                AnimatedVisibility(visible = state.isGhostMode) {
+                    Surface(
+                        color = if (isUncensored) DarkwebBlood.copy(alpha = 0.72f) else MaterialTheme.colorScheme.tertiaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.VisibilityOff,
+                                contentDescription = null,
+                                tint = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.ghost_mode_banner),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (isUncensored) Color.White else MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
                 if (isUncensored) {
                     HorizontalDivider(thickness = 1.dp, color = DarkwebBorder)
                     AnimatedVisibility(visible = state.queueStatusText != null) {
@@ -477,6 +565,17 @@ fun ChatScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 2.dp)
+                        )
+                    }
+
+                    // Slash-command `/` prompt templates picker
+                    AnimatedVisibility(visible = slashQuery != null) {
+                        SlashTemplatePopup(
+                            templates = matchingTemplates,
+                            isUncensored = isUncensored,
+                            onSelect = { tpl -> inputText = tpl.promptText },
+                            onDelete = { tpl -> viewModel.deletePromptTemplate(tpl.id) },
+                            onAddCustom = { showAddTemplateDialog = true }
                         )
                     }
 
@@ -640,11 +739,11 @@ fun ChatScreen(
                                                 }
                                             )
                                             DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.chat_attach_file)) },
-                                                leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
+                                                text = { Text(stringResource(R.string.chat_attach_file_or_pdf)) },
+                                                leadingIcon = { Icon(Icons.Rounded.PictureAsPdf, contentDescription = null) },
                                                 onClick = {
                                                     attachMenuExpanded = false
-                                                    filePickerLauncher.launch(arrayOf("text/*", "application/json", "*/*"))
+                                                    filePickerLauncher.launch(arrayOf("application/pdf", "text/*", "application/json", "*/*"))
                                                 }
                                             )
                                         }
@@ -782,7 +881,7 @@ fun ChatScreen(
                                 onValueChange = { inputText = it },
                                 placeholder = {
                                     Text(
-                                        text = stringResource(R.string.chat_input_placeholder),
+                                        text = stringResource(R.string.chat_input_placeholder_slash),
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -830,11 +929,11 @@ fun ChatScreen(
                                                 }
                                             )
                                             DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.chat_attach_file)) },
-                                                leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null) },
+                                                text = { Text(stringResource(R.string.chat_attach_file_or_pdf)) },
+                                                leadingIcon = { Icon(Icons.Rounded.PictureAsPdf, contentDescription = null) },
                                                 onClick = {
                                                     attachMenuExpanded = false
-                                                    filePickerLauncher.launch(arrayOf("text/*", "application/json", "*/*"))
+                                                    filePickerLauncher.launch(arrayOf("application/pdf", "text/*", "application/json", "*/*"))
                                                 }
                                             )
                                         }
@@ -1065,6 +1164,7 @@ fun ChatScreen(
                         isSpeaking = voiceState.speakingMessageId == msg.id,
                         onEditUserMessage = { editingMessage = msg },
                         onRegenerate = { viewModel.regenerateMessage(msg) },
+                        onSelectBranch = { targetIdx -> viewModel.selectMessageBranch(msg, targetIdx) },
                         onToggleSpeak = {
                             if (voiceState.speakingMessageId == msg.id) {
                                 voiceController.stopSpeaking()
@@ -1187,6 +1287,174 @@ fun ChatScreen(
             }
         )
     }
+
+    if (showAddTemplateDialog) {
+        AddPromptTemplateDialog(
+            onDismiss = { showAddTemplateDialog = false },
+            onSave = { cmd, title, body ->
+                viewModel.addPromptTemplate(cmd, title, body)
+                showAddTemplateDialog = false
+            }
+        )
+    }
+}
+
+@Composable
+private fun SlashTemplatePopup(
+    templates: List<PromptTemplate>,
+    isUncensored: Boolean,
+    onSelect: (PromptTemplate) -> Unit,
+    onDelete: (PromptTemplate) -> Unit,
+    onAddCustom: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(if (isUncensored) 8.dp else 18.dp),
+        color = if (isUncensored) DarkwebSurfaceLow else MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isUncensored) DarkwebCrimson.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant
+        ),
+        tonalElevation = 4.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 12.dp, vertical = 4.dp)
+            .heightIn(max = 220.dp)
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = stringResource(R.string.slash_templates_title),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.primary
+                )
+                TextButton(
+                    onClick = onAddCustom,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(R.string.slash_templates_new), style = MaterialTheme.typography.labelMedium)
+                }
+            }
+            if (templates.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.slash_templates_empty),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(8.dp)
+                )
+            } else {
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    items(templates, key = { it.id }) { tpl ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { onSelect(tpl) }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = tpl.normalizedCommand,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.primary
+                            )
+                            val isArabicLocale = LocalLocale.current.platformLocale.language == "ar"
+                            Text(
+                                text = if (isArabicLocale && tpl.titleAr.isNotBlank()) tpl.titleAr else tpl.title,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isUncensored) DarkwebTextPrimary else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (!tpl.isBuiltIn) {
+                                IconButton(
+                                    onClick = { onDelete(tpl) },
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = stringResource(R.string.action_delete),
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AddPromptTemplateDialog(
+    onDismiss: () -> Unit,
+    onSave: (command: String, title: String, content: String) -> Unit
+) {
+    var command by remember { mutableStateOf("/") }
+    var title by remember { mutableStateOf("") }
+    var content by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.slash_templates_add_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = command,
+                    onValueChange = { command = it },
+                    label = { Text(stringResource(R.string.slash_templates_cmd_label)) },
+                    placeholder = { Text("/email") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(stringResource(R.string.slash_templates_name_label)) },
+                    placeholder = { Text("Polish Email") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = content,
+                    onValueChange = { content = it },
+                    label = { Text(stringResource(R.string.slash_templates_prompt_label)) },
+                    placeholder = { Text("Rewrite the following email professionally:\n\n") },
+                    minLines = 3,
+                    maxLines = 6,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(command, title, content) },
+                enabled = command.trim().removePrefix("/").isNotBlank() && content.isNotBlank()
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
 }
 
 @Composable
@@ -1194,6 +1462,8 @@ private fun PendingAttachmentChip(
     attachment: MessageAttachment,
     onRemove: () -> Unit
 ) {
+    val isPdf = attachment.mimeType.equals("application/pdf", ignoreCase = true) ||
+        attachment.displayName.endsWith(".pdf", ignoreCase = true)
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -1214,10 +1484,10 @@ private fun PendingAttachmentChip(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Rounded.Description,
+                    imageVector = if (isPdf) Icons.Rounded.PictureAsPdf else Icons.Rounded.Description,
                     contentDescription = null,
                     modifier = Modifier.size(20.dp),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = if (isPdf) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                 )
             }
             Text(
@@ -1250,6 +1520,7 @@ private fun ChatMessageBubble(
     isSpeaking: Boolean,
     onEditUserMessage: () -> Unit,
     onRegenerate: () -> Unit,
+    onSelectBranch: (Int) -> Unit,
     onToggleSpeak: () -> Unit,
     onSaveAsMemory: () -> Unit,
     onApproveMemoryProposal: (proposalId: String, content: String, category: String) -> Unit,
@@ -1262,6 +1533,14 @@ private fun ChatMessageBubble(
     val isUser = message.role == MessageRole.USER
     var reasoningExpanded by remember(message.id) { mutableStateOf(false) }
     var toolsExpanded by remember(message.id) { mutableStateOf(false) }
+
+    val telemetryLabel = remember(message.latencyMs, message.tokensPerSecond, message.tokenCount) {
+        buildList {
+            message.latencyMs?.takeIf { it > 0L }?.let { add("${it}ms") }
+            message.tokensPerSecond?.takeIf { it > 0f }?.let { add(String.format(Locale.US, "%.1f tok/s", it)) }
+            message.tokenCount?.takeIf { it > 0 }?.let { add("$it tok") }
+        }.joinToString(" · ")
+    }
 
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -1444,13 +1723,15 @@ private fun ChatMessageBubble(
                                 ),
                                 color = if (isUser) DarkwebCrimsonBright else DarkwebCrimson
                             )
-                            if (!isUser && message.latencyMs != null && !message.isStreaming) {
+                            if (!isUser && telemetryLabel.isNotBlank()) {
                                 Text(
-                                    text = "[${message.latencyMs}ms]",
+                                    text = "[$telemetryLabel]",
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = FontFamily.Monospace
                                     ),
-                                    color = DarkwebTextMuted
+                                    color = DarkwebTextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -1472,6 +1753,8 @@ private fun ChatMessageBubble(
                                         .clip(RoundedCornerShape(16.dp))
                                 )
                             } else {
+                                val isPdf = att.mimeType.equals("application/pdf", ignoreCase = true) ||
+                                    att.displayName.endsWith(".pdf", ignoreCase = true)
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.surfaceContainerHigh
@@ -1482,8 +1765,9 @@ private fun ChatMessageBubble(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.Description,
+                                            imageVector = if (isPdf) Icons.Rounded.PictureAsPdf else Icons.Rounded.Description,
                                             contentDescription = null,
+                                            tint = if (isPdf) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Text(
@@ -1527,6 +1811,14 @@ private fun ChatMessageBubble(
                     )
                 }
 
+                if (message.isStreaming && !isUser && telemetryLabel.isNotBlank() && !isUncensored) {
+                    Text(
+                        text = telemetryLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
                 if (!message.isStreaming) {
                     val actionTint = if (isUncensored) {
                         Color.White
@@ -1539,16 +1831,54 @@ private fun ChatMessageBubble(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
-                        if (!isUser && !message.modelId.isNullOrBlank()) {
+                        if (!isUser && (!message.modelId.isNullOrBlank() || telemetryLabel.isNotBlank())) {
                             Text(
-                                text = buildString {
-                                    append(message.modelId)
-                                    message.latencyMs?.let { append(" · ${it}ms") }
-                                },
+                                text = buildList {
+                                    message.modelId?.takeIf { it.isNotBlank() }?.let { add(it) }
+                                    if (telemetryLabel.isNotBlank()) add(telemetryLabel)
+                                }.joinToString(" · "),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = if (isUncensored) Color.White.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f, fill = false)
                             )
+                        }
+                        if (!isUser && message.branchTotal > 1) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(0.dp)
+                            ) {
+                                IconButton(
+                                    onClick = { onSelectBranch(message.branchIndex - 1) },
+                                    enabled = !isStreaming && message.branchIndex > 0,
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronLeft,
+                                        contentDescription = stringResource(R.string.branch_previous),
+                                        tint = actionTint,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "${message.branchIndex + 1}/${message.branchTotal}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = actionTint
+                                )
+                                IconButton(
+                                    onClick = { onSelectBranch(message.branchIndex + 1) },
+                                    enabled = !isStreaming && message.branchIndex + 1 < message.branchTotal,
+                                    modifier = Modifier.size(26.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ChevronRight,
+                                        contentDescription = stringResource(R.string.branch_next),
+                                        tint = actionTint,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
+                            }
                         }
                         if (!isUser && message.content.isNotBlank()) {
                             IconButton(

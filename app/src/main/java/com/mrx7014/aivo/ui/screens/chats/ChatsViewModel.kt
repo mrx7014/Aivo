@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.mrx7014.aivo.core.preferences.AppPreferences
 import com.mrx7014.aivo.data.repository.ChatRepository
 import com.mrx7014.aivo.data.repository.ProviderRepository
+import com.mrx7014.aivo.domain.model.ChatFolder
 import com.mrx7014.aivo.domain.model.Conversation
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,6 +23,8 @@ import javax.inject.Inject
 
 data class ChatsUiState(
     val searchQuery: String = "",
+    val folders: List<ChatFolder> = emptyList(),
+    val selectedFolderId: String? = null,
     val pinned: List<Conversation> = emptyList(),
     val recent: List<Conversation> = emptyList(),
     val exportedShareText: Pair<String, String>? = null
@@ -36,11 +39,17 @@ class ChatsViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val searchQuery = MutableStateFlow("")
+    private val selectedFolderId = MutableStateFlow<String?>(null)
     private val pendingExport = MutableStateFlow<Pair<String, String>?>(null)
 
     private val uncensoredModeFlow = preferences.settingsFlow
         .map { it.uncensoredMode }
         .distinctUntilChanged()
+
+    private val foldersFlow = uncensoredModeFlow.flatMapLatest { uncensored ->
+        selectedFolderId.value = null
+        chatRepository.observeFolders(isUncensored = uncensored)
+    }
 
     private val conversationsFlow = combine(searchQuery, uncensoredModeFlow) { q, uncensored ->
         q to uncensored
@@ -50,13 +59,19 @@ class ChatsViewModel @Inject constructor(
 
     val uiState: StateFlow<ChatsUiState> = combine(
         searchQuery,
+        foldersFlow,
+        selectedFolderId,
         conversationsFlow,
         pendingExport
-    ) { query, all, export ->
+    ) { query, folders, activeFolder, all, export ->
+        val validFolder = activeFolder?.takeIf { id -> folders.any { it.id == id } }
+        val filtered = if (validFolder == null) all else all.filter { it.folderId == validFolder }
         ChatsUiState(
             searchQuery = query,
-            pinned = all.filter { it.isPinned },
-            recent = all.filter { !it.isPinned },
+            folders = folders,
+            selectedFolderId = validFolder,
+            pinned = filtered.filter { it.isPinned },
+            recent = filtered.filter { !it.isPinned },
             exportedShareText = export
         )
     }.stateIn(
@@ -69,6 +84,38 @@ class ChatsViewModel @Inject constructor(
         searchQuery.value = query
     }
 
+    fun selectFolder(folderId: String?) {
+        selectedFolderId.value = folderId
+    }
+
+    fun createFolder(name: String, colorHex: Long) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            val isUncensored = preferences.settingsFlow.first().uncensoredMode
+            chatRepository.createFolder(name = name, colorHex = colorHex, isUncensored = isUncensored)
+        }
+    }
+
+    fun renameFolder(folderId: String, name: String, colorHex: Long) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            chatRepository.renameFolder(folderId, name, colorHex)
+        }
+    }
+
+    fun deleteFolder(folderId: String) {
+        viewModelScope.launch {
+            if (selectedFolderId.value == folderId) selectedFolderId.value = null
+            chatRepository.deleteFolder(folderId)
+        }
+    }
+
+    fun assignFolder(conversationId: String, folderId: String?) {
+        viewModelScope.launch {
+            chatRepository.assignFolder(conversationId, folderId)
+        }
+    }
+
     fun createNewChat(defaultTitle: String, onCreated: (String) -> Unit) {
         viewModelScope.launch {
             val settings = preferences.settingsFlow.first()
@@ -79,6 +126,7 @@ class ChatsViewModel @Inject constructor(
                 providerId = if (settings.uncensoredMode) null else active?.id,
                 modelId = if (settings.uncensoredMode) settings.activeUncensoredModel.name else active?.defaultModel?.takeIf { it.isNotBlank() },
                 personaId = settings.activePersonaId,
+                folderId = selectedFolderId.value,
                 isUncensored = settings.uncensoredMode
             )
             onCreated(conv.id)

@@ -5,6 +5,8 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mrx7014.aivo.core.backup.BackupImportSummary
+import com.mrx7014.aivo.core.backup.EncryptedBackupManager
 import com.mrx7014.aivo.core.icons.AppIconManager
 import com.mrx7014.aivo.core.preferences.AppColorPalette
 import com.mrx7014.aivo.core.preferences.AppIconVariant
@@ -13,8 +15,10 @@ import com.mrx7014.aivo.core.preferences.SearchApiProvider
 import com.mrx7014.aivo.core.preferences.ThemeMode
 import com.mrx7014.aivo.core.preferences.UserSettings
 import com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
+import com.mrx7014.aivo.data.remote.DiscoveredLocalServer
 import com.mrx7014.aivo.data.remote.EndpointTestResult
 import com.mrx7014.aivo.data.remote.EndpointTester
+import com.mrx7014.aivo.data.remote.LocalNetworkScanner
 import com.mrx7014.aivo.data.repository.ProviderRepository
 import com.mrx7014.aivo.domain.model.ProviderConfig
 import com.mrx7014.aivo.domain.model.ProviderPreset
@@ -32,29 +36,45 @@ data class SettingsUiState(
     val providers: List<ProviderConfig> = emptyList(),
     val settings: UserSettings = UserSettings(),
     val checkingProviderIds: Set<String> = emptySet(),
+    val discoveredServers: List<DiscoveredLocalServer> = emptyList(),
+    val isScanningLan: Boolean = false,
+    val hasScannedLan: Boolean = false,
     val statusMessage: String? = null
+)
+
+private data class LanScanState(
+    val servers: List<DiscoveredLocalServer> = emptyList(),
+    val isScanning: Boolean = false,
+    val hasScanned: Boolean = false
 )
 
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val providerRepository: ProviderRepository,
     private val endpointTester: EndpointTester,
+    private val backupManager: EncryptedBackupManager,
+    private val localNetworkScanner: LocalNetworkScanner,
     private val preferences: AppPreferences
 ) : ViewModel() {
 
     private val checkingIds = MutableStateFlow<Set<String>>(emptySet())
+    private val lanState = MutableStateFlow(LanScanState())
     private val statusMsg = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<SettingsUiState> = combine(
         providerRepository.observeProviders(),
         preferences.settingsFlow,
         checkingIds,
+        lanState,
         statusMsg
-    ) { providers, settings, checking, msg ->
+    ) { providers, settings, checking, lan, msg ->
         SettingsUiState(
             providers = providers,
             settings = settings,
             checkingProviderIds = checking,
+            discoveredServers = lan.servers,
+            isScanningLan = lan.isScanning,
+            hasScannedLan = lan.hasScanned,
             statusMessage = msg
         )
     }.stateIn(
@@ -62,6 +82,39 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = SettingsUiState()
     )
+
+    fun scanLocalNetwork() {
+        if (lanState.value.isScanning) return
+        viewModelScope.launch {
+            lanState.update { it.copy(isScanning = true) }
+            try {
+                val found = localNetworkScanner.scan()
+                lanState.value = LanScanState(servers = found, isScanning = false, hasScanned = true)
+            } catch (_: Exception) {
+                lanState.update { it.copy(isScanning = false, hasScanned = true) }
+            }
+        }
+    }
+
+    fun exportEncryptedBackup(passphrase: String, onResult: (Result<ByteArray>) -> Unit) {
+        viewModelScope.launch {
+            onResult(backupManager.exportEncrypted(passphrase))
+        }
+    }
+
+    fun importEncryptedBackup(bytes: ByteArray, passphrase: String, onResult: (Result<BackupImportSummary>) -> Unit) {
+        viewModelScope.launch {
+            onResult(backupManager.importEncrypted(bytes, passphrase))
+        }
+    }
+
+    fun setUncensoredBiometricEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setUncensoredBiometricEnabled(enabled) }
+    }
+
+    fun setUncensoredAutoLockOnBackground(enabled: Boolean) {
+        viewModelScope.launch { preferences.setUncensoredAutoLockOnBackground(enabled) }
+    }
 
     fun testProviderConnection(
         existingProviderId: String?,

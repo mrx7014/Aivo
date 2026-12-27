@@ -81,12 +81,21 @@ data class FallbackNotice(
     val reason: String
 )
 
+data class ChatFolder(
+    val id: String,
+    val name: String,
+    val colorHex: Long = 0xFF00A896L,
+    val isUncensored: Boolean = false,
+    val createdAt: Long
+)
+
 data class Conversation(
     val id: String,
     val title: String,
     val providerId: String?,
     val modelId: String?,
     val personaId: String?,
+    val folderId: String? = null,
     val isPinned: Boolean = false,
     val isUncensored: Boolean = false,
     val createdAt: Long,
@@ -103,6 +112,11 @@ data class ChatMessage(
     val providerName: String? = null,
     val modelId: String? = null,
     val latencyMs: Long? = null,
+    val tokenCount: Int? = null,
+    val tokensPerSecond: Float? = null,
+    val branchGroupId: String? = null,
+    val branchIndex: Int = 0,
+    val branchTotal: Int = 1,
     val attachments: List<MessageAttachment> = emptyList(),
     val toolCalls: List<ToolCallRecord> = emptyList(),
     val termuxProposals: List<TermuxProposal> = emptyList(),

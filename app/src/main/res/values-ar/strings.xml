@@ -387,4 +387,113 @@
     <string name="security_q_favorite_food">ما هي أكلتك المفضلة دائماً؟</string>
     <string name="security_q_favorite_movie">ما هو فيلمك أو مسلسلك المفضل؟</string>
     <string name="security_q_dream_place">ما هو المكان الذي تحلم بزيارته في العالم؟</string>
+
+    <!-- v3.0.0: Code Preview & Markdown Images -->
+    <string name="action_preview">معاينة</string>
+    <string name="code_preview_title">معاينة حية</string>
+    <string name="code_preview_subtitle">معاينة معزولة أوفلاين (%1$s)</string>
+    <string name="code_preview_toggle_theme">تبديل مظهر المعاينة</string>
+    <string name="image_viewer_title">صورة</string>
+    <string name="image_viewer_fullscreen">ملء الشاشة</string>
+    <string name="image_viewer_load_failed">تعذر تحميل الصورة</string>
+    <string name="image_viewer_save">حفظ في المعرض</string>
+    <string name="image_viewer_saved">تم حفظ الصورة في المعرض</string>
+    <string name="image_viewer_save_failed">تعذر حفظ الصورة</string>
+    <string name="image_viewer_share">مشاركة الصورة</string>
+
+    <!-- v3.0.0: Top Models Leaderboard & Arena Compare -->
+    <string name="top_models_title">أفضل النماذج</string>
+    <string name="top_models_verified_date">فئات مجانية موثّقة · %1$s</string>
+    <string name="top_models_cat_all">الكل</string>
+    <string name="top_models_cat_coding">البرمجة</string>
+    <string name="top_models_cat_reasoning">التفكير</string>
+    <string name="top_models_cat_arabic">العربية</string>
+    <string name="top_models_cat_vision">الرؤية</string>
+    <string name="top_models_cat_fast">سريع</string>
+    <string name="top_models_try_chat">جرّب في الدردشة</string>
+    <string name="top_models_setup_provider">إعداد %1$s</string>
+
+    <string name="arena_title">ساحة المقارنة</string>
+    <string name="arena_open_button">المقارنة</string>
+    <string name="arena_short_label">قارن</string>
+    <string name="arena_banner_title">مقارنة نموذجين جنباً إلى جنب</string>
+    <string name="arena_banner_subtitle">أرسل نفس السؤال لنموذجين معاً، قارن السرعة (tok/s) مباشرة، وأكمل المحادثة مع الفائز.</string>
+    <string name="arena_launch_cta">قارن بين نموذجين</string>
+    <string name="arena_no_providers">أضف مزوداً واحداً على الأقل من الإعدادات لاستخدام ساحة المقارنة.</string>
+    <string name="arena_model_a">النموذج أ</string>
+    <string name="arena_model_b">النموذج ب</string>
+    <string name="arena_select_provider">اختر المزود</string>
+    <string name="provider_default_model">معرّف النموذج</string>
+    <string name="arena_prompt_hint">اكتب سؤالاً واحداً لاختبار النموذجين معاً…</string>
+    <string name="arena_compare_action">قارن</string>
+    <string name="arena_waiting_reply">بانتظار الرد…</string>
+    <string name="arena_continue_winner">أكمل الدردشة مع الفائز</string>
+
+    <!-- v3.0.0: Ghost Mode, Message Branching, Slash Templates & PDF -->
+    <string name="ghost_mode_title">دردشة شبحية</string>
+    <string name="ghost_mode_badge">شبح</string>
+    <string name="ghost_mode_toggle">تبديل الوضع الشبحي</string>
+    <string name="ghost_mode_new_chat">دردشة شبحية مؤقتة</string>
+    <string name="ghost_mode_banner">الوضع الشبحي مُفعّل — تُحفظ في الذاكرة المؤقتة فقط ولا يُكتب أي شيء في التخزين.</string>
+    <string name="branch_previous">النسخة السابقة</string>
+    <string name="branch_next">النسخة التالية</string>
+    <string name="chat_attach_file_or_pdf">إرفاق PDF أو ملف نصي</string>
+    <string name="chat_input_placeholder_slash">اكتب رسالة أو / للقوالب الجاهزة…</string>
+
+    <string name="slash_templates_title">قوالب الأوامر</string>
+    <string name="slash_templates_new">مخصص</string>
+    <string name="slash_templates_empty">لا يوجد قالب مطابق. اضغط مخصص لإنشاء قالب جديد.</string>
+    <string name="slash_templates_add_title">قالب أمر جديد</string>
+    <string name="slash_templates_cmd_label">الأمر (مثل /email)</string>
+    <string name="slash_templates_name_label">الاسم</string>
+    <string name="slash_templates_prompt_label">نص القالب</string>
+
+    <!-- v3.0.0: Chat Folders -->
+    <string name="folder_all">الكل</string>
+    <string name="folder_new">مجلد جديد</string>
+    <string name="folder_none">بدون مجلد</string>
+    <string name="folder_create_title">إنشاء مجلد</string>
+    <string name="folder_edit_title">تعديل المجلد</string>
+    <string name="folder_name_label">اسم المجلد</string>
+    <string name="folder_move_action">نقل إلى مجلد</string>
+    <string name="folder_move_title">اختر مجلداً</string>
+
+    <!-- v3.0.0: Biometric Lock, Auto-Lock & Quick Wipe -->
+    <string name="uncensored_biometric_toggle">فتح بالبصمة أو الوجه</string>
+    <string name="uncensored_autolock_toggle">قفل تلقائي عند الخروج من التطبيق</string>
+    <string name="uncensored_biometric_unlock_btn">فتح بالبصمة</string>
+    <string name="uncensored_biometric_prompt_title">فتح Aivo Dark</string>
+    <string name="uncensored_biometric_prompt_subtitle">تحقق من هويتك لفتح قسم Uncensored</string>
+    <string name="uncensored_quick_wipe_btn">مسح فوري لمحادثات Aivo Dark</string>
+    <string name="uncensored_quick_wipe_title">مسح كل محادثات Aivo Dark؟</string>
+    <string name="uncensored_quick_wipe_body">سيتم حذف جميع المحادثات والمجلدات داخل وضع Aivo Dark نهائياً. المحادثات العادية لن تتأثر.</string>
+    <string name="uncensored_quick_wipe_confirm">مسح الآن</string>
+    <string name="uncensored_quick_wipe_done">تم مسح %1$d محادثة من Aivo Dark</string>
+
+    <!-- v3.0.0: Encrypted Backup (.aivo-backup) & Local LAN Discovery -->
+    <string name="backup_section_title">نسخ احتياطي مشفّر محلي</string>
+    <string name="backup_section_subtitle">تشفير AES-256-GCM للمحادثات والمجلدات والذكريات. لا يتم تصدير مفاتيح API أو كلمات المرور أبداً.</string>
+    <string name="backup_export_btn">تصدير</string>
+    <string name="backup_import_btn">استعادة</string>
+    <string name="backup_export_dialog_title">تشفير النسخة الاحتياطية</string>
+    <string name="backup_import_dialog_title">استعادة نسخة مشفّرة</string>
+    <string name="backup_export_dialog_note">اختر كلمة سر قوية (6 أحرف على الأقل) لتشفير ملف .aivo-backup.</string>
+    <string name="backup_import_dialog_note">أدخل كلمة السر التي استخدمتها عند إنشاء ملف .aivo-backup.</string>
+    <string name="backup_passphrase_label">كلمة سر النسخة الاحتياطية</string>
+    <string name="backup_export_success">تم حفظ النسخة الاحتياطية المشفّرة</string>
+    <string name="backup_export_failed">تعذر تصدير النسخة الاحتياطية</string>
+    <string name="backup_import_failed">تعذر قراءة ملف النسخة الاحتياطية</string>
+    <string name="backup_import_wrong_password">كلمة سر خاطئة أو ملف تالف</string>
+    <string name="backup_import_success">تمت استعادة %1$d محادثة و%2$d رسالة و%3$d مجلد</string>
+
+    <string name="lan_scan_button">بحث تلقائي على الشبكة (Ollama / LM Studio)</string>
+    <string name="lan_scan_scanning">جارٍ البحث على شبكة Wi-Fi عن خوادم AI محلية…</string>
+    <string name="lan_scan_found_title">تم العثور على %1$d خادم AI محلي</string>
+    <string name="lan_scan_add_action">إضافة</string>
+    <string name="lan_scan_none_found">لم يتم العثور على خوادم Ollama أو LM Studio أو llama.cpp أو vLLM على هذه الشبكة.</string>
+
+    <!-- v3.0.0: Android Share Target & Quick Settings Tile -->
+    <string name="share_ask_aivo">اسأل Aivo</string>
+    <string name="quick_tile_label">اسأل Aivo</string>
+    <string name="quick_tile_subtitle">محادثة AI جديدة</string>
 </resources>

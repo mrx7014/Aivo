@@ -1,7 +1,11 @@
 package com.mrx7014.aivo.ui.screens.settings
 
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,15 +34,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Visibility
@@ -80,6 +88,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -99,6 +108,7 @@ import com.mrx7014.aivo.core.preferences.AppColorPalette
 import com.mrx7014.aivo.core.preferences.AppIconVariant
 import com.mrx7014.aivo.core.preferences.SearchApiProvider
 import com.mrx7014.aivo.core.preferences.ThemeMode
+import com.mrx7014.aivo.data.remote.DiscoveredLocalServer
 import com.mrx7014.aivo.data.remote.EndpointTestResult
 import com.mrx7014.aivo.domain.model.HealthStatus
 import com.mrx7014.aivo.domain.model.ProviderConfig
@@ -128,11 +138,52 @@ fun SettingsScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isUncensored = LocalUncensoredMode.current
     val context = LocalContext.current
+    val resources = LocalResources.current
 
     var editingProvider by remember { mutableStateOf<ProviderConfig?>(null) }
+    var prefillLanServer by remember { mutableStateOf<DiscoveredLocalServer?>(null) }
     var showProviderDialog by remember { mutableStateOf(false) }
     var presetForNewProvider by remember { mutableStateOf(ProviderPreset.OPENROUTER) }
     var showUncensoredPasswordDialog by remember { mutableStateOf(false) }
+
+    // Encrypted Backup (.aivo-backup) state & SAF launchers
+    var showBackupExportDialog by remember { mutableStateOf(false) }
+    var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream")
+    ) { uri: Uri? ->
+        val bytes = pendingExportBytes
+        pendingExportBytes = null
+        if (uri != null && bytes != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                true
+            }.getOrDefault(false)
+            Toast.makeText(
+                context,
+                if (ok) resources.getString(R.string.backup_export_success)
+                else resources.getString(R.string.backup_export_failed),
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            if (bytes != null && bytes.isNotEmpty()) {
+                pendingImportBytes = bytes
+            } else {
+                Toast.makeText(context, resources.getString(R.string.backup_import_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val termuxInstalled = remember(context) {
         try {
@@ -185,6 +236,7 @@ fun SettingsScreen(
                         FilledTonalButton(
                             onClick = {
                                 editingProvider = null
+                                prefillLanServer = null
                                 presetForNewProvider = ProviderPreset.OPENROUTER
                                 showProviderDialog = true
                             },
@@ -282,6 +334,7 @@ fun SettingsScreen(
                             AssistChip(
                                 onClick = {
                                     editingProvider = null
+                                    prefillLanServer = null
                                     presetForNewProvider = preset
                                     showProviderDialog = true
                                 },
@@ -294,6 +347,94 @@ fun SettingsScreen(
                                 label = { Text(preset.displayName) }
                             )
                         }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Local Network Auto-Discovery (Ollama / LM Studio / llama.cpp / vLLM)
+                    OutlinedButton(
+                        onClick = viewModel::scanLocalNetwork,
+                        enabled = !state.isScanningLan,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (state.isScanningLan) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.lan_scan_scanning))
+                        } else {
+                            Icon(Icons.Rounded.Lan, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.lan_scan_button))
+                        }
+                    }
+
+                    if (state.discoveredServers.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Card(
+                            shape = RoundedCornerShape(20.dp),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f))
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.lan_scan_found_title, state.discoveredServers.size),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                state.discoveredServers.forEach { srv ->
+                                    Surface(
+                                        shape = RoundedCornerShape(14.dp),
+                                        color = MaterialTheme.colorScheme.surface,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = srv.displayName,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                                Text(
+                                                    text = srv.baseUrl + (srv.models.firstOrNull()?.let { " · $it" }.orEmpty()),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    editingProvider = null
+                                                    prefillLanServer = srv
+                                                    presetForNewProvider = ProviderPreset.CUSTOM
+                                                    showProviderDialog = true
+                                                },
+                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                            ) {
+                                                Text(stringResource(R.string.lan_scan_add_action))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (state.hasScannedLan && !state.isScanningLan) {
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.lan_scan_none_found),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 
@@ -333,6 +474,7 @@ fun SettingsScreen(
                             onCheckHealth = { viewModel.checkProviderHealth(provider.id) },
                             onEdit = {
                                 editingProvider = provider
+                                prefillLanServer = null
                                 presetForNewProvider = provider.preset
                                 showProviderDialog = true
                             },
@@ -650,7 +792,7 @@ fun SettingsScreen(
                 }
             }
 
-            // Memory & Privacy
+            // Memory, Privacy & Encrypted Backup (.aivo-backup)
             item {
                 SectionHeader(title = stringResource(R.string.settings_section_memory))
                 Spacer(modifier = Modifier.height(10.dp))
@@ -674,6 +816,52 @@ fun SettingsScreen(
                                 Text(stringResource(R.string.settings_manage_memories))
                             }
                         }
+                        HorizontalDivider()
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Backup,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = stringResource(R.string.backup_section_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = stringResource(R.string.backup_section_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = { showBackupExportDialog = true },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.backup_export_btn))
+                            }
+                            OutlinedButton(
+                                onClick = { importBackupLauncher.launch(arrayOf("*/*")) },
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.backup_import_btn))
+                            }
+                        }
+                        HorizontalDivider()
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.Top
@@ -764,10 +952,64 @@ fun SettingsScreen(
         }
     }
 
+    if (showBackupExportDialog) {
+        BackupPassphraseDialog(
+            isExport = true,
+            onDismiss = { showBackupExportDialog = false },
+            onConfirm = { passphrase ->
+                showBackupExportDialog = false
+                viewModel.exportEncryptedBackup(passphrase) { res ->
+                    res.fold(
+                        onSuccess = { bytes ->
+                            pendingExportBytes = bytes
+                            exportBackupLauncher.launch("aivo_backup_${System.currentTimeMillis()}.aivo-backup")
+                        },
+                        onFailure = {
+                            Toast.makeText(context, resources.getString(R.string.backup_export_failed), Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                }
+            }
+        )
+    }
+
+    pendingImportBytes?.let { rawBytes ->
+        BackupPassphraseDialog(
+            isExport = false,
+            onDismiss = { pendingImportBytes = null },
+            onConfirm = { passphrase ->
+                pendingImportBytes = null
+                viewModel.importEncryptedBackup(rawBytes, passphrase) { res ->
+                    res.fold(
+                        onSuccess = { summary ->
+                            Toast.makeText(
+                                context,
+                                resources.getString(
+                                    R.string.backup_import_success,
+                                    summary.conversationsCount,
+                                    summary.messagesCount,
+                                    summary.foldersCount
+                                ),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        },
+                        onFailure = {
+                            Toast.makeText(context, resources.getString(R.string.backup_import_wrong_password), Toast.LENGTH_LONG).show()
+                        }
+                    )
+                }
+            }
+        )
+    }
+
     if (showUncensoredPasswordDialog) {
         UncensoredPasswordDialog(
             hasExistingPassword = state.settings.hasUncensoredPassword,
             savedQuestionId = state.settings.uncensoredRecoveryQuestionId,
+            biometricEnabled = state.settings.uncensoredBiometricEnabled,
+            autoLockOnBackground = state.settings.uncensoredAutoLockOnBackground,
+            onToggleBiometric = viewModel::setUncensoredBiometricEnabled,
+            onToggleAutoLock = viewModel::setUncensoredAutoLockOnBackground,
             onVerifyCurrent = { candidate, cb -> viewModel.verifyUncensoredPassword(candidate, cb) },
             onResetWithAnswer = { answer, newPass, cb ->
                 viewModel.resetUncensoredPasswordWithAnswer(answer, newPass) { ok ->
@@ -788,11 +1030,24 @@ fun SettingsScreen(
     }
 
     if (showProviderDialog && !isUncensored) {
+        val initialProvider = editingProvider ?: prefillLanServer?.let { srv ->
+            ProviderConfig(
+                id = "",
+                name = srv.displayName,
+                preset = ProviderPreset.CUSTOM,
+                baseUrl = srv.baseUrl,
+                defaultModel = srv.models.firstOrNull().orEmpty(),
+                hasApiKey = false
+            )
+        }
         ProviderEditorDialog(
-            initial = editingProvider,
+            initial = initialProvider,
             initialPreset = presetForNewProvider,
             defaultPriority = state.providers.size,
-            onDismiss = { showProviderDialog = false },
+            onDismiss = {
+                showProviderDialog = false
+                prefillLanServer = null
+            },
             onTest = { preset, rawUrl, modelId, apiKeyInput, apiKeyTouched, customName, cb ->
                 viewModel.testProviderConnection(
                     existingProviderId = editingProvider?.id,
@@ -818,9 +1073,88 @@ fun SettingsScreen(
                     setAsActive = editingProvider == null && state.providers.isEmpty()
                 )
                 showProviderDialog = false
+                prefillLanServer = null
             }
         )
     }
+}
+
+@Composable
+private fun BackupPassphraseDialog(
+    isExport: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (String) -> Unit
+) {
+    var passphrase by remember { mutableStateOf("") }
+    var confirmPass by remember { mutableStateOf("") }
+    var showPass by remember { mutableStateOf(false) }
+
+    val valid = if (isExport) {
+        passphrase.length >= 6 && passphrase == confirmPass
+    } else {
+        passphrase.isNotBlank()
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (isExport) R.string.backup_export_dialog_title else R.string.backup_import_dialog_title
+                )
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = stringResource(
+                        if (isExport) R.string.backup_export_dialog_note else R.string.backup_import_dialog_note
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedTextField(
+                    value = passphrase,
+                    onValueChange = { passphrase = it },
+                    label = { Text(stringResource(R.string.backup_passphrase_label)) },
+                    singleLine = true,
+                    visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showPass = !showPass }) {
+                            Icon(
+                                imageVector = if (showPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = null
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (isExport) {
+                    OutlinedTextField(
+                        value = confirmPass,
+                        onValueChange = { confirmPass = it },
+                        label = { Text(stringResource(R.string.uncensored_pass_confirm_label)) },
+                        singleLine = true,
+                        visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(passphrase) },
+                enabled = valid
+            ) {
+                Text(stringResource(if (isExport) R.string.backup_export_btn else R.string.backup_import_btn))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
 }
 
 @Composable
@@ -1329,8 +1663,8 @@ private fun DisplayScalingCard(
     onFontScaleChange: (Float) -> Unit,
     onApplyDpiScale: (Float) -> Unit
 ) {
-    val context = LocalContext.current
-    val baseDeviceDpi = remember(context) { context.resources.displayMetrics.densityDpi }
+    val resources = LocalResources.current
+    val baseDeviceDpi = remember(resources) { resources.displayMetrics.densityDpi }
 
     val fontSliderState = remember {
         SliderState(

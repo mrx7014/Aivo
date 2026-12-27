@@ -26,13 +26,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import android.widget.Toast
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Fingerprint
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lock
@@ -78,6 +81,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
@@ -94,6 +98,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.crypto.BiometricAuthHelper
 import com.mrx7014.aivo.core.crypto.SecurityQuestion
 import com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
 import com.mrx7014.aivo.core.preferences.UncensoredModel
@@ -130,6 +135,7 @@ fun UncensoredScreen(
     if (settings.hasUncensoredPassword && !isUnlocked) {
         UncensoredLockGate(
             recoveryQuestion = SecurityQuestion.fromId(settings.uncensoredRecoveryQuestionId),
+            biometricEnabled = settings.uncensoredBiometricEnabled,
             isUncensored = isUncensored,
             extraBottomPadding = extraBottomPadding,
             onVerifyPassword = { pass, cb -> viewModel.verifyPassword(pass, cb) },
@@ -145,6 +151,7 @@ fun UncensoredScreen(
     var editingModel by remember { mutableStateOf<UncensoredModel?>(null) }
     var infoModel by remember { mutableStateOf<UncensoredModel?>(null) }
     var deletingModel by remember { mutableStateOf<UncensoredModel?>(null) }
+    var showQuickWipeDialog by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = if (isUncensored) Color.Transparent else MaterialTheme.colorScheme.background,
@@ -259,7 +266,7 @@ fun UncensoredScreen(
                 )
             }
 
-            // Bottom caution notice (no hardcoded .space URL) & PII scrubber toggle (Web Remote removed)
+            // Bottom caution notice (no hardcoded .space URL), PII scrubber & Quick Wipe Aivo Dark Chats
             item(key = "uncensored_options") {
                 Card(
                     shape = RoundedCornerShape(if (isUncensored) 8.dp else 22.dp),
@@ -330,10 +337,64 @@ fun UncensoredScreen(
                                 )
                             }
                         }
+
+                        HorizontalDivider(color = DarkwebBorder)
+                        OutlinedButton(
+                            onClick = { showQuickWipeDialog = true },
+                            border = BorderStroke(1.dp, DarkwebCrimson),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = DarkwebCrimsonBright),
+                            shape = RoundedCornerShape(if (isUncensored) 6.dp else 14.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteForever,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.uncensored_quick_wipe_btn),
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
             }
         }
+    }
+
+    if (showQuickWipeDialog) {
+        val resources = LocalResources.current
+        AlertDialog(
+            onDismissRequest = { showQuickWipeDialog = false },
+            title = { Text(stringResource(R.string.uncensored_quick_wipe_title)) },
+            text = { Text(stringResource(R.string.uncensored_quick_wipe_body)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.wipeUncensoredChats { count ->
+                            Toast.makeText(
+                                context,
+                                resources.getString(R.string.uncensored_quick_wipe_done, count),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        showQuickWipeDialog = false
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    )
+                ) {
+                    Text(stringResource(R.string.uncensored_quick_wipe_confirm))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showQuickWipeDialog = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     if (showAddDialog) {
@@ -1118,12 +1179,21 @@ private fun UncensoredModelInfoDialog(
 @Composable
 private fun UncensoredLockGate(
     recoveryQuestion: SecurityQuestion,
+    biometricEnabled: Boolean,
     isUncensored: Boolean,
     extraBottomPadding: Dp,
     onVerifyPassword: (String, (Boolean) -> Unit) -> Unit,
     onResetWithAnswer: (answer: String, newPassword: String, (Boolean) -> Unit) -> Unit,
     onUnlocked: () -> Unit
 ) {
+    val context = LocalContext.current
+    val canBiometric = remember(context, biometricEnabled) {
+        biometricEnabled && BiometricAuthHelper.canAuthenticate(context)
+    }
+    val bioTitle = stringResource(R.string.uncensored_biometric_prompt_title)
+    val bioSubtitle = stringResource(R.string.uncensored_biometric_prompt_subtitle)
+    val bioCancel = stringResource(R.string.action_cancel)
+
     var passwordInput by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
     var wrongPassword by remember { mutableStateOf(false) }
@@ -1275,6 +1345,40 @@ private fun UncensoredLockGate(
                                 text = stringResource(R.string.uncensored_unlock_action),
                                 fontWeight = FontWeight.Bold
                             )
+                        }
+
+                        if (canBiometric) {
+                            OutlinedButton(
+                                onClick = {
+                                    BiometricAuthHelper.authenticate(
+                                        context = context,
+                                        title = bioTitle,
+                                        subtitle = bioSubtitle,
+                                        negativeButtonText = bioCancel,
+                                        onSuccess = onUnlocked,
+                                        onError = { err ->
+                                            Toast.makeText(context, err, Toast.LENGTH_SHORT).show()
+                                        }
+                                    )
+                                },
+                                border = BorderStroke(1.dp, DarkwebCrimson),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = DarkwebCrimsonBright),
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(46.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Fingerprint,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = stringResource(R.string.uncensored_biometric_unlock_btn),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
 
                         TextButton(

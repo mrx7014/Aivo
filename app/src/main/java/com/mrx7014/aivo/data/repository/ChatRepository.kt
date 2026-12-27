@@ -7,10 +7,12 @@ import com.mrx7014.aivo.core.preferences.UncensoredApiMode
 import com.mrx7014.aivo.core.preferences.UncensoredModel
 import com.mrx7014.aivo.core.preferences.UncensoredModelsDefaults
 import com.mrx7014.aivo.data.local.dao.ConversationDao
+import com.mrx7014.aivo.data.local.dao.FolderDao
 import com.mrx7014.aivo.data.local.dao.MemoryDao
 import com.mrx7014.aivo.data.local.dao.MessageDao
 import com.mrx7014.aivo.data.local.dao.PersonaDao
 import com.mrx7014.aivo.data.local.entity.ConversationEntity
+import com.mrx7014.aivo.data.local.entity.FolderEntity
 import com.mrx7014.aivo.data.local.entity.MessageEntity
 import com.mrx7014.aivo.data.remote.ChatStreamEvent
 import com.mrx7014.aivo.data.remote.EndpointTester
@@ -25,6 +27,7 @@ import com.mrx7014.aivo.data.remote.dto.UncensoredChatRequestDto
 import com.mrx7014.aivo.domain.model.ActivityEventType
 import com.mrx7014.aivo.domain.model.AllowedTool
 import com.mrx7014.aivo.domain.model.AttachmentType
+import com.mrx7014.aivo.domain.model.ChatFolder
 import com.mrx7014.aivo.domain.model.ChatMessage
 import com.mrx7014.aivo.domain.model.Conversation
 import com.mrx7014.aivo.domain.model.FallbackNotice
@@ -52,6 +55,7 @@ import kotlinx.serialization.json.put
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.max
 
 data class ToolExecutionOutcome(
     val toolCallId: String,
@@ -62,6 +66,23 @@ data class ToolExecutionOutcome(
     val memoryProposal: MemoryProposal? = null
 )
 
+data class BranchSlot(
+    val branchGroupId: String,
+    val branchIndex: Int,
+    val createdAt: Long
+)
+
+data class ArenaStreamResult(
+    val providerName: String,
+    val modelId: String,
+    val content: String,
+    val reasoning: String? = null,
+    val latencyMs: Long = 0L,
+    val tokenCount: Int? = null,
+    val tokensPerSecond: Float? = null,
+    val isError: Boolean = false
+)
+
 typealias ToolCallHandler = suspend (
     call: ToolCallAccumulator.AccumulatedToolCall,
     conversationId: String
@@ -69,6 +90,7 @@ typealias ToolCallHandler = suspend (
 
 @Singleton
 class ChatRepository @Inject constructor(
+    private val folderDao: FolderDao,
     private val conversationDao: ConversationDao,
     private val messageDao: MessageDao,
     private val personaDao: PersonaDao,
@@ -81,6 +103,46 @@ class ChatRepository @Inject constructor(
     private val activityLog: ActivityLogStore,
     private val json: Json
 ) {
+    fun observeFolders(isUncensored: Boolean = false): Flow<List<ChatFolder>> =
+        folderDao.observeAll(isUncensored).map { list -> list.map { it.toDomain() } }
+
+    suspend fun createFolder(
+        name: String,
+        colorHex: Long = 0xFF00A896L,
+        isUncensored: Boolean = false
+    ): ChatFolder {
+        val entity = FolderEntity(
+            id = "fld-${UUID.randomUUID()}",
+            name = name.trim(),
+            colorHex = colorHex,
+            isUncensored = isUncensored,
+            createdAt = System.currentTimeMillis()
+        )
+        folderDao.upsert(entity)
+        return entity.toDomain()
+    }
+
+    suspend fun renameFolder(folderId: String, name: String, colorHex: Long) {
+        if (name.isNotBlank()) {
+            folderDao.update(folderId, name.trim(), colorHex)
+        }
+    }
+
+    suspend fun deleteFolder(folderId: String) {
+        conversationDao.clearFolder(folderId)
+        folderDao.deleteById(folderId)
+    }
+
+    suspend fun assignFolder(conversationId: String, folderId: String?) {
+        conversationDao.setFolder(conversationId, folderId)
+    }
+
+    suspend fun wipeUncensoredData(): Int {
+        val deletedCount = conversationDao.deleteAllByUncensored(isUncensored = true)
+        folderDao.deleteAllByUncensored(isUncensored = true)
+        return deletedCount
+    }
+
     fun observeConversations(query: String = "", isUncensored: Boolean = false): Flow<List<Conversation>> {
         val source = if (query.isBlank()) {
             conversationDao.observeAll(isUncensored)
@@ -93,8 +155,23 @@ class ChatRepository @Inject constructor(
     fun observeConversation(id: String): Flow<Conversation?> =
         conversationDao.observeById(id).map { it?.toDomain() }
 
+    /**
+     * Groups versioned messages by `branchGroupId` so the UI displays the active branch
+     * along with `branchIndex` and `branchTotal` for `< 2/3 >` version switching.
+     */
     fun observeMessages(conversationId: String): Flow<List<ChatMessage>> =
-        messageDao.observeForConversation(conversationId).map { list -> list.map { it.toDomain() } }
+        messageDao.observeForConversation(conversationId).map { all ->
+            val grouped = LinkedHashMap<String, MutableList<MessageEntity>>()
+            for (entity in all) {
+                val key = entity.branchGroupId?.takeIf { it.isNotBlank() } ?: entity.id
+                grouped.getOrPut(key) { mutableListOf() }.add(entity)
+            }
+            grouped.values.map { versions ->
+                val sorted = versions.sortedBy { it.branchIndex }
+                val active = sorted.lastOrNull { it.isSelectedBranch } ?: sorted.last()
+                active.toDomain(branchTotal = sorted.size)
+            }.sortedBy { it.createdAt }
+        }
 
     suspend fun getConversation(id: String): Conversation? = conversationDao.getById(id)?.toDomain()
 
@@ -106,6 +183,7 @@ class ChatRepository @Inject constructor(
         providerId: String?,
         modelId: String?,
         personaId: String?,
+        folderId: String? = null,
         isUncensored: Boolean = false
     ): Conversation {
         val now = System.currentTimeMillis()
@@ -115,6 +193,7 @@ class ChatRepository @Inject constructor(
             providerId = providerId,
             modelId = modelId,
             personaId = personaId,
+            folderId = folderId,
             isPinned = false,
             isUncensored = isUncensored,
             createdAt = now,
@@ -155,6 +234,30 @@ class ChatRepository @Inject constructor(
         }
     }
 
+    /**
+     * Prepares a non-destructive branch slot for Regenerate so previous assistant replies
+     * remain accessible via `< 1/N >` version arrows instead of being deleted.
+     */
+    suspend fun prepareBranchForRegenerate(existingMessage: ChatMessage): BranchSlot {
+        val convId = existingMessage.conversationId
+        val groupId = existingMessage.branchGroupId?.takeIf { it.isNotBlank() } ?: existingMessage.id
+        if (existingMessage.branchGroupId.isNullOrBlank()) {
+            messageDao.setBranchGroupId(existingMessage.id, groupId)
+        }
+        val maxIdx = messageDao.getMaxBranchIndex(convId, groupId).coerceAtLeast(existingMessage.branchIndex)
+        messageDao.deselectBranchGroup(convId, groupId)
+        return BranchSlot(
+            branchGroupId = groupId,
+            branchIndex = maxIdx + 1,
+            createdAt = existingMessage.createdAt
+        )
+    }
+
+    suspend fun selectMessageBranch(conversationId: String, branchGroupId: String, branchIndex: Int) {
+        messageDao.deselectBranchGroup(conversationId, branchGroupId)
+        messageDao.selectBranch(conversationId, branchGroupId, branchIndex)
+    }
+
     suspend fun deleteMessagesAfter(conversationId: String, timestamp: Long) {
         messageDao.deleteAfter(conversationId, timestamp)
     }
@@ -191,6 +294,7 @@ class ChatRepository @Inject constructor(
 
     /**
      * Streams a completion with automatic provider fallback, optional multi-turn tool calling,
+     * token/speed telemetry, optional branching, optional Ghost (zero-DB) execution,
      * and full Activity bottom-sheet instrumentation. Never logs API keys.
      */
     suspend fun streamAssistantReply(
@@ -202,11 +306,16 @@ class ChatRepository @Inject constructor(
         enableThinking: Boolean = false,
         toolDefinitions: List<ToolDefinitionDto> = emptyList(),
         toolCallHandler: ToolCallHandler? = null,
+        persistToDb: Boolean = true,
+        inMemoryHistory: List<ChatMessage>? = null,
+        branchSlot: BranchSlot? = null,
         onPartialUpdate: suspend (ChatMessage) -> Unit
     ): ChatMessage {
         val chain = providerRepository.buildFallbackChain(primaryProviderId, requestedModelId)
         val assistantMsgId = UUID.randomUUID().toString()
-        val createdAt = System.currentTimeMillis()
+        val createdAt = branchSlot?.createdAt ?: System.currentTimeMillis()
+        val resolvedBranchGroupId = branchSlot?.branchGroupId ?: assistantMsgId
+        val resolvedBranchIndex = branchSlot?.branchIndex ?: 0
 
         if (chain.isEmpty()) {
             val errorMsg = ChatMessage(
@@ -214,17 +323,23 @@ class ChatRepository @Inject constructor(
                 conversationId = conversationId,
                 role = MessageRole.ASSISTANT,
                 content = "No provider or model configured. Open Settings to add an OpenAI-compatible provider.",
+                branchGroupId = resolvedBranchGroupId,
+                branchIndex = resolvedBranchIndex,
                 isError = true,
                 createdAt = createdAt
             )
-            saveMessage(errorMsg)
+            if (persistToDb) saveMessage(errorMsg)
             return errorMsg
         }
 
-        val activeMemories = memoryDao.getEnabled().map {
-            MemoryEntry(it.id, it.content, it.category, it.isEnabled, it.createdAt, it.updatedAt)
+        val activeMemories = if (persistToDb) {
+            memoryDao.getEnabled().map {
+                MemoryEntry(it.id, it.content, it.category, it.isEnabled, it.createdAt, it.updatedAt)
+            }
+        } else {
+            emptyList()
         }
-        val historyMessages = getMessages(conversationId)
+        val historyMessages = (inMemoryHistory ?: getMessages(conversationId))
             .filter { it.role == MessageRole.USER || it.role == MessageRole.ASSISTANT }
             .filter { !it.isError }
 
@@ -281,6 +396,8 @@ class ChatRepository @Inject constructor(
         val collectedToolRecords = mutableListOf<ToolCallRecord>()
         val collectedTermuxProposals = mutableListOf<TermuxProposal>()
         val collectedMemoryProposals = mutableListOf<MemoryProposal>()
+        val streamStartMs = System.currentTimeMillis()
+        var reportedCompletionTokens: Int? = null
 
         var activeChainIndex = 0
         var fallbackNotice: FallbackNotice? = null
@@ -354,6 +471,8 @@ class ChatRepository @Inject constructor(
                             is ChatStreamEvent.ReasoningDelta -> {
                                 roundReasoning.append(event.text)
                                 collectedReasoning.append(event.text)
+                                val elapsed = max(1L, System.currentTimeMillis() - streamStartMs)
+                                val estTokens = estimateTokens(collectedContent.toString()) + estimateTokens(collectedReasoning.toString())
                                 onPartialUpdate(
                                     ChatMessage(
                                         id = assistantMsgId,
@@ -363,6 +482,11 @@ class ChatRepository @Inject constructor(
                                         reasoning = collectedReasoning.toString(),
                                         providerName = cfg.name,
                                         modelId = modelId,
+                                        latencyMs = elapsed,
+                                        tokenCount = estTokens,
+                                        tokensPerSecond = computeTokensPerSecond(estTokens, elapsed),
+                                        branchGroupId = resolvedBranchGroupId,
+                                        branchIndex = resolvedBranchIndex,
                                         toolCalls = collectedToolRecords.toList(),
                                         termuxProposals = collectedTermuxProposals.toList(),
                                         memoryProposals = collectedMemoryProposals.toList(),
@@ -376,6 +500,8 @@ class ChatRepository @Inject constructor(
                                 receivedVisibleContentThisAttempt = true
                                 roundContent.append(event.text)
                                 collectedContent.append(event.text)
+                                val elapsed = max(1L, System.currentTimeMillis() - streamStartMs)
+                                val estTokens = estimateTokens(collectedContent.toString()) + estimateTokens(collectedReasoning.toString())
                                 onPartialUpdate(
                                     ChatMessage(
                                         id = assistantMsgId,
@@ -385,6 +511,11 @@ class ChatRepository @Inject constructor(
                                         reasoning = collectedReasoning.toString().ifBlank { null },
                                         providerName = cfg.name,
                                         modelId = modelId,
+                                        latencyMs = elapsed,
+                                        tokenCount = estTokens,
+                                        tokensPerSecond = computeTokensPerSecond(estTokens, elapsed),
+                                        branchGroupId = resolvedBranchGroupId,
+                                        branchIndex = resolvedBranchIndex,
                                         toolCalls = collectedToolRecords.toList(),
                                         termuxProposals = collectedTermuxProposals.toList(),
                                         memoryProposals = collectedMemoryProposals.toList(),
@@ -399,6 +530,9 @@ class ChatRepository @Inject constructor(
                             }
                             is ChatStreamEvent.Completed -> {
                                 lastLatencyMs = event.totalLatencyMs
+                                event.usage?.completionTokens?.takeIf { it > 0 }?.let { comp ->
+                                    reportedCompletionTokens = (reportedCompletionTokens ?: 0) + comp
+                                }
                                 providerRepository.updateHealthFromChat(
                                     providerId = cfg.id,
                                     status = HealthStatus.HEALTHY,
@@ -486,6 +620,8 @@ class ChatRepository @Inject constructor(
                                 is ChatStreamEvent.ContentDelta -> {
                                     receivedVisibleContentThisAttempt = true
                                     collectedContent.append(ev.text)
+                                    val elapsed = max(1L, System.currentTimeMillis() - streamStartMs)
+                                    val estTokens = estimateTokens(collectedContent.toString())
                                     onPartialUpdate(
                                         ChatMessage(
                                             id = assistantMsgId,
@@ -494,6 +630,11 @@ class ChatRepository @Inject constructor(
                                             content = collectedContent.toString(),
                                             providerName = cfg.name,
                                             modelId = modelId,
+                                            latencyMs = elapsed,
+                                            tokenCount = estTokens,
+                                            tokensPerSecond = computeTokensPerSecond(estTokens, elapsed),
+                                            branchGroupId = resolvedBranchGroupId,
+                                            branchIndex = resolvedBranchIndex,
                                             isStreaming = true,
                                             createdAt = createdAt
                                         )
@@ -618,6 +759,8 @@ class ChatRepository @Inject constructor(
                         reasoning = collectedReasoning.toString().ifBlank { null },
                         providerName = usedProvider.config.name,
                         modelId = usedModel,
+                        branchGroupId = resolvedBranchGroupId,
+                        branchIndex = resolvedBranchIndex,
                         toolCalls = collectedToolRecords.toList(),
                         termuxProposals = collectedTermuxProposals.toList(),
                         memoryProposals = collectedMemoryProposals.toList(),
@@ -638,6 +781,16 @@ class ChatRepository @Inject constructor(
             collectedTermuxProposals.isNotEmpty() || collectedMemoryProposals.isNotEmpty() -> ""
             else -> ""
         }
+        val totalElapsedMs = lastLatencyMs ?: max(1L, System.currentTimeMillis() - streamStartMs)
+        val isFinalError = finalError != null && collectedContent.isEmpty()
+        val finalTokenCount = if (isFinalError) {
+            null
+        } else {
+            reportedCompletionTokens
+                ?: (estimateTokens(collectedContent.toString()) + estimateTokens(collectedReasoning.toString()))
+                    .takeIf { it > 0 }
+        }
+        val finalTps = finalTokenCount?.let { computeTokensPerSecond(it, totalElapsedMs) }
 
         val finalMessage = ChatMessage(
             id = assistantMsgId,
@@ -648,15 +801,19 @@ class ChatRepository @Inject constructor(
             providerName = finalProvider.config.name,
             modelId = finalModel,
             latencyMs = lastLatencyMs,
+            tokenCount = finalTokenCount,
+            tokensPerSecond = finalTps,
+            branchGroupId = resolvedBranchGroupId,
+            branchIndex = resolvedBranchIndex,
             toolCalls = collectedToolRecords.toList(),
             termuxProposals = collectedTermuxProposals.toList(),
             memoryProposals = collectedMemoryProposals.toList(),
             fallbackNotice = fallbackNotice,
             isStreaming = false,
-            isError = finalError != null && collectedContent.isEmpty(),
+            isError = isFinalError,
             createdAt = createdAt
         )
-        saveMessage(finalMessage)
+        if (persistToDb) saveMessage(finalMessage)
         return finalMessage
     }
 
@@ -672,11 +829,18 @@ class ChatRepository @Inject constructor(
         enableThinking: Boolean = false,
         sanitizePii: Boolean,
         uncensoredModel: UncensoredModel = UncensoredModelsDefaults.XORTRON,
+        persistToDb: Boolean = true,
+        inMemoryHistory: List<ChatMessage>? = null,
+        branchSlot: BranchSlot? = null,
         onQueueStatus: suspend (String?) -> Unit = {},
         onPartialUpdate: suspend (ChatMessage) -> Unit
     ): ChatMessage {
         val assistantMsgId = UUID.randomUUID().toString()
-        val createdAt = System.currentTimeMillis()
+        val createdAt = branchSlot?.createdAt ?: System.currentTimeMillis()
+        val resolvedBranchGroupId = branchSlot?.branchGroupId ?: assistantMsgId
+        val resolvedBranchIndex = branchSlot?.branchIndex ?: 0
+        val streamStartMs = System.currentTimeMillis()
+        var reportedCompletionTokens: Int? = null
         val apiKey = preferences.decryptUncensoredApiKey(uncensoredModel)
         val secrets = listOf(apiKey).filter { it.isNotBlank() }
 
@@ -704,10 +868,14 @@ class ChatRepository @Inject constructor(
         val providerLabel = uncensoredModel.name
         val modelLabel = uncensoredModel.name
 
-        val activeMemories = memoryDao.getEnabled().map {
-            MemoryEntry(it.id, it.content, it.category, it.isEnabled, it.createdAt, it.updatedAt)
+        val activeMemories = if (persistToDb) {
+            memoryDao.getEnabled().map {
+                MemoryEntry(it.id, it.content, it.category, it.isEnabled, it.createdAt, it.updatedAt)
+            }
+        } else {
+            emptyList()
         }
-        val historyMessages = getMessages(conversationId)
+        val historyMessages = (inMemoryHistory ?: getMessages(conversationId))
             .filter { it.role == MessageRole.USER || it.role == MessageRole.ASSISTANT }
             .filter { !it.isError }
         val latestUserText = historyMessages.lastOrNull { it.role == MessageRole.USER }?.content.orEmpty()
@@ -840,6 +1008,8 @@ class ChatRepository @Inject constructor(
                     is ChatStreamEvent.ReasoningDelta -> {
                         onQueueStatus(null)
                         collectedReasoning.append(event.text)
+                        val elapsed = max(1L, System.currentTimeMillis() - streamStartMs)
+                        val estTokens = estimateTokens(collectedContent.toString()) + estimateTokens(collectedReasoning.toString())
                         onPartialUpdate(
                             ChatMessage(
                                 id = assistantMsgId,
@@ -849,6 +1019,11 @@ class ChatRepository @Inject constructor(
                                 reasoning = collectedReasoning.toString(),
                                 providerName = providerLabel,
                                 modelId = modelLabel,
+                                latencyMs = elapsed,
+                                tokenCount = estTokens,
+                                tokensPerSecond = computeTokensPerSecond(estTokens, elapsed),
+                                branchGroupId = resolvedBranchGroupId,
+                                branchIndex = resolvedBranchIndex,
                                 isStreaming = true,
                                 createdAt = createdAt
                             )
@@ -857,6 +1032,8 @@ class ChatRepository @Inject constructor(
                     is ChatStreamEvent.ContentDelta -> {
                         onQueueStatus(null)
                         collectedContent.append(event.text)
+                        val elapsed = max(1L, System.currentTimeMillis() - streamStartMs)
+                        val estTokens = estimateTokens(collectedContent.toString()) + estimateTokens(collectedReasoning.toString())
                         onPartialUpdate(
                             ChatMessage(
                                 id = assistantMsgId,
@@ -866,6 +1043,11 @@ class ChatRepository @Inject constructor(
                                 reasoning = collectedReasoning.toString().ifBlank { null },
                                 providerName = providerLabel,
                                 modelId = modelLabel,
+                                latencyMs = elapsed,
+                                tokenCount = estTokens,
+                                tokensPerSecond = computeTokensPerSecond(estTokens, elapsed),
+                                branchGroupId = resolvedBranchGroupId,
+                                branchIndex = resolvedBranchIndex,
                                 isStreaming = true,
                                 createdAt = createdAt
                             )
@@ -875,6 +1057,9 @@ class ChatRepository @Inject constructor(
                     is ChatStreamEvent.Completed -> {
                         onQueueStatus(null)
                         lastLatencyMs = event.totalLatencyMs
+                        event.usage?.completionTokens?.takeIf { it > 0 }?.let { comp ->
+                            reportedCompletionTokens = (reportedCompletionTokens ?: 0) + comp
+                        }
                         streamSucceeded = true
                         activityLog.record(
                             type = ActivityEventType.RESPONSE,
@@ -1012,6 +1197,16 @@ class ChatRepository @Inject constructor(
             capturedError != null -> capturedError
             else -> ""
         }
+        val totalElapsedMs = lastLatencyMs ?: max(1L, System.currentTimeMillis() - streamStartMs)
+        val isFinalError = finalError != null && collectedContent.isEmpty()
+        val finalTokenCount = if (isFinalError) {
+            null
+        } else {
+            reportedCompletionTokens
+                ?: (estimateTokens(collectedContent.toString()) + estimateTokens(collectedReasoning.toString()))
+                    .takeIf { it > 0 }
+        }
+        val finalTps = finalTokenCount?.let { computeTokensPerSecond(it, totalElapsedMs) }
 
         val finalMessage = ChatMessage(
             id = assistantMsgId,
@@ -1022,12 +1217,178 @@ class ChatRepository @Inject constructor(
             providerName = providerLabel,
             modelId = modelLabel,
             latencyMs = lastLatencyMs,
+            tokenCount = finalTokenCount,
+            tokensPerSecond = finalTps,
+            branchGroupId = resolvedBranchGroupId,
+            branchIndex = resolvedBranchIndex,
             isStreaming = false,
-            isError = finalError != null && collectedContent.isEmpty(),
+            isError = isFinalError,
             createdAt = createdAt
         )
-        saveMessage(finalMessage)
+        if (persistToDb) saveMessage(finalMessage)
         return finalMessage
+    }
+
+    /**
+     * Streams a single prompt against a chosen provider + model for Side-by-Side Arena Compare.
+     * Does not touch Room until the user explicitly chooses "Continue in Chat with Winner".
+     */
+    suspend fun streamArenaReply(
+        providerId: String,
+        modelId: String,
+        prompt: String,
+        onPartial: suspend (ArenaStreamResult) -> Unit
+    ): ArenaStreamResult {
+        val provider = providerRepository.getProviderWithSecret(providerId)
+            ?: return ArenaStreamResult(
+                providerName = "Provider",
+                modelId = modelId,
+                content = "Provider not found. Add an API key in Settings.",
+                isError = true
+            )
+        val cfg = provider.config
+        val startMs = System.currentTimeMillis()
+        val contentBuf = StringBuilder()
+        val reasoningBuf = StringBuilder()
+        var latencyMs = 0L
+        var reportedTokens: Int? = null
+        var errorMsg: String? = null
+
+        val dto = ChatCompletionRequestDto(
+            model = modelId.ifBlank { cfg.defaultModel },
+            messages = listOf(ChatMessageDto(role = "user", content = JsonPrimitive(prompt))),
+            stream = true
+        )
+
+        apiClient.streamChat(
+            baseUrl = cfg.normalizedBaseUrl(),
+            apiKey = provider.apiKey,
+            requestDto = dto
+        ).collect { ev ->
+            when (ev) {
+                is ChatStreamEvent.ReasoningDelta -> {
+                    reasoningBuf.append(ev.text)
+                    val elapsed = max(1L, System.currentTimeMillis() - startMs)
+                    val est = estimateTokens(contentBuf.toString()) + estimateTokens(reasoningBuf.toString())
+                    onPartial(
+                        ArenaStreamResult(
+                            providerName = cfg.name,
+                            modelId = dto.model,
+                            content = contentBuf.toString(),
+                            reasoning = reasoningBuf.toString(),
+                            latencyMs = elapsed,
+                            tokenCount = est,
+                            tokensPerSecond = computeTokensPerSecond(est, elapsed)
+                        )
+                    )
+                }
+                is ChatStreamEvent.ContentDelta -> {
+                    contentBuf.append(ev.text)
+                    val elapsed = max(1L, System.currentTimeMillis() - startMs)
+                    val est = estimateTokens(contentBuf.toString()) + estimateTokens(reasoningBuf.toString())
+                    onPartial(
+                        ArenaStreamResult(
+                            providerName = cfg.name,
+                            modelId = dto.model,
+                            content = contentBuf.toString(),
+                            reasoning = reasoningBuf.toString().ifBlank { null },
+                            latencyMs = elapsed,
+                            tokenCount = est,
+                            tokensPerSecond = computeTokensPerSecond(est, elapsed)
+                        )
+                    )
+                }
+                is ChatStreamEvent.Completed -> {
+                    latencyMs = ev.totalLatencyMs
+                    reportedTokens = ev.usage?.completionTokens?.takeIf { it > 0 }
+                }
+                is ChatStreamEvent.Failed -> {
+                    latencyMs = ev.latencyMs
+                    errorMsg = ev.message
+                }
+                else -> Unit
+            }
+        }
+
+        val finalElapsed = if (latencyMs > 0L) latencyMs else max(1L, System.currentTimeMillis() - startMs)
+        val isErr = errorMsg != null && contentBuf.isEmpty()
+        val finalTokens = if (isErr) null else (
+            reportedTokens ?: (estimateTokens(contentBuf.toString()) + estimateTokens(reasoningBuf.toString()))
+                .takeIf { it > 0 }
+            )
+        return ArenaStreamResult(
+            providerName = cfg.name,
+            modelId = dto.model,
+            content = if (isErr) errorMsg.orEmpty() else contentBuf.toString(),
+            reasoning = reasoningBuf.toString().ifBlank { null },
+            latencyMs = finalElapsed,
+            tokenCount = finalTokens,
+            tokensPerSecond = finalTokens?.let { computeTokensPerSecond(it, finalElapsed) },
+            isError = isErr
+        )
+    }
+
+    /**
+     * Persists a winning Arena comparison round into a real Room conversation so the user can continue chatting.
+     */
+    suspend fun createConversationFromArena(
+        prompt: String,
+        winnerProviderId: String,
+        winnerProviderName: String,
+        winnerModelId: String,
+        winnerContent: String,
+        winnerReasoning: String?,
+        latencyMs: Long?,
+        tokenCount: Int?,
+        tokensPerSecond: Float?
+    ): Conversation {
+        val now = System.currentTimeMillis()
+        val conv = createConversation(
+            title = prompt.replace("\n", " ").trim().take(48).ifBlank { "Arena Winner" },
+            providerId = winnerProviderId,
+            modelId = winnerModelId,
+            personaId = null,
+            isUncensored = false
+        )
+        val userMsg = ChatMessage(
+            id = UUID.randomUUID().toString(),
+            conversationId = conv.id,
+            role = MessageRole.USER,
+            content = prompt,
+            createdAt = now
+        )
+        val assistantMsgId = UUID.randomUUID().toString()
+        val assistantMsg = ChatMessage(
+            id = assistantMsgId,
+            conversationId = conv.id,
+            role = MessageRole.ASSISTANT,
+            content = winnerContent,
+            reasoning = winnerReasoning,
+            providerName = winnerProviderName,
+            modelId = winnerModelId,
+            latencyMs = latencyMs,
+            tokenCount = tokenCount,
+            tokensPerSecond = tokensPerSecond,
+            branchGroupId = assistantMsgId,
+            branchIndex = 0,
+            createdAt = now + 10L
+        )
+        saveMessage(userMsg)
+        saveMessage(assistantMsg)
+        return conv
+    }
+
+    private fun estimateTokens(text: String): Int {
+        if (text.isBlank()) return 0
+        // Hybrid Latin/Arabic BPE heuristic (~3.6 chars per token on average)
+        return max(1, (text.length / 3.6).toInt())
+    }
+
+    private fun computeTokensPerSecond(tokens: Int, elapsedMs: Long): Float? {
+        if (tokens <= 0 || elapsedMs <= 0L) return null
+        val seconds = elapsedMs / 1000.0
+        if (seconds < 0.05) return null
+        return ((tokens / seconds) * 10.0).toInt() / 10f
     }
 
     private fun buildGradioPrompt(
@@ -1195,12 +1556,21 @@ class ChatRepository @Inject constructor(
         return SecretRedactor.redact(json.encodeToString(payload))
     }
 
+    private fun FolderEntity.toDomain(): ChatFolder = ChatFolder(
+        id = id,
+        name = name,
+        colorHex = colorHex,
+        isUncensored = isUncensored,
+        createdAt = createdAt
+    )
+
     private fun ConversationEntity.toDomain(): Conversation = Conversation(
         id = id,
         title = title,
         providerId = providerId,
         modelId = modelId,
         personaId = personaId,
+        folderId = folderId,
         isPinned = isPinned,
         isUncensored = isUncensored,
         createdAt = createdAt,
@@ -1208,7 +1578,7 @@ class ChatRepository @Inject constructor(
         lastMessagePreview = lastMessagePreview
     )
 
-    private fun MessageEntity.toDomain(): ChatMessage = ChatMessage(
+    private fun MessageEntity.toDomain(branchTotal: Int = 1): ChatMessage = ChatMessage(
         id = id,
         conversationId = conversationId,
         role = runCatching { MessageRole.valueOf(role) }.getOrDefault(MessageRole.USER),
@@ -1217,6 +1587,11 @@ class ChatRepository @Inject constructor(
         providerName = providerName,
         modelId = modelId,
         latencyMs = latencyMs,
+        tokenCount = tokenCount,
+        tokensPerSecond = tokensPerSecond,
+        branchGroupId = branchGroupId,
+        branchIndex = branchIndex,
+        branchTotal = branchTotal,
         attachments = runCatching {
             if (attachmentsJson.isBlank()) emptyList()
             else json.decodeFromString<List<MessageAttachment>>(attachmentsJson)
@@ -1250,6 +1625,11 @@ class ChatRepository @Inject constructor(
         providerName = providerName,
         modelId = modelId,
         latencyMs = latencyMs,
+        tokenCount = tokenCount,
+        tokensPerSecond = tokensPerSecond,
+        branchGroupId = branchGroupId,
+        branchIndex = branchIndex,
+        isSelectedBranch = true,
         attachmentsJson = if (attachments.isEmpty()) "" else json.encodeToString(attachments),
         toolCallsJson = if (toolCalls.isEmpty()) "" else json.encodeToString(toolCalls),
         termuxProposalsJson = if (termuxProposals.isEmpty()) "" else json.encodeToString(termuxProposals),

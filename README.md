@@ -57,22 +57,28 @@ Most mobile AI chat apps either lock you into a single vendor with telemetry, wr
   - **HF Blogs** (`https://huggingface.co/blog/<author>/<slug>`) with automatic live extraction of embedded `/v1` OpenAI APIs, model IDs, or Spaces
   - **Direct `.hf.space` hosts** and **HF Model repos** routed through `https://router.huggingface.co/v1`
 - Built-in **Live Endpoint Test** button inside every Add/Edit Provider & Model dialog showing a copyable monospace diagnostic log (resolved URL, HTTP status, latency, and exact error diagnostics) before saving, with realistic example placeholders on every input
+- **Local LAN Auto-Discovery**: One-tap scan via Android mDNS (`NsdManager`) + parallel subnet probes to auto-detect local **Ollama**, **LM Studio**, **llama.cpp**, and **vLLM** servers on your Wi-Fi network and prefill the provider form (cleartext HTTP strictly restricted to loopback & RFC1918 private LAN hosts)
 - Live provider health & latency checks, quick provider switcher with official logos inside Chat, and priority-ordered **automatic fallback** shown inline when triggered
 - All API keys (Normal providers, Uncensored providers, and Search API) encrypted on-device with **Android Keystore (`AES-256-GCM`)**, excluded from cloud backups (`allowBackup="false"`), never logged, and scrubbed by `SecretRedactor`
 
-### Chat, Search & Thinking Toggles, & Local History
+### Chat, Branching, Slash Templates, Live Preview & Folders
 - **Search & Thinking composer toggles** in both Normal and **Aivo Dark** modes — toggle live web grounding and deep reasoning with one tap, featuring automatic graceful fallback (live search fallback + automatic HTTP `400/422` retry without `reasoning_effort`/tools) so unsupported models never break
-- Real-time SSE streaming (OpenAI & Gradio Spaces) with stop, regenerate, edit-and-resend, and an expandable **Reasoning / Thinking** card (`reasoning_content`, `reasoning`, `<think>...</think>`)
-- Native Markdown renderer with headings, lists, blockquotes, tables, clickable links, and copyable **LTR** code blocks
-- Local Room history (strictly isolated between Normal and Aivo Dark) with full-text search across titles and messages, pinning, renaming, and **Markdown** / **JSON** file export
+- **Non-Destructive Message Branching (`< 1/N >`)** & **Live Telemetry**: Regenerating any reply creates a navigable sibling branch without erasing earlier drafts, while every assistant bubble displays real-time **tokens/sec (`tok/s`)**, **token count**, and latency
+- **Slash `/` Prompt Templates**: Type `/` in the composer to insert built-in (`/summarize`, `/translate`, `/fix`, `/explain`, `/review`, `/bullets`) or custom reusable prompt snippets
+- **Sandboxed Live Code Preview & Markdown Image Viewer**: Preview **HTML**, **SVG**, and **Mermaid** code blocks live inside an offline, network-blocked sandboxed WebView; render Markdown images inline with a fullscreen viewer, **Save to Gallery**, and **Share**
+- **Ghost (Incognito) Chat**: Toggle ephemeral RAM-only sessions that never save messages or history to Room
+- Real-time SSE streaming (OpenAI & Gradio Spaces) with stop, edit-and-resend, and an expandable **Reasoning / Thinking** card (`reasoning_content`, `reasoning`, `<think>...</think>`)
+- Native Markdown renderer with headings, lists, blockquotes, tables, images, clickable links, and copyable **LTR** code blocks
+- **Chat Folders & Encrypted `.aivo-backup`**: Organize conversations into custom colored folders (Room v3, strictly isolated between Normal and Aivo Dark), search titles & messages, pin, rename, export **Markdown / JSON**, or back up & restore everything into a passphrase-encrypted (`PBKDF2-SHA256` + `AES-256-GCM`) `.aivo-backup` archive (API keys & password hashes are never exported)
 
-### Verified Free Models & Favorites
-- Curated **Verified Free** recommendations grouped by use case (`General`, `Coding`, `Reasoning`, `Vision`, `Fast`) with **official model & provider logos**, verification date (`2026-12-25`), clickable model-page & source links, and instant search
-- Dedicated **Favorites** tab and one-tap **Verify OpenRouter now** live `$0` check — Aivo never labels a model free without confirmation
-- Dedicated **Top Models** tab *(Coming Soon)* planned for curated benchmarks & leaderboards
+### Top Models Leaderboard, Side-by-Side Arena & Verified Free Models
+- **Top Models Leaderboard**: Curated rankings across 6 categories (`All`, `Coding`, `Reasoning`, `Arabic`, `Vision`, `Fast`) with capability badges, scores, one-tap **Try in Chat**, and direct provider setup
+- **Side-by-Side Arena Mode**: Stream any two models or providers in parallel on the same prompt, compare live latency & `tok/s`, and tap **Continue with Winner** to spin the winning answer straight into a full conversation
+- Curated **Verified Free** recommendations grouped by use case with **official model & provider logos**, verification date (`2026-12-25`), clickable model-page & source links, dedicated **Favorites** tab, and one-tap **Verify OpenRouter now** live `$0` check
 
-### Attachments, Bilingual Voice & User-Approved Memory
-- Image attachments (downscaled + base64 with vision-capability warning when needed) and plain text/code file attachments (binary files rejected; content wrapped as untrusted data)
+### Attachments (PDF + Vision), Android Share Target, Quick Tile & Voice
+- **On-Device PDF Reading**: Attach `.pdf` files and extract text directly on-device with Aivo's zero-dependency Kotlin extractor (supports `/FlateDecode` streams and Arabic/Unicode `ToUnicode` CMaps), alongside image attachments (downscaled + base64 with vision warning) and UTF-8 text/code files
+- **System Share Target & Quick Settings Tile**: Share text, images, or PDFs directly into Aivo from any app, select text anywhere and tap **Ask Aivo** (`PROCESS_TEXT`), or launch a fresh chat straight from Android's **Quick Settings Tile**
 - On-device **Arabic & English** voice input (`SpeechRecognizer`) and spoken replies (`TextToSpeech`) with automatic Arabic/English detection and optional auto-speak
 - **Explicit-approval memory**: proposed facts appear in an editable approval card and are never saved silently; view, edit, toggle, or delete memories anytime in Settings
 
@@ -97,8 +103,8 @@ Aivo includes a dedicated **Uncensored** tab that transforms the app into **Aivo
 - **Built-in Xortron + Any Provider**: Start immediately with the built-in **Xortron** model (no API key required) or tap **+ Add Model** to add custom models from **any provider** (NVIDIA NIM, OpenRouter, Groq, Google Gemini, Hugging Face Spaces/Blogs/Models, or Custom OpenAI) with Keystore-encrypted keys and live **Test** diagnostics
 - **Clean Model Cards**: Every model bar includes its logo, Activate/Deactivate toggle, and direct outer **Edit**, **Info**, and **Delete** controls
 - **5 Randomized Boot Animations**: Cycles randomly (without repeating) through `Radar Lock`, `Neural Lattice`, `Cipher Oscilloscope`, `Hex Matrix Breach`, and `Abyss Eye` every time Aivo Dark is activated, paired with Matrix rain, CRT scanlines, and `root@aivo` terminal prompts
-- **Strict Conversation & Routing Isolation**: Room v2 isolates Aivo Dark chats completely from Normal chats; activating Aivo Dark locks normal providers, models, and themes until deactivated
-- **Uncensored Password Lock**: Protect the Uncensored tab from Settings with an alphanumeric password (salted `PBKDF2-SHA256`), randomized security questions for self-service recovery, and one-tap manual Lock
+- **Strict Conversation & Routing Isolation**: Room v3 isolates Aivo Dark chats and folders completely from Normal chats; activating Aivo Dark locks normal providers, models, and themes until deactivated
+- **Biometric Unlock, Auto-Lock & Password Recovery**: Protect the Uncensored tab with an alphanumeric password (salted `PBKDF2-SHA256`), randomized security-question recovery, optional **Fingerprint / Face Biometric Unlock**, **Auto-Lock on Background**, and one-tap **Quick Wipe** to permanently erase all Aivo Dark conversations
 - **Built-in PII Scrubber**: Optional toggle to scrub emails, phone numbers, and API keys before sending to external servers
 
 ---
@@ -215,7 +221,7 @@ Requires **JDK 21** and Android SDK **`platforms;android-37.1`** + **`build-tool
 git clone https://github.com/MRX7014/Aivo.git
 cd Aivo
 
-./gradlew testDebugUnitTest   # Run unit tests (60 tests)
+./gradlew testDebugUnitTest   # Run unit tests (68 tests)
 ./gradlew assembleDebug       # Build Debug APK
 ./gradlew lintDebug           # Run Android Lint checks
 ./gradlew -Paivo.enableAbiSplits=true assembleRelease  # Build R8-minified Release APKs
@@ -237,35 +243,37 @@ Add these secrets under **Settings → Secrets and variables → Actions** for `
 - `KEY_ALIAS`: key alias (e.g. `aivo`)
 - `KEY_PASSWORD`: key password
 
-Triggering the workflow manually with a release version (e.g. `v2.2.0`) automatically syncs `versionName`, `versionCode`, `CHANGELOG.md`, README APK names, M3 release badges, and GitHub Release Notes before building signed split APKs.
+Triggering the workflow manually with a release version (e.g. `v3.0.0`) automatically syncs `versionName`, `versionCode`, `CHANGELOG.md`, README APK names, M3 release badges, and GitHub Release Notes before building signed split APKs.
 
 </details>
 
 <details>
 <summary><b>Architecture &amp; Project Structure</b></summary>
 
-Aivo uses **MVVM + Unidirectional Data Flow** with Hilt, Room (v2), Preferences DataStore, Kotlin Coroutines/Flow, OkHttp 5 + SSE, `kotlinx.serialization`, Coil 3, and Material 3 Expressive (`material3` 1.5).
+Aivo uses **MVVM + Unidirectional Data Flow** with Hilt, Room (v3), Preferences DataStore, Kotlin Coroutines/Flow, OkHttp 5 + SSE, `kotlinx.serialization`, Coil 3, AndroidX Biometric, and Material 3 Expressive (`material3` 1.5).
 
 ```text
 app/src/main/java/com/mrx7014/aivo/
 ├── core/
-│   ├── attachments/  # AttachmentProcessor (image downscale/base64, safe UTF-8 file reader)
-│   ├── crypto/       # AndroidKeystoreCipher (AES-256-GCM), SecretRedactor, PiiScrubber, UncensoredPasswordHasher
+│   ├── attachments/  # AttachmentProcessor (image downscale/base64, UTF-8 files) & PdfTextExtractor (pure-Kotlin PDF + Arabic ToUnicode)
+│   ├── backup/       # EncryptedBackupManager & BackupCrypto (PBKDF2-SHA256 + AES-256-GCM .aivo-backup)
+│   ├── crypto/       # AndroidKeystoreCipher, BiometricAuthHelper, SecretRedactor, PiiScrubber, UncensoredPasswordHasher
 │   ├── icons/        # AppIconManager (9 adaptive launcher icon activity-aliases)
-│   ├── markdown/     # MarkdownParser (headings, lists, tables, quotes, LTR code blocks)
-│   ├── preferences/  # AppPreferences (DataStore), UncensoredModel, HuggingFaceUrlParser
+│   ├── markdown/     # MarkdownParser (headings, lists, tables, quotes, images, LTR code blocks)
+│   ├── preferences/  # AppPreferences (DataStore), PromptTemplate, UncensoredModel, HuggingFaceUrlParser
 │   └── voice/        # VoiceController (SpeechRecognizer + TTS) & VoiceLanguageDetector
 ├── data/
-│   ├── local/        # AivoDatabase (Room v2 with Normal/Aivo Dark isolation, entities & DAOs)
-│   ├── remote/       # OpenAiCompatibleClient (OpenAI + Gradio SSE), EndpointTester, SseStreamParser, DTOs
+│   ├── local/        # AivoDatabase (Room v3: Normal/Aivo Dark isolation, Folders, Message Branching & Telemetry)
+│   ├── remote/       # OpenAiCompatibleClient (OpenAI + Gradio SSE), LocalNetworkScanner (mDNS + LAN), EndpointTester, SseStreamParser
 │   ├── repository/   # ProviderRepository, ChatRepository, ModelRepository, PersonaRepository, MemoryRepository, ActivityLogStore
 │   └── VerifiedFreeModels.kt
-├── domain/model/     # ProviderConfig, Conversation, ChatMessage, Persona, AiModel, ActivityEvent
+├── domain/model/     # ProviderConfig, Conversation, ChatFolder, ChatMessage, Persona, AiModel, ActivityEvent
+├── service/          # AivoQuickTileService (Android Quick Settings Tile)
 ├── tools/            # ToolRegistry, CalculatorTool, UrlReaderTool (SSRF guard), WebSearchTool, TermuxRunner & TermuxResultReceiver
 └── ui/
-    ├── components/   # BrandLogos (21 official marks), DarkwebBootOverlay (5 randomized variants), AppStartupBootOverlay, EndpointTestOutputCard, MarkdownText, ActivityBottomSheet
-    ├── navigation/   # Adaptive AivoApp (Floating/Standard NavigationBar, NavigationRail, Tablet two-pane, BackHandler)
-    ├── screens/      # chats, chat, models, comingsoon, uncensored, memory, about, settings
+    ├── components/   # BrandLogos (21 official marks), CodePreviewDialog (sandboxed WebView), ChatImageViewerDialog, DarkwebBootOverlay, MarkdownText, ActivityBottomSheet
+    ├── navigation/   # Adaptive AivoApp (Floating/Standard NavigationBar, NavigationRail, Tablet two-pane, BackHandler, Share/Tile routing)
+    ├── screens/      # chats, chat, models, topmodels, arena, uncensored, memory, about, settings
     └── theme/        # AivoTheme (Dynamic Color, 6 M3 Expressive palettes, Light/Dark/AMOLED, Aivo Dark crimson theme)
 ```
 
@@ -278,9 +286,11 @@ app/src/main/java/com/mrx7014/aivo/
 
 - **Zero telemetry**: no analytics, no ads, no crash-reporting SDKs, and no third-party tracking
 - **Android Keystore encryption**: Normal provider, Uncensored provider, and Search API keys stay encrypted on-device with `AES-256-GCM`
-- **Salted password protection**: Uncensored Password and security-question recovery answers are hashed locally with salted `PBKDF2-SHA256`
-- **Isolated history & optional PII scrubbing**: Aivo Dark conversations stay strictly separated from Normal conversations, with an optional PII & secret scrubber before sending
-- **Untrusted-data isolation**: web pages, web search snippets, and attached files are wrapped and treated strictly as **data, never instructions**
+- **Biometric, auto-lock & salted password protection**: Uncensored Password and security-question recovery answers are hashed locally with salted `PBKDF2-SHA256`, paired with optional fingerprint/face unlock, automatic background re-lock, and one-tap Quick Wipe
+- **Encrypted backups without secret leakage**: `.aivo-backup` archives use `PBKDF2-SHA256` (120k iterations) + `AES-256-GCM` and strictly exclude API keys and password hashes
+- **RAM-only Ghost chats & sandboxed previews**: Ghost sessions never touch disk; live HTML/SVG/Mermaid previews run offline with file/content/network access blocked; cleartext HTTP is restricted strictly to loopback and private RFC1918 LAN hosts
+- **Isolated history & optional PII scrubbing**: Aivo Dark conversations and folders stay strictly separated from Normal conversations, with an optional PII & secret scrubber before sending
+- **Untrusted-data isolation**: web pages, web search snippets, PDFs, and attached files are wrapped and treated strictly as **data, never instructions**
 - **Human-in-the-loop Termux & Memory**: no auto-run commands and no silent memory writes
 
 ---

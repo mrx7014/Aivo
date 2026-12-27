@@ -19,6 +19,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -187,6 +188,13 @@ fun MarkdownText(
                         )
                     }
 
+                    is MarkdownBlock.Image -> {
+                        MarkdownImageCard(
+                            alt = block.alt,
+                            url = block.url
+                        )
+                    }
+
                     MarkdownBlock.HorizontalRule -> {
                         HorizontalDivider(
                             modifier = Modifier.padding(vertical = 4.dp),
@@ -283,12 +291,22 @@ private fun CodeBlockCard(
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
+    var showPreview by remember { mutableStateOf(false) }
+    val canPreview = remember(language, code) { isPreviewableCodeBlock(language, code) }
 
     LaunchedEffect(copied) {
         if (copied) {
             delay(1800)
             copied = false
         }
+    }
+
+    if (showPreview) {
+        CodePreviewDialog(
+            language = language,
+            code = code,
+            onDismiss = { showPreview = false }
+        )
     }
 
     // Code blocks always render LTR even inside Arabic RTL chat messages
@@ -321,22 +339,38 @@ private fun CodeBlockCard(
                         style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    TextButton(
-                        onClick = {
-                            clipboard.setText(AnnotatedString(code))
-                            copied = true
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (canPreview) {
+                            TextButton(onClick = { showPreview = true }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = stringResource(R.string.action_preview),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = stringResource(R.string.action_preview),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
                         }
-                    ) {
-                        Icon(
-                            imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                            contentDescription = stringResource(R.string.action_copy),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (copied) stringResource(R.string.action_copied) else stringResource(R.string.action_copy),
-                            style = MaterialTheme.typography.labelMedium
-                        )
+                        TextButton(
+                            onClick = {
+                                clipboard.setText(AnnotatedString(code))
+                                copied = true
+                            }
+                        ) {
+                            Icon(
+                                imageVector = if (copied) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                contentDescription = stringResource(R.string.action_copy),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (copied) stringResource(R.string.action_copied) else stringResource(R.string.action_copy),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
                     }
                 }
                 Box(

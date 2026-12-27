@@ -78,7 +78,10 @@ data class UserSettings(
     val uncensoredModels: List<UncensoredModel> = UncensoredModelsDefaults.DEFAULT_LIST,
     val activeUncensoredModelId: String = UncensoredModelsDefaults.XORTRON_ID,
     val hasUncensoredPassword: Boolean = false,
-    val uncensoredRecoveryQuestionId: String? = null
+    val uncensoredRecoveryQuestionId: String? = null,
+    val uncensoredBiometricEnabled: Boolean = false,
+    val uncensoredAutoLockOnBackground: Boolean = true,
+    val promptTemplates: List<PromptTemplate> = PromptTemplatesDefaults.DEFAULT_LIST
 ) {
     val activeUncensoredModel: UncensoredModel
         get() = uncensoredModels.firstOrNull { it.id == activeUncensoredModelId }
@@ -124,12 +127,21 @@ class AppPreferences @Inject constructor(
         val UNCENSORED_RECOVERY_Q_ID = stringPreferencesKey("uncensored_recovery_q_id")
         val UNCENSORED_RECOVERY_A_HASH = stringPreferencesKey("uncensored_recovery_a_hash")
         val UNCENSORED_RECOVERY_A_SALT = stringPreferencesKey("uncensored_recovery_a_salt")
+        val UNCENSORED_BIOMETRIC_ENABLED = booleanPreferencesKey("uncensored_biometric_enabled")
+        val UNCENSORED_AUTO_LOCK_BG = booleanPreferencesKey("uncensored_auto_lock_bg")
+        val PROMPT_TEMPLATES_JSON = stringPreferencesKey("prompt_templates_json")
     }
 
     private fun decodeUncensoredModels(raw: String?): List<UncensoredModel> {
         if (raw.isNullOrBlank()) return UncensoredModelsDefaults.DEFAULT_LIST
         val parsed = runCatching { json.decodeFromString<List<UncensoredModel>>(raw) }.getOrNull()
         return if (parsed.isNullOrEmpty()) UncensoredModelsDefaults.DEFAULT_LIST else parsed
+    }
+
+    private fun decodePromptTemplates(raw: String?): List<PromptTemplate> {
+        if (raw.isNullOrBlank()) return PromptTemplatesDefaults.DEFAULT_LIST
+        val custom = runCatching { json.decodeFromString<List<PromptTemplate>>(raw) }.getOrNull().orEmpty()
+        return PromptTemplatesDefaults.DEFAULT_LIST + custom.filterNot { it.isBuiltIn }
     }
 
     val settingsFlow: Flow<UserSettings> = dataStore.data.map { prefs ->
@@ -139,6 +151,7 @@ class AppPreferences @Inject constructor(
             ?: models.first().id
         val hasPassword = !prefs[Keys.UNCENSORED_PASS_HASH].isNullOrBlank() &&
             !prefs[Keys.UNCENSORED_PASS_SALT].isNullOrBlank()
+        val templates = decodePromptTemplates(prefs[Keys.PROMPT_TEMPLATES_JSON])
 
         UserSettings(
             themeMode = prefs[Keys.THEME_MODE]?.let {
@@ -172,7 +185,10 @@ class AppPreferences @Inject constructor(
             uncensoredModels = models,
             activeUncensoredModelId = resolvedActiveId,
             hasUncensoredPassword = hasPassword,
-            uncensoredRecoveryQuestionId = if (hasPassword) prefs[Keys.UNCENSORED_RECOVERY_Q_ID] else null
+            uncensoredRecoveryQuestionId = if (hasPassword) prefs[Keys.UNCENSORED_RECOVERY_Q_ID] else null,
+            uncensoredBiometricEnabled = hasPassword && (prefs[Keys.UNCENSORED_BIOMETRIC_ENABLED] ?: false),
+            uncensoredAutoLockOnBackground = prefs[Keys.UNCENSORED_AUTO_LOCK_BG] ?: true,
+            promptTemplates = templates
         )
     }
 
@@ -451,5 +467,41 @@ class AppPreferences @Inject constructor(
     suspend fun getDecryptedSearchApiKey(): String {
         val enc = dataStore.data.first()[Keys.SEARCH_API_KEY_ENC].orEmpty()
         return if (enc.isEmpty()) "" else secretCipher.decrypt(enc)
+    }
+
+    suspend fun setUncensoredBiometricEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.UNCENSORED_BIOMETRIC_ENABLED] = enabled }
+    }
+
+    suspend fun setUncensoredAutoLockOnBackground(enabled: Boolean) {
+        dataStore.edit { it[Keys.UNCENSORED_AUTO_LOCK_BG] = enabled }
+    }
+
+    suspend fun addPromptTemplate(command: String, title: String, promptText: String) {
+        val cleanCmd = PromptTemplatesDefaults.normalizeCommand(command).removePrefix("/")
+        if (cleanCmd.isBlank() || promptText.isBlank()) return
+        val newTpl = PromptTemplate(
+            id = "tpl-${UUID.randomUUID()}",
+            command = cleanCmd,
+            title = title.trim().ifBlank { cleanCmd },
+            titleAr = title.trim().ifBlank { cleanCmd },
+            promptText = promptText.trimEnd() + "\n\n",
+            isBuiltIn = false
+        )
+        dataStore.edit { prefs ->
+            val currentCustom = runCatching {
+                json.decodeFromString<List<PromptTemplate>>(prefs[Keys.PROMPT_TEMPLATES_JSON].orEmpty())
+            }.getOrDefault(emptyList()).filterNot { it.isBuiltIn || it.command.equals(cleanCmd, ignoreCase = true) }
+            prefs[Keys.PROMPT_TEMPLATES_JSON] = json.encodeToString(currentCustom + newTpl)
+        }
+    }
+
+    suspend fun deletePromptTemplate(templateId: String) {
+        dataStore.edit { prefs ->
+            val currentCustom = runCatching {
+                json.decodeFromString<List<PromptTemplate>>(prefs[Keys.PROMPT_TEMPLATES_JSON].orEmpty())
+            }.getOrDefault(emptyList()).filterNot { it.id == templateId }
+            prefs[Keys.PROMPT_TEMPLATES_JSON] = json.encodeToString(currentCustom)
+        }
     }
 }

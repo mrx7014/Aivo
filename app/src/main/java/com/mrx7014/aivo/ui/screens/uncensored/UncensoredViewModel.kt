@@ -7,6 +7,7 @@ import com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
 import com.mrx7014.aivo.core.preferences.UserSettings
 import com.mrx7014.aivo.data.remote.EndpointTestResult
 import com.mrx7014.aivo.data.remote.EndpointTester
+import com.mrx7014.aivo.data.repository.ChatRepository
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -18,7 +19,8 @@ import javax.inject.Inject
 @HiltViewModel
 class UncensoredViewModel @Inject constructor(
     private val preferences: AppPreferences,
-    private val endpointTester: EndpointTester
+    private val endpointTester: EndpointTester,
+    private val chatRepository: ChatRepository
 ) : ViewModel() {
 
     val settings: StateFlow<UserSettings> = preferences.settingsFlow.stateIn(
@@ -188,6 +190,25 @@ class UncensoredViewModel @Inject constructor(
     fun setSanitizePiiEnabled(enabled: Boolean) {
         viewModelScope.launch {
             preferences.setUncensoredSanitizePii(enabled)
+        }
+    }
+
+    fun setBiometricEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setUncensoredBiometricEnabled(enabled)
+        }
+    }
+
+    fun setAutoLockOnBackground(enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setUncensoredAutoLockOnBackground(enabled)
+        }
+    }
+
+    fun wipeUncensoredChats(onResult: (Int) -> Unit) {
+        viewModelScope.launch {
+            val count = chatRepository.wipeUncensoredData()
+            onResult(count)
         }
     }
 

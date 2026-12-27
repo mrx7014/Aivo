@@ -6,12 +6,14 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.mrx7014.aivo.data.local.dao.ConversationDao
 import com.mrx7014.aivo.data.local.dao.FavoriteModelDao
+import com.mrx7014.aivo.data.local.dao.FolderDao
 import com.mrx7014.aivo.data.local.dao.MemoryDao
 import com.mrx7014.aivo.data.local.dao.MessageDao
 import com.mrx7014.aivo.data.local.dao.PersonaDao
 import com.mrx7014.aivo.data.local.dao.ProviderDao
 import com.mrx7014.aivo.data.local.entity.ConversationEntity
 import com.mrx7014.aivo.data.local.entity.FavoriteModelEntity
+import com.mrx7014.aivo.data.local.entity.FolderEntity
 import com.mrx7014.aivo.data.local.entity.MemoryEntity
 import com.mrx7014.aivo.data.local.entity.MessageEntity
 import com.mrx7014.aivo.data.local.entity.PersonaEntity
@@ -19,6 +21,7 @@ import com.mrx7014.aivo.data.local.entity.ProviderEntity
 
 @Database(
     entities = [
+        FolderEntity::class,
         ProviderEntity::class,
         ConversationEntity::class,
         MessageEntity::class,
@@ -26,10 +29,11 @@ import com.mrx7014.aivo.data.local.entity.ProviderEntity
         PersonaEntity::class,
         MemoryEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class AivoDatabase : RoomDatabase() {
+    abstract fun folderDao(): FolderDao
     abstract fun providerDao(): ProviderDao
     abstract fun conversationDao(): ConversationDao
     abstract fun messageDao(): MessageDao
@@ -41,6 +45,29 @@ abstract class AivoDatabase : RoomDatabase() {
         val MIGRATION_1_2 = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE conversations ADD COLUMN isUncensored INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `folders` (
+                        `id` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `colorHex` INTEGER NOT NULL,
+                        `isUncensored` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("ALTER TABLE conversations ADD COLUMN folderId TEXT")
+                db.execSQL("ALTER TABLE messages ADD COLUMN tokenCount INTEGER")
+                db.execSQL("ALTER TABLE messages ADD COLUMN tokensPerSecond REAL")
+                db.execSQL("ALTER TABLE messages ADD COLUMN branchGroupId TEXT")
+                db.execSQL("ALTER TABLE messages ADD COLUMN branchIndex INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE messages ADD COLUMN isSelectedBranch INTEGER NOT NULL DEFAULT 1")
             }
         }
     }

@@ -387,4 +387,113 @@
     <string name="security_q_favorite_food">What is your all-time favorite food?</string>
     <string name="security_q_favorite_movie">What is your favorite movie or series?</string>
     <string name="security_q_dream_place">What place in the world do you dream of visiting?</string>
+
+    <!-- v3.0.0: Code Preview & Markdown Images -->
+    <string name="action_preview">Preview</string>
+    <string name="code_preview_title">Live Preview</string>
+    <string name="code_preview_subtitle">Sandboxed offline %1$s canvas</string>
+    <string name="code_preview_toggle_theme">Toggle preview theme</string>
+    <string name="image_viewer_title">Image</string>
+    <string name="image_viewer_fullscreen">Fullscreen</string>
+    <string name="image_viewer_load_failed">Could not load image</string>
+    <string name="image_viewer_save">Save to gallery</string>
+    <string name="image_viewer_saved">Image saved to Gallery</string>
+    <string name="image_viewer_save_failed">Could not save image</string>
+    <string name="image_viewer_share">Share image</string>
+
+    <!-- v3.0.0: Top Models Leaderboard & Arena Compare -->
+    <string name="top_models_title">Top Models</string>
+    <string name="top_models_verified_date">Verified free tiers · %1$s</string>
+    <string name="top_models_cat_all">All</string>
+    <string name="top_models_cat_coding">Coding</string>
+    <string name="top_models_cat_reasoning">Reasoning</string>
+    <string name="top_models_cat_arabic">Arabic</string>
+    <string name="top_models_cat_vision">Vision</string>
+    <string name="top_models_cat_fast">Fast</string>
+    <string name="top_models_try_chat">Try in Chat</string>
+    <string name="top_models_setup_provider">Setup %1$s</string>
+
+    <string name="arena_title">Arena Compare</string>
+    <string name="arena_open_button">Arena</string>
+    <string name="arena_short_label">Compare</string>
+    <string name="arena_banner_title">Side-by-Side Model Arena</string>
+    <string name="arena_banner_subtitle">Run the same prompt on two AI models simultaneously, compare live speed (tok/s), and continue in chat with the winner.</string>
+    <string name="arena_launch_cta">Compare 2 Models</string>
+    <string name="arena_no_providers">Configure at least one provider in Settings to use Arena Compare.</string>
+    <string name="arena_model_a">Model A</string>
+    <string name="arena_model_b">Model B</string>
+    <string name="arena_select_provider">Select provider</string>
+    <string name="provider_default_model">Model ID</string>
+    <string name="arena_prompt_hint">Enter one prompt to test both models…</string>
+    <string name="arena_compare_action">Compare</string>
+    <string name="arena_waiting_reply">Waiting for response…</string>
+    <string name="arena_continue_winner">Continue in Chat with Winner</string>
+
+    <!-- v3.0.0: Ghost Mode, Message Branching, Slash Templates & PDF -->
+    <string name="ghost_mode_title">Ghost Chat</string>
+    <string name="ghost_mode_badge">GHOST</string>
+    <string name="ghost_mode_toggle">Toggle Ghost Mode</string>
+    <string name="ghost_mode_new_chat">New Ghost Chat</string>
+    <string name="ghost_mode_banner">Ghost Mode active — kept in RAM only, nothing is written to storage.</string>
+    <string name="branch_previous">Previous version</string>
+    <string name="branch_next">Next version</string>
+    <string name="chat_attach_file_or_pdf">Attach PDF / text file</string>
+    <string name="chat_input_placeholder_slash">Message or type / for templates…</string>
+
+    <string name="slash_templates_title">Prompt Templates</string>
+    <string name="slash_templates_new">Custom</string>
+    <string name="slash_templates_empty">No matching template. Tap Custom to create one.</string>
+    <string name="slash_templates_add_title">New Slash Template</string>
+    <string name="slash_templates_cmd_label">Command (e.g. /email)</string>
+    <string name="slash_templates_name_label">Title</string>
+    <string name="slash_templates_prompt_label">Template prompt</string>
+
+    <!-- v3.0.0: Chat Folders -->
+    <string name="folder_all">All</string>
+    <string name="folder_new">New Folder</string>
+    <string name="folder_none">No folder</string>
+    <string name="folder_create_title">Create Folder</string>
+    <string name="folder_edit_title">Edit Folder</string>
+    <string name="folder_name_label">Folder name</string>
+    <string name="folder_move_action">Move to folder</string>
+    <string name="folder_move_title">Choose folder</string>
+
+    <!-- v3.0.0: Biometric Lock, Auto-Lock & Quick Wipe -->
+    <string name="uncensored_biometric_toggle">Unlock with Biometrics (Fingerprint / Face)</string>
+    <string name="uncensored_autolock_toggle">Auto-lock when app goes to background</string>
+    <string name="uncensored_biometric_unlock_btn">Unlock with Biometrics</string>
+    <string name="uncensored_biometric_prompt_title">Unlock Aivo Dark</string>
+    <string name="uncensored_biometric_prompt_subtitle">Authenticate to open the Uncensored section</string>
+    <string name="uncensored_quick_wipe_btn">Quick Wipe Aivo Dark Chats</string>
+    <string name="uncensored_quick_wipe_title">Wipe all Aivo Dark chats?</string>
+    <string name="uncensored_quick_wipe_body">This permanently deletes all conversations and folders created in Aivo Dark mode. Normal chats are untouched.</string>
+    <string name="uncensored_quick_wipe_confirm">Wipe Now</string>
+    <string name="uncensored_quick_wipe_done">Wiped %1$d Aivo Dark conversation(s)</string>
+
+    <!-- v3.0.0: Encrypted Backup (.aivo-backup) & Local LAN Discovery -->
+    <string name="backup_section_title">Encrypted Local Backup</string>
+    <string name="backup_section_subtitle">AES-256-GCM encrypted chats, folders, personas &amp; memories. API keys and passwords are never exported.</string>
+    <string name="backup_export_btn">Export</string>
+    <string name="backup_import_btn">Import</string>
+    <string name="backup_export_dialog_title">Encrypt Backup</string>
+    <string name="backup_import_dialog_title">Restore Encrypted Backup</string>
+    <string name="backup_export_dialog_note">Choose a strong passphrase (min 6 characters) to encrypt your .aivo-backup file.</string>
+    <string name="backup_import_dialog_note">Enter the passphrase used when creating this .aivo-backup file.</string>
+    <string name="backup_passphrase_label">Backup passphrase</string>
+    <string name="backup_export_success">Encrypted backup saved</string>
+    <string name="backup_export_failed">Failed to export backup</string>
+    <string name="backup_import_failed">Could not read backup file</string>
+    <string name="backup_import_wrong_password">Invalid passphrase or corrupted backup file</string>
+    <string name="backup_import_success">Restored %1$d chats, %2$d messages &amp; %3$d folders</string>
+
+    <string name="lan_scan_button">Scan Local Network (Ollama / LM Studio)</string>
+    <string name="lan_scan_scanning">Scanning Wi-Fi LAN for local AI servers…</string>
+    <string name="lan_scan_found_title">Found %1$d local AI server(s)</string>
+    <string name="lan_scan_add_action">Add</string>
+    <string name="lan_scan_none_found">No Ollama, LM Studio, llama.cpp, or vLLM servers found on this Wi-Fi network.</string>
+
+    <!-- v3.0.0: Android Share Target & Quick Settings Tile -->
+    <string name="share_ask_aivo">Ask Aivo</string>
+    <string name="quick_tile_label">Ask Aivo</string>
+    <string name="quick_tile_subtitle">New AI Chat</string>
 </resources>

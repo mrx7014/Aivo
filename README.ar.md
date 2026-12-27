@@ -59,22 +59,28 @@
   - **HF Blogs** (`https://huggingface.co/blog/<author>/<slug>`) مع استخراج تلقائي لروابط `/v1` OpenAI API وأسماء النماذج أو المساحات المضمنة داخل الصفحة
   - روابط **`.hf.space`** المباشرة ومستودعات النماذج عبر `https://router.huggingface.co/v1`
 - زر **اختبار مباشر (Test)** داخل نوافذ إضافة/تعديل المزوّد والنموذج يعرض سجل تشخيص مفصّل قابل للنسخ (الرابط المكتشف، كود HTTP، زمن الاستجابة، وسبب أي خطأ بدقة) قبل الحفظ، مع أمثلة إرشادية (placeholders) في جميع الخانات
+- **الاكتشاف التلقائي على الشبكة المحلية (LAN Auto-Discovery)**: فحص فوري عبر Android mDNS (`NsdManager`) ومسح متوازٍ للشبكة لاكتشاف خوادم **Ollama** و**LM Studio** و**llama.cpp** و**vLLM** المحلية وملء بيانات المزوّد بضغطة واحدة (مع تقييد HTTP غير المشفّر بعناوين loopback والشبكة المحلية الخاصة RFC1918 فقط)
 - فحص حي لحالة المزوّدين وزمن الاستجابة، قائمة تبديل مزوّدين بالشعارات الرسمية داخل الشات، و**تحويل تلقائي (Fallback)** مرتّب حسب الأولوية مع إشعار واضح داخل المحادثة
 - تشفير جميع مفاتيح API (المزوّدين العاديين، ومزوّدي Uncensored، وواجهات البحث) محلياً عبر **Android Keystore (`AES-256-GCM`)**، مع استبعادها من النسخ السحابي (`allowBackup="false"`) وتنقيحها عبر `SecretRedactor`
 
-### الدردشة، أزرار البحث والتفكير، والسجل المحلي
+### الدردشة، التفرّع، القوالب، المعاينة الحية والمجلدات
 - زرا **البحث (Search)** و**التفكير (Thinking)** بأيقوناتهما داخل شريط الكتابة في الوضعين العادي و**Aivo Dark** — مع حماية وتراجع تلقائي ذكي (بديل بحث تلقائي + إعادة محاولة تلقائية عند أخطاء `400/422` بدون `reasoning_effort` أو الأدوات) حتى لا يتوقف أي نموذج غير داعم عن الرد
-- بث فوري عبر SSE (OpenAI وGradio Spaces) مع الإيقاف، إعادة التوليد، تعديل الرسائل وإعادة الإرسال، وبطاقة **التفكير (Reasoning)** القابلة للطي (`reasoning_content`، `reasoning`، `<think>...</think>`)
-- عرض Markdown أصلي يشمل العناوين والقوائم والاقتباسات والجداول والروابط وكتل الكود القابلة للنسخ باتجاه **LTR**
-- سجل Room محلي (معزول تماماً بين الوضع العادي وAivo Dark) يدعم البحث الشامل في العناوين والرسائل، التثبيت، إعادة التسمية، والتصدير بصيغة **Markdown** و**JSON**
+- **تفرّع الرسائل بدون فقدان (`< 1/N >`)** و**مؤشرات الأداء الحية**: إعادة التوليد تنشئ فرعاً جديداً قابلاً للتنقل دون مسح الإجابات السابقة، مع عرض حي لـ **السرعة (`tok/s`)** و**عدد التوكنات** وزمن الاستجابة على كل رد
+- **قوالب الأوامر السريعة (`/`)**: اكتب `/` في مربع الكتابة لاستدعاء قوالب جاهزة (`/summarize`، `/translate`، `/fix`، `/explain`، `/review`، `/bullets`) أو إضافة قوالبك المخصّصة
+- **معاينة حية معزولة للأكواد وعارض صور Markdown**: معاينة أكواد **HTML** و**SVG** ومخططات **Mermaid** داخل WebView معزول تماماً بدون إنترنت؛ وعرض صور Markdown داخل المحادثة مع عارض بملء الشاشة وخيارات **الحفظ في المعرض** و**المشاركة**
+- **المحادثة الشبحية (Ghost / Incognito)**: جلسات في الذاكرة المؤقتة (RAM) فقط لا تُحفظ نهائياً في قاعدة البيانات
+- بث فوري عبر SSE (OpenAI وGradio Spaces) مع الإيقاف، تعديل الرسائل وإعادة الإرسال، وبطاقة **التفكير (Reasoning)** القابلة للطي (`reasoning_content`، `reasoning`، `<think>...</think>`)
+- عرض Markdown أصلي يشمل العناوين والقوائم والاقتباسات والجداول والصور والروابط وكتل الكود القابلة للنسخ باتجاه **LTR**
+- **مجلدات المحادثات والنسخ الاحتياطي المشفّر (`.aivo-backup`)**: تنظيم المحادثات في مجلدات ملونة مخصّصة (Room v3 مع عزل تام بين الوضع العادي وAivo Dark)، بحث شامل، تثبيت، تصدير **Markdown / JSON**، ونسخ احتياطي/استعادة مشفّر بكلمة مرور (`PBKDF2-SHA256` + `AES-256-GCM`) مع استبعاد مفاتيح API وكلمات المرور نهائياً
 
-### النماذج المجانية الموثّقة والمفضلة
-- توصيات **النماذج المجانية الموثّقة** مصنّفة حسب الاستخدام (`عام`، `برمجة`، `استدلال`، `رؤية`، `سريع`) مع **الشعارات الرسمية للنماذج والمزوّدين**، وتاريخ التحقق (`2026-12-25`)، وروابط الصفحات والمصادر، والبحث الفوري
-- تبويب **المفضلة** وزر **تحقّق من OpenRouter الآن** لفحص التسعير الصفري مباشرة — لا يصنّف Aivo أي نموذج كمجاني دون تأكيد
-- قسم **أفضل النماذج (Top Models)** *(قريباً)* لمقارنات وترتيب أقوى النماذج المجانية والمفتوحة
+### قائمة أفضل النماذج (Top Models)، وضع المقارنة (Arena) والنماذج المجانية الموثّقة
+- **قائمة أفضل النماذج (Top Models)**: ترتيب مُنقّح عبر 6 فئات (`الكل`، `برمجة`، `استدلال`، `العربية`، `رؤية`، `سريع`) مع شارات القدرات والتقييم وزر **جرّب في الدردشة** بضغطة واحدة
+- **وضع المقارنة المتوازي (Arena)**: أرسل نفس السؤال لنموذجين أو مزوّدين في نفس الوقت، قارن البث الحي والسرعة (`tok/s`) وزمن الاستجابة جنباً إلى جنب، واضغط **أكمل مع الفائز** لتحويل الإجابة الأفضل إلى محادثة كاملة
+- توصيات **النماذج المجانية الموثّقة** مع **الشعارات الرسمية للنماذج والمزوّدين** وتاريخ التحقق (`2026-12-25`) وروابط المصادر وتبويب **المفضلة** وزر **تحقّق من OpenRouter الآن** لفحص التسعير الصفري مباشرة
 
-### المرفقات، الصوت بالعربية والإنجليزية، والذاكرة بالموافقة
-- إرفاق الصور (تصغير + Base64 مع تحذير دعم الرؤية) والملفات النصية والبرمجية (رفض الملفات الثنائية وتغليف النص كبيانات غير موثوقة)
+### المرفقات (PDF + الصور)، المشاركة السريعة، Quick Tile والصوت
+- **قراءة ملفات PDF محلياً على الجهاز**: أرفق ملفات `.pdf` لاستخراج النص مباشرة بمحرك Kotlin خالص بدون مكتبات خارجية (يدعم التدفقات المضغوطة `/FlateDecode` وجداول `ToUnicode` العربية)، بجانب إرفاق الصور (تصغير + Base64 مع تحذير الرؤية) والملفات النصية والبرمجية
+- **المشاركة إلى Aivo وبلاطة الإعدادات السريعة**: شارك النصوص والصور وملفات PDF من أي تطبيق مباشرة إلى Aivo، حدد أي نص واضغط **اسأل Aivo** (`PROCESS_TEXT`)، أو افتح محادثة فورية من **Quick Settings Tile** في شريط الإشعارات
 - إدخال صوتي (`SpeechRecognizer`) وقراءة الردود (`TextToSpeech`) بالعربية والإنجليزية مع كشف تلقائي للغة وخيار القراءة التلقائية
 - **ذاكرة بموافقة صريحة فقط**: تظهر المقترحات في بطاقة قابلة للتعديل ولا يُحفظ شيء خفية؛ مع شاشة إدارة كاملة داخل الإعدادات
 
@@ -99,8 +105,8 @@
 - **نموذج Xortron المدمج + جميع المزوّدين**: ابدأ فوراً بنموذج **Xortron** الافتراضي (بدون مفتاح API) أو اضغط **+ إضافة موديل** لإضافة نماذج من **أي مزوّد** (NVIDIA NIM، OpenRouter، Groq، Google Gemini، روابط Hugging Face Spaces/Blogs/Models، أو Custom OpenAI) مع تشفير المفاتيح وزر **Test** التشخيصي
 - **بطاقات نماذج واضحة**: لكل نموذج شريط خاص بشعاره، وزر التفعيل/الإلغاء، وأزرار خارجية مباشرة للتعديل (**Edit**) والمعلومات (**Info**) والحذف (**Delete**)
 - **5 أنيميشن بوت عشوائية**: تتبدّل عشوائياً (بدون تكرار متتالٍ) بين `Radar Lock` و`Neural Lattice` و`Cipher Oscilloscope` و`Hex Matrix Breach` و`Abyss Eye` في كل مرة يُفعَّل فيها Aivo Dark، مع خلفية Matrix وخطوط CRT وموجّه `root@aivo`
-- **عزل كامل للمحادثات والتوجيه**: تعزل قاعدة Room v2 محادثات Aivo Dark تماماً عن المحادثات العادية، كما يُقفل تبديل المزوّدين والسمات الأخرى أثناء التفعيل
-- **قفل بكلمة مرور (Uncensored Password)**: احمِ قسم Uncensored من الإعدادات بكلمة مرور من أرقام وحروف (مشفّرة بـ `PBKDF2-SHA256` مع ملح عشوائي) وسؤال أمان عشوائي لإعادة التعيين، وزر قفل فوري
+- **عزل كامل للمحادثات والتوجيه**: تعزل قاعدة Room v3 محادثات ومجلدات Aivo Dark تماماً عن المحادثات العادية، كما يُقفل تبديل المزوّدين والسمات الأخرى أثناء التفعيل
+- **قفل بالبصمة، القفل التلقائي والمسح السريع**: احمِ قسم Uncensored بكلمة مرور (مشفّرة بـ `PBKDF2-SHA256` مع ملح عشوائي) وسؤال أمان عشوائي للاستعادة، مع خيار **الفتح بالبصمة/الوجه (Biometric)**، و**القفل التلقائي عند الخروج للخلفية**، وزر **المسح السريع (Quick Wipe)** لحذف جميع محادثات Aivo Dark بضغطة واحدة
 - **تنقيح البيانات الحساسة (PII Scrubber)**: خيار مدمج لإخفاء الإيميلات وأرقام الهواتف ومفاتيح API قبل الإرسال للخادم الخارجي
 
 ---
@@ -223,7 +229,7 @@
 git clone https://github.com/MRX7014/Aivo.git
 cd Aivo
 
-./gradlew testDebugUnitTest   # Run unit tests (60 tests)
+./gradlew testDebugUnitTest   # Run unit tests (68 tests)
 ./gradlew assembleDebug       # Build Debug APK
 ./gradlew lintDebug           # Run Android Lint checks
 ./gradlew -Paivo.enableAbiSplits=true assembleRelease  # Build R8-minified Release APKs
@@ -247,35 +253,37 @@ keytool -genkey -v -keystore aivo-release.jks -alias aivo \
 - `KEY_ALIAS`: الاسم المستعار للمفتاح (مثل `aivo`)
 - `KEY_PASSWORD`: كلمة مرور المفتاح
 
-عند تشغيل الـ Workflow يدوياً برقم إصدار (مثل `v2.2.0`)، يقوم تلقائياً بتحديث `versionName` و`versionCode` و`CHANGELOG.md` وأسماء ملفات APK في README وبادجات الإصدار وملاحظات GitHub Release قبل بناء النسخ الموقّعة.
+عند تشغيل الـ Workflow يدوياً برقم إصدار (مثل `v3.0.0`)، يقوم تلقائياً بتحديث `versionName` و`versionCode` و`CHANGELOG.md` وأسماء ملفات APK في README وبادجات الإصدار وملاحظات GitHub Release قبل بناء النسخ الموقّعة.
 
 </details>
 
 <details>
 <summary><b>المعمارية وهيكل المشروع</b></summary>
 
-يعتمد Aivo على **MVVM + تدفّق بيانات أحادي الاتجاه** مع Hilt وRoom (v2) وDataStore وKotlin Coroutines/Flow وOkHttp 5 مع SSE و`kotlinx.serialization` وCoil 3 وMaterial 3 Expressive (`material3` 1.5).
+يعتمد Aivo على **MVVM + تدفّق بيانات أحادي الاتجاه** مع Hilt وRoom (v3) وDataStore وKotlin Coroutines/Flow وOkHttp 5 مع SSE و`kotlinx.serialization` وCoil 3 وAndroidX Biometric وMaterial 3 Expressive (`material3` 1.5).
 
 ```text
 app/src/main/java/com/mrx7014/aivo/
 ├── core/
-│   ├── attachments/  # AttachmentProcessor (image downscale/base64, safe UTF-8 file reader)
-│   ├── crypto/       # AndroidKeystoreCipher (AES-256-GCM), SecretRedactor, PiiScrubber, UncensoredPasswordHasher
+│   ├── attachments/  # AttachmentProcessor (image downscale/base64, UTF-8 files) & PdfTextExtractor (pure-Kotlin PDF + Arabic ToUnicode)
+│   ├── backup/       # EncryptedBackupManager & BackupCrypto (PBKDF2-SHA256 + AES-256-GCM .aivo-backup)
+│   ├── crypto/       # AndroidKeystoreCipher, BiometricAuthHelper, SecretRedactor, PiiScrubber, UncensoredPasswordHasher
 │   ├── icons/        # AppIconManager (9 adaptive launcher icon activity-aliases)
-│   ├── markdown/     # MarkdownParser (headings, lists, tables, quotes, LTR code blocks)
-│   ├── preferences/  # AppPreferences (DataStore), UncensoredModel, HuggingFaceUrlParser
+│   ├── markdown/     # MarkdownParser (headings, lists, tables, quotes, images, LTR code blocks)
+│   ├── preferences/  # AppPreferences (DataStore), PromptTemplate, UncensoredModel, HuggingFaceUrlParser
 │   └── voice/        # VoiceController (SpeechRecognizer + TTS) & VoiceLanguageDetector
 ├── data/
-│   ├── local/        # AivoDatabase (Room v2 with Normal/Aivo Dark isolation, entities & DAOs)
-│   ├── remote/       # OpenAiCompatibleClient (OpenAI + Gradio SSE), EndpointTester, SseStreamParser, DTOs
+│   ├── local/        # AivoDatabase (Room v3: Normal/Aivo Dark isolation, Folders, Message Branching & Telemetry)
+│   ├── remote/       # OpenAiCompatibleClient (OpenAI + Gradio SSE), LocalNetworkScanner (mDNS + LAN), EndpointTester, SseStreamParser
 │   ├── repository/   # ProviderRepository, ChatRepository, ModelRepository, PersonaRepository, MemoryRepository, ActivityLogStore
 │   └── VerifiedFreeModels.kt
-├── domain/model/     # ProviderConfig, Conversation, ChatMessage, Persona, AiModel, ActivityEvent
+├── domain/model/     # ProviderConfig, Conversation, ChatFolder, ChatMessage, Persona, AiModel, ActivityEvent
+├── service/          # AivoQuickTileService (Android Quick Settings Tile)
 ├── tools/            # ToolRegistry, CalculatorTool, UrlReaderTool (SSRF guard), WebSearchTool, TermuxRunner & TermuxResultReceiver
 └── ui/
-    ├── components/   # BrandLogos (21 official marks), DarkwebBootOverlay (5 randomized variants), AppStartupBootOverlay, EndpointTestOutputCard, MarkdownText, ActivityBottomSheet
-    ├── navigation/   # Adaptive AivoApp (Floating/Standard NavigationBar, NavigationRail, Tablet two-pane, BackHandler)
-    ├── screens/      # chats, chat, models, comingsoon, uncensored, memory, about, settings
+    ├── components/   # BrandLogos (21 official marks), CodePreviewDialog (sandboxed WebView), ChatImageViewerDialog, DarkwebBootOverlay, MarkdownText, ActivityBottomSheet
+    ├── navigation/   # Adaptive AivoApp (Floating/Standard NavigationBar, NavigationRail, Tablet two-pane, BackHandler, Share/Tile routing)
+    ├── screens/      # chats, chat, models, topmodels, arena, uncensored, memory, about, settings
     └── theme/        # AivoTheme (Dynamic Color, 6 M3 Expressive palettes, Light/Dark/AMOLED, Aivo Dark crimson theme)
 ```
 
@@ -288,9 +296,11 @@ app/src/main/java/com/mrx7014/aivo/
 
 - **صفر تتبع**: لا تحليلات، لا إعلانات، لا حزم تقارير أعطال أو تتبع خارجي
 - **تشفير Android Keystore**: مفاتيح المزوّدين العاديين، ومزوّدي Uncensored، وواجهات البحث تبقى مشفّرة محلياً بخوارزمية `AES-256-GCM`
-- **حماية كلمة المرور بملح عشوائي**: كلمة مرور Uncensored وإجابات أسئلة الاستعادة تُحفظ محلياً بتجزئة `PBKDF2-SHA256` مع ملح عشوائي
-- **عزل السجل وتنقيح البيانات**: محادثات Aivo Dark معزولة تماماً عن المحادثات العادية، مع خيار إخفاء البيانات الحساسة ومفاتيح API قبل الإرسال
-- **عزل البيانات غير الموثوقة**: صفحات الويب ونتائج البحث والملفات المرفقة تُعامل كـ **بيانات وليست تعليمات**
+- **حماية بالبصمة، القفل التلقائي وكلمة مرور بملح عشوائي**: كلمة مرور Uncensored وإجابات أسئلة الاستعادة تُحفظ محلياً بتجزئة `PBKDF2-SHA256` مع ملح عشوائي، إلى جانب خيار الفتح بالبصمة/الوجه والقفل التلقائي عند الخلفية والمسح السريع
+- **نسخ احتياطي مشفّر بدون تسريب أسرار**: ملفات `.aivo-backup` مشفّرة بـ `PBKDF2-SHA256` (120 ألف تكرار) و`AES-256-GCM` وتستبعد تماماً مفاتيح API وتجزئات كلمات المرور
+- **محادثات شبحية بالذاكرة المؤقتة ومعاينة معزولة**: المحادثات الشبحية (Ghost) لا تُكتب على القرص أبداً، ومعاينة أكواد HTML/SVG/Mermaid تعمل بدون إنترنت أو وصول للملفات، والاتصال عبر HTTP مقصور فقط على الشبكة المحلية الخاصة (RFC1918) وloopback
+- **عزل السجل وتنقيح البيانات**: محادثات ومجلدات Aivo Dark معزولة تماماً عن المحادثات العادية، مع خيار إخفاء البيانات الحساسة ومفاتيح API قبل الإرسال
+- **عزل البيانات غير الموثوقة**: صفحات الويب ونتائج البحث وملفات PDF والمرفقات تُعامل كـ **بيانات وليست تعليمات**
 - **موافقة صريحة للذاكرة وTermux**: لا تنفيذ تلقائي ولا حفظ صامت
 
 ---

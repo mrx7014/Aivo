@@ -22,6 +22,15 @@ data class ProviderEntity(
     val lastCheckedAt: Long?
 )
 
+@Entity(tableName = "folders")
+data class FolderEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val colorHex: Long = 0xFF00A896L,
+    val isUncensored: Boolean = false,
+    val createdAt: Long
+)
+
 @Entity(tableName = "conversations")
 data class ConversationEntity(
     @PrimaryKey val id: String,
@@ -29,6 +38,7 @@ data class ConversationEntity(
     val providerId: String?,
     val modelId: String?,
     val personaId: String?,
+    val folderId: String? = null,
     val isPinned: Boolean,
     val isUncensored: Boolean = false,
     val createdAt: Long,
@@ -57,6 +67,11 @@ data class MessageEntity(
     val providerName: String?,
     val modelId: String?,
     val latencyMs: Long?,
+    val tokenCount: Int? = null,
+    val tokensPerSecond: Float? = null,
+    val branchGroupId: String? = null,
+    val branchIndex: Int = 0,
+    val isSelectedBranch: Boolean = true,
     val attachmentsJson: String,
     val toolCallsJson: String,
     val termuxProposalsJson: String,

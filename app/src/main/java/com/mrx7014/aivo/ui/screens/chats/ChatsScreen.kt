@@ -1,7 +1,13 @@
 package com.mrx7014.aivo.ui.screens.chats
 
 import android.content.Intent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,17 +22,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -34,6 +46,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,11 +60,13 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -63,6 +78,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mrx7014.aivo.BuildConfig
 import com.mrx7014.aivo.R
 import com.mrx7014.aivo.core.preferences.AppIconVariant
+import com.mrx7014.aivo.domain.model.ChatFolder
 import com.mrx7014.aivo.domain.model.Conversation
 import com.mrx7014.aivo.ui.components.AivoIconPreview
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
@@ -73,10 +89,22 @@ import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 import java.text.DateFormat
 import java.util.Date
 
+private val FOLDER_COLOR_PALETTE = listOf(
+    0xFF00A896L,
+    0xFF3B82F6L,
+    0xFF8B5CF6L,
+    0xFFEC4899L,
+    0xFFF59E0BL,
+    0xFF10B981L,
+    0xFFEF4444L
+)
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ChatsScreen(
     selectedConversationId: String?,
     onOpenConversation: (String) -> Unit,
+    onOpenGhostChat: () -> Unit = {},
     appIcon: AppIconVariant = AppIconVariant.DEFAULT,
     extraBottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
     viewModel: ChatsViewModel = hiltViewModel()
@@ -88,6 +116,9 @@ fun ChatsScreen(
 
     var renamingConv by remember { mutableStateOf<Conversation?>(null) }
     var deletingConv by remember { mutableStateOf<Conversation?>(null) }
+    var movingConv by remember { mutableStateOf<Conversation?>(null) }
+    var showCreateFolderDialog by remember { mutableStateOf(false) }
+    var editingFolder by remember { mutableStateOf<ChatFolder?>(null) }
 
     LaunchedEffect(state.exportedShareText) {
         val export = state.exportedShareText ?: return@LaunchedEffect
@@ -172,6 +203,15 @@ fun ChatsScreen(
                             }
                         }
                     }
+                },
+                actions = {
+                    IconButton(onClick = onOpenGhostChat) {
+                        Icon(
+                            imageVector = Icons.Rounded.VisibilityOff,
+                            contentDescription = stringResource(R.string.ghost_mode_new_chat),
+                            tint = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
             )
         },
@@ -208,6 +248,70 @@ fun ChatsScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             )
 
+            // Colored Chat Folders Bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = state.selectedFolderId == null,
+                    onClick = { viewModel.selectFolder(null) },
+                    label = { Text(stringResource(R.string.folder_all)) }
+                )
+                state.folders.forEach { folder ->
+                    val isSelected = state.selectedFolderId == folder.id
+                    val dotColor = Color(folder.colorHex.toInt())
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSelected) dotColor else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .combinedClickable(
+                                onClick = { viewModel.selectFolder(if (isSelected) null else folder.id) },
+                                onLongClick = { editingFolder = folder }
+                            )
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                            Text(
+                                text = folder.name,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+                FilterChip(
+                    selected = false,
+                    onClick = { showCreateFolderDialog = true },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.CreateNewFolder,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    },
+                    label = { Text(stringResource(R.string.folder_new)) }
+                )
+            }
+
             if (state.pinned.isEmpty() && state.recent.isEmpty()) {
                 Box(
                     modifier = Modifier
@@ -237,6 +341,7 @@ fun ChatsScreen(
                     }
                 }
             } else {
+                val foldersById = remember(state.folders) { state.folders.associateBy { it.id } }
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
@@ -259,9 +364,11 @@ fun ChatsScreen(
                         items(state.pinned, key = { "pin_${it.id}" }) { conv ->
                             ConversationRow(
                                 conversation = conv,
+                                folder = conv.folderId?.let { foldersById[it] },
                                 isSelected = conv.id == selectedConversationId,
                                 onClick = { onOpenConversation(conv.id) },
                                 onTogglePin = { viewModel.togglePin(conv) },
+                                onMoveToFolder = { movingConv = conv },
                                 onRename = { renamingConv = conv },
                                 onExportMd = { viewModel.exportMarkdown(conv) },
                                 onExportJson = { viewModel.exportJson(conv) },
@@ -282,9 +389,11 @@ fun ChatsScreen(
                         items(state.recent, key = { it.id }) { conv ->
                             ConversationRow(
                                 conversation = conv,
+                                folder = conv.folderId?.let { foldersById[it] },
                                 isSelected = conv.id == selectedConversationId,
                                 onClick = { onOpenConversation(conv.id) },
                                 onTogglePin = { viewModel.togglePin(conv) },
+                                onMoveToFolder = { movingConv = conv },
                                 onRename = { renamingConv = conv },
                                 onExportMd = { viewModel.exportMarkdown(conv) },
                                 onExportJson = { viewModel.exportJson(conv) },
@@ -295,6 +404,105 @@ fun ChatsScreen(
                 }
             }
         }
+    }
+
+    if (showCreateFolderDialog) {
+        FolderEditorDialog(
+            initialName = "",
+            initialColor = FOLDER_COLOR_PALETTE.first(),
+            isEdit = false,
+            onDismiss = { showCreateFolderDialog = false },
+            onSave = { name, color ->
+                viewModel.createFolder(name, color)
+                showCreateFolderDialog = false
+            }
+        )
+    }
+
+    editingFolder?.let { folder ->
+        FolderEditorDialog(
+            initialName = folder.name,
+            initialColor = folder.colorHex,
+            isEdit = true,
+            onDismiss = { editingFolder = null },
+            onDelete = {
+                viewModel.deleteFolder(folder.id)
+                editingFolder = null
+            },
+            onSave = { name, color ->
+                viewModel.renameFolder(folder.id, name, color)
+                editingFolder = null
+            }
+        )
+    }
+
+    movingConv?.let { conv ->
+        AlertDialog(
+            onDismissRequest = { movingConv = null },
+            title = { Text(stringResource(R.string.folder_move_title)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (conv.folderId == null) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                viewModel.assignFolder(conv.id, null)
+                                movingConv = null
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(Icons.Rounded.Folder, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Text(stringResource(R.string.folder_none))
+                        }
+                    }
+                    state.folders.forEach { f ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (conv.folderId == f.id) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    viewModel.assignFolder(conv.id, f.id)
+                                    movingConv = null
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(12.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(f.colorHex.toInt()))
+                                )
+                                Text(f.name)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    movingConv = null
+                    showCreateFolderDialog = true
+                }) {
+                    Text(stringResource(R.string.folder_new))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { movingConv = null }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        )
     }
 
     renamingConv?.let { conv ->
@@ -354,11 +562,95 @@ fun ChatsScreen(
 }
 
 @Composable
+private fun FolderEditorDialog(
+    initialName: String,
+    initialColor: Long,
+    isEdit: Boolean,
+    onDismiss: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    onSave: (String, Long) -> Unit
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var colorHex by remember { mutableLongStateOf(initialColor) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text(
+                stringResource(
+                    if (isEdit) R.string.folder_edit_title else R.string.folder_create_title
+                )
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.folder_name_label)) },
+                    placeholder = { Text("Work / Coding / Study") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FOLDER_COLOR_PALETTE.forEach { hex ->
+                        val selected = colorHex == hex
+                        Box(
+                            modifier = Modifier
+                                .size(if (selected) 32.dp else 26.dp)
+                                .clip(CircleShape)
+                                .background(Color(hex.toInt()))
+                                .then(
+                                    if (selected) {
+                                        Modifier.border(2.5.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                .clickable { colorHex = hex }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name, colorHex) },
+                enabled = name.isNotBlank()
+            ) {
+                Text(stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            Row {
+                if (isEdit && onDelete != null) {
+                    TextButton(onClick = onDelete) {
+                        Text(
+                            text = stringResource(R.string.action_delete),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            }
+        }
+    )
+}
+
+@Composable
 private fun ConversationRow(
     conversation: Conversation,
+    folder: ChatFolder?,
     isSelected: Boolean,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
+    onMoveToFolder: () -> Unit,
     onRename: () -> Unit,
     onExportMd: () -> Unit,
     onExportJson: () -> Unit,
@@ -409,8 +701,34 @@ private fun ConversationRow(
                         text = conversation.title,
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    if (folder != null) {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = Color(folder.colorHex.toInt()).copy(alpha = 0.18f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(folder.colorHex.toInt()))
+                                )
+                                Text(
+                                    text = folder.name,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
                 }
                 if (conversation.lastMessagePreview.isNotBlank()) {
                     Text(
@@ -463,6 +781,14 @@ private fun ConversationRow(
                         onClick = {
                             menuExpanded = false
                             onTogglePin()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.folder_move_action)) },
+                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onMoveToFolder()
                         }
                     )
                     DropdownMenuItem(

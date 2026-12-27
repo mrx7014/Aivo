@@ -8,6 +8,7 @@ sealed interface MarkdownBlock {
     data class BulletList(val items: List<List<InlineSpan>>) : MarkdownBlock
     data class NumberedList(val items: List<Pair<Int, List<InlineSpan>>>) : MarkdownBlock
     data class Table(val headers: List<List<InlineSpan>>, val rows: List<List<List<InlineSpan>>>) : MarkdownBlock
+    data class Image(val alt: String, val url: String) : MarkdownBlock
     data object HorizontalRule : MarkdownBlock
 }
 
@@ -27,6 +28,7 @@ object MarkdownParser {
     private val hrRegex = Regex("""^(\s*[-*_]\s*){3,}$""")
     private val bulletRegex = Regex("""^\s*[-*+]\s+(.+)$""")
     private val numberedRegex = Regex("""^\s*(\d+)\.\s+(.+)$""")
+    private val imageRegex = Regex("""^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)$""")
     private val tableDividerRegex = Regex("""^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$""")
 
     fun parse(markdown: String): List<MarkdownBlock> {
@@ -57,6 +59,21 @@ object MarkdownParser {
                 if (i < lines.size) i++ // skip closing fence
                 blocks.add(MarkdownBlock.CodeBlock(lang, codeLines.joinToString("\n")))
                 continue
+            }
+
+            // Standalone Markdown image: ![alt](url)
+            val imageMatch = imageRegex.matchEntire(trimmed)
+            if (imageMatch != null) {
+                val alt = imageMatch.groupValues[1].trim()
+                val url = imageMatch.groupValues[2].trim()
+                if (url.startsWith("https://", ignoreCase = true) ||
+                    url.startsWith("http://", ignoreCase = true) ||
+                    url.startsWith("data:image/", ignoreCase = true)
+                ) {
+                    blocks.add(MarkdownBlock.Image(alt = alt, url = url))
+                    i++
+                    continue
+                }
             }
 
             // Horizontal rule
@@ -134,6 +151,7 @@ object MarkdownParser {
                     t.startsWith("```") ||
                     t.startsWith("~~~") ||
                     t.startsWith(">") ||
+                    imageRegex.matches(t) ||
                     headingRegex.matches(t) ||
                     hrRegex.matches(t) ||
                     bulletRegex.matches(l) ||

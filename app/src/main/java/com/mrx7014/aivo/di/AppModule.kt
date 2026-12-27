@@ -10,6 +10,7 @@ import com.mrx7014.aivo.core.crypto.SecretCipher
 import com.mrx7014.aivo.data.local.AivoDatabase
 import com.mrx7014.aivo.data.local.dao.ConversationDao
 import com.mrx7014.aivo.data.local.dao.FavoriteModelDao
+import com.mrx7014.aivo.data.local.dao.FolderDao
 import com.mrx7014.aivo.data.local.dao.MemoryDao
 import com.mrx7014.aivo.data.local.dao.MessageDao
 import com.mrx7014.aivo.data.local.dao.PersonaDao
@@ -67,9 +68,12 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AivoDatabase =
         Room.databaseBuilder(context, AivoDatabase::class.java, "aivo.db")
-            .addMigrations(AivoDatabase.MIGRATION_1_2)
+            .addMigrations(AivoDatabase.MIGRATION_1_2, AivoDatabase.MIGRATION_2_3)
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
+
+    @Provides
+    fun provideFolderDao(db: AivoDatabase): FolderDao = db.folderDao()
 
     @Provides
     fun provideProviderDao(db: AivoDatabase): ProviderDao = db.providerDao()

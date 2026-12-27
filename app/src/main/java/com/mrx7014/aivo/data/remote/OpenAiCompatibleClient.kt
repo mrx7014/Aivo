@@ -74,7 +74,14 @@ class OpenAiCompatibleClient @Inject constructor(
     private fun buildEndpoint(baseUrl: String, path: String): String {
         val cleanBase = baseUrl.trim().trimEnd('/')
         val cleanPath = path.trimStart('/')
-        return "$cleanBase/$cleanPath"
+        val full = "$cleanBase/$cleanPath"
+        if (full.startsWith("http://", ignoreCase = true)) {
+            val host = runCatching { java.net.URI(full).host.orEmpty() }.getOrDefault("")
+            require(LocalNetworkScanner.isPrivateOrLoopbackHost(host)) {
+                "Cleartext HTTP is only allowed for local LAN servers (Ollama / LM Studio). Use HTTPS for public hosts."
+            }
+        }
+        return full
     }
 
     private fun Request.Builder.applyAuth(apiKey: String): Request.Builder {

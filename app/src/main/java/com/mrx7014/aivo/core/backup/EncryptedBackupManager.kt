@@ -1,0 +1,331 @@
+package com.mrx7014.aivo.core.backup
+
+import com.mrx7014.aivo.core.preferences.AppPreferences
+import com.mrx7014.aivo.core.preferences.PromptTemplate
+import com.mrx7014.aivo.data.local.dao.ConversationDao
+import com.mrx7014.aivo.data.local.dao.FolderDao
+import com.mrx7014.aivo.data.local.dao.MemoryDao
+import com.mrx7014.aivo.data.local.dao.MessageDao
+import com.mrx7014.aivo.data.local.entity.ConversationEntity
+import com.mrx7014.aivo.data.local.entity.FolderEntity
+import com.mrx7014.aivo.data.local.entity.MemoryEntity
+import com.mrx7014.aivo.data.local.entity.MessageEntity
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Serializable
+data class BackupFolderDto(
+    val id: String,
+    val name: String,
+    val colorHex: Long = 0xFF00A896L,
+    val isUncensored: Boolean = false,
+    val createdAt: Long
+)
+
+@Serializable
+data class BackupConversationDto(
+    val id: String,
+    val title: String,
+    val providerId: String? = null,
+    val modelId: String? = null,
+    val personaId: String? = null,
+    val folderId: String? = null,
+    val isPinned: Boolean = false,
+    val isUncensored: Boolean = false,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val lastMessagePreview: String = ""
+)
+
+@Serializable
+data class BackupMessageDto(
+    val id: String,
+    val conversationId: String,
+    val role: String,
+    val content: String,
+    val reasoning: String? = null,
+    val providerName: String? = null,
+    val modelId: String? = null,
+    val latencyMs: Long? = null,
+    val tokenCount: Int? = null,
+    val tokensPerSecond: Float? = null,
+    val branchGroupId: String? = null,
+    val branchIndex: Int = 0,
+    val isSelectedBranch: Boolean = true,
+    val attachmentsJson: String = "[]",
+    val toolCallsJson: String = "[]",
+    val termuxProposalsJson: String = "[]",
+    val memoryProposalsJson: String = "[]",
+    val fallbackNoticeJson: String? = null,
+    val isError: Boolean = false,
+    val createdAt: Long
+)
+
+@Serializable
+data class BackupMemoryDto(
+    val id: String,
+    val content: String,
+    val category: String = "",
+    val isEnabled: Boolean = true,
+    val createdAt: Long,
+    val updatedAt: Long
+)
+
+@Serializable
+data class AivoBackupPayload(
+    val formatVersion: Int = 1,
+    val exportedAt: Long = System.currentTimeMillis(),
+    val folders: List<BackupFolderDto> = emptyList(),
+    val conversations: List<BackupConversationDto> = emptyList(),
+    val messages: List<BackupMessageDto> = emptyList(),
+    val memories: List<BackupMemoryDto> = emptyList(),
+    val customPromptTemplates: List<PromptTemplate> = emptyList()
+)
+
+data class BackupImportSummary(
+    val foldersCount: Int,
+    val conversationsCount: Int,
+    val messagesCount: Int,
+    val memoriesCount: Int,
+    val templatesCount: Int
+)
+
+/**
+ * Pure JVM PBKDF2-SHA256 + AES-256-GCM authenticated encryption for `.aivo-backup` archives.
+ * Header format: "AIVO" (4 bytes) | version (1 byte = 1) | salt (16 bytes) | iv (12 bytes) | ciphertext+tag
+ */
+object BackupCrypto {
+    private val MAGIC = byteArrayOf('A'.code.toByte(), 'I'.code.toByte(), 'V'.code.toByte(), 'O'.code.toByte())
+    private const val VERSION: Byte = 1
+    private const val SALT_LEN = 16
+    private const val IV_LEN = 12
+    private const val PBKDF2_ITERATIONS = 120_000
+    private const val KEY_BITS = 256
+    private const val GCM_TAG_BITS = 128
+
+    fun encrypt(plaintextUtf8: String, passphrase: String): ByteArray {
+        require(passphrase.length >= 4) { "Passphrase must be at least 4 characters." }
+        val rng = SecureRandom()
+        val salt = ByteArray(SALT_LEN).also { rng.nextBytes(it) }
+        val iv = ByteArray(IV_LEN).also { rng.nextBytes(it) }
+        val key = deriveKey(passphrase, salt)
+
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        cipher.updateAAD(MAGIC)
+        val ciphertext = cipher.doFinal(plaintextUtf8.toByteArray(Charsets.UTF_8))
+
+        val out = ByteArrayOutputStream(MAGIC.size + 1 + SALT_LEN + IV_LEN + ciphertext.size)
+        out.write(MAGIC)
+        out.write(VERSION.toInt())
+        out.write(salt)
+        out.write(iv)
+        out.write(ciphertext)
+        return out.toByteArray()
+    }
+
+    fun decrypt(archiveBytes: ByteArray, passphrase: String): String {
+        val minSize = MAGIC.size + 1 + SALT_LEN + IV_LEN + 16
+        require(archiveBytes.size >= minSize) { "Invalid or truncated Aivo backup file." }
+        val buf = ByteBuffer.wrap(archiveBytes)
+        val magic = ByteArray(MAGIC.size).also { buf.get(it) }
+        require(magic.contentEquals(MAGIC)) { "Not a valid .aivo-backup archive." }
+        val ver = buf.get()
+        require(ver == VERSION) { "Unsupported backup format version ($ver)." }
+        val salt = ByteArray(SALT_LEN).also { buf.get(it) }
+        val iv = ByteArray(IV_LEN).also { buf.get(it) }
+        val ciphertext = ByteArray(buf.remaining()).also { buf.get(it) }
+
+        val key = deriveKey(passphrase, salt)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+        cipher.updateAAD(MAGIC)
+        val plainBytes = cipher.doFinal(ciphertext)
+        return plainBytes.toString(Charsets.UTF_8)
+    }
+
+    private fun deriveKey(passphrase: String, salt: ByteArray): SecretKeySpec {
+        val spec = PBEKeySpec(passphrase.toCharArray(), salt, PBKDF2_ITERATIONS, KEY_BITS)
+        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
+        val raw = factory.generateSecret(spec).encoded
+        spec.clearPassword()
+        return SecretKeySpec(raw, "AES")
+    }
+}
+
+/**
+ * Exports and imports password-encrypted `.aivo-backup` files.
+ * Security invariant: API keys and Uncensored password hashes are NEVER exported.
+ */
+@Singleton
+class EncryptedBackupManager @Inject constructor(
+    private val folderDao: FolderDao,
+    private val conversationDao: ConversationDao,
+    private val messageDao: MessageDao,
+    private val memoryDao: MemoryDao,
+    private val preferences: AppPreferences,
+    private val json: Json
+) {
+    suspend fun exportEncrypted(passphrase: String): Result<ByteArray> = withContext(Dispatchers.IO) {
+        runCatching {
+            val settings = preferences.settingsFlow.first()
+            val folders = folderDao.getAll().map {
+                BackupFolderDto(it.id, it.name, it.colorHex, it.isUncensored, it.createdAt)
+            }
+            val conversations = conversationDao.getAll().map {
+                BackupConversationDto(
+                    id = it.id,
+                    title = it.title,
+                    providerId = it.providerId,
+                    modelId = it.modelId,
+                    personaId = it.personaId,
+                    folderId = it.folderId,
+                    isPinned = it.isPinned,
+                    isUncensored = it.isUncensored,
+                    createdAt = it.createdAt,
+                    updatedAt = it.updatedAt,
+                    lastMessagePreview = it.lastMessagePreview
+                )
+            }
+            val messages = messageDao.getAll().map {
+                BackupMessageDto(
+                    id = it.id,
+                    conversationId = it.conversationId,
+                    role = it.role,
+                    content = it.content,
+                    reasoning = it.reasoning,
+                    providerName = it.providerName,
+                    modelId = it.modelId,
+                    latencyMs = it.latencyMs,
+                    tokenCount = it.tokenCount,
+                    tokensPerSecond = it.tokensPerSecond,
+                    branchGroupId = it.branchGroupId,
+                    branchIndex = it.branchIndex,
+                    isSelectedBranch = it.isSelectedBranch,
+                    attachmentsJson = it.attachmentsJson,
+                    toolCallsJson = it.toolCallsJson,
+                    termuxProposalsJson = it.termuxProposalsJson,
+                    memoryProposalsJson = it.memoryProposalsJson,
+                    fallbackNoticeJson = it.fallbackNoticeJson,
+                    isError = it.isError,
+                    createdAt = it.createdAt
+                )
+            }
+            val memories = memoryDao.getAll().map {
+                BackupMemoryDto(it.id, it.content, it.category, it.isEnabled, it.createdAt, it.updatedAt)
+            }
+            val customTemplates = settings.promptTemplates.filterNot { it.isBuiltIn }
+            val payload = AivoBackupPayload(
+                folders = folders,
+                conversations = conversations,
+                messages = messages,
+                memories = memories,
+                customPromptTemplates = customTemplates
+            )
+            val serialized = json.encodeToString(payload)
+            BackupCrypto.encrypt(serialized, passphrase)
+        }
+    }
+
+    suspend fun importEncrypted(
+        archiveBytes: ByteArray,
+        passphrase: String
+    ): Result<BackupImportSummary> = withContext(Dispatchers.IO) {
+        runCatching {
+            val decryptedJson = BackupCrypto.decrypt(archiveBytes, passphrase)
+            val payload = json.decodeFromString<AivoBackupPayload>(decryptedJson)
+
+            payload.folders.forEach { f ->
+                folderDao.upsert(
+                    FolderEntity(
+                        id = f.id,
+                        name = f.name,
+                        colorHex = f.colorHex,
+                        isUncensored = f.isUncensored,
+                        createdAt = f.createdAt
+                    )
+                )
+            }
+            payload.conversations.forEach { c ->
+                conversationDao.upsert(
+                    ConversationEntity(
+                        id = c.id,
+                        title = c.title,
+                        providerId = c.providerId,
+                        modelId = c.modelId,
+                        personaId = c.personaId,
+                        folderId = c.folderId,
+                        isPinned = c.isPinned,
+                        isUncensored = c.isUncensored,
+                        createdAt = c.createdAt,
+                        updatedAt = c.updatedAt,
+                        lastMessagePreview = c.lastMessagePreview
+                    )
+                )
+            }
+            payload.messages.forEach { m ->
+                messageDao.upsert(
+                    MessageEntity(
+                        id = m.id,
+                        conversationId = m.conversationId,
+                        role = m.role,
+                        content = m.content,
+                        reasoning = m.reasoning,
+                        providerName = m.providerName,
+                        modelId = m.modelId,
+                        latencyMs = m.latencyMs,
+                        tokenCount = m.tokenCount,
+                        tokensPerSecond = m.tokensPerSecond,
+                        branchGroupId = m.branchGroupId,
+                        branchIndex = m.branchIndex,
+                        isSelectedBranch = m.isSelectedBranch,
+                        attachmentsJson = m.attachmentsJson,
+                        toolCallsJson = m.toolCallsJson,
+                        termuxProposalsJson = m.termuxProposalsJson,
+                        memoryProposalsJson = m.memoryProposalsJson,
+                        fallbackNoticeJson = m.fallbackNoticeJson,
+                        isError = m.isError,
+                        createdAt = m.createdAt
+                    )
+                )
+            }
+            payload.memories.forEach { mem ->
+                memoryDao.upsert(
+                    MemoryEntity(
+                        id = mem.id,
+                        content = mem.content,
+                        category = mem.category,
+                        isEnabled = mem.isEnabled,
+                        createdAt = mem.createdAt,
+                        updatedAt = mem.updatedAt
+                    )
+                )
+            }
+            payload.customPromptTemplates.forEach { tpl ->
+                preferences.addPromptTemplate(tpl.command, tpl.title, tpl.promptText)
+            }
+
+            BackupImportSummary(
+                foldersCount = payload.folders.size,
+                conversationsCount = payload.conversations.size,
+                messagesCount = payload.messages.size,
+                memoriesCount = payload.memories.size,
+                templatesCount = payload.customPromptTemplates.size
+            )
+        }
+    }
+}

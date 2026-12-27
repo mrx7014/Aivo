@@ -7,11 +7,33 @@ import androidx.room.Query
 import androidx.room.Update
 import com.mrx7014.aivo.data.local.entity.ConversationEntity
 import com.mrx7014.aivo.data.local.entity.FavoriteModelEntity
+import com.mrx7014.aivo.data.local.entity.FolderEntity
 import com.mrx7014.aivo.data.local.entity.MemoryEntity
 import com.mrx7014.aivo.data.local.entity.MessageEntity
 import com.mrx7014.aivo.data.local.entity.PersonaEntity
 import com.mrx7014.aivo.data.local.entity.ProviderEntity
 import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface FolderDao {
+    @Query("SELECT * FROM folders WHERE isUncensored = :isUncensored ORDER BY createdAt ASC")
+    fun observeAll(isUncensored: Boolean): Flow<List<FolderEntity>>
+
+    @Query("SELECT * FROM folders ORDER BY createdAt ASC")
+    suspend fun getAll(): List<FolderEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(folder: FolderEntity)
+
+    @Query("UPDATE folders SET name = :name, colorHex = :colorHex WHERE id = :id")
+    suspend fun update(id: String, name: String, colorHex: Long)
+
+    @Query("DELETE FROM folders WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM folders WHERE isUncensored = :isUncensored")
+    suspend fun deleteAllByUncensored(isUncensored: Boolean)
+}
 
 @Dao
 interface ProviderDao {
@@ -56,6 +78,9 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations WHERE isUncensored = :isUncensored ORDER BY isPinned DESC, updatedAt DESC")
     fun observeAll(isUncensored: Boolean): Flow<List<ConversationEntity>>
 
+    @Query("SELECT * FROM conversations ORDER BY updatedAt DESC")
+    suspend fun getAll(): List<ConversationEntity>
+
     @Query(
         """
         SELECT DISTINCT c.* FROM conversations c
@@ -79,6 +104,12 @@ interface ConversationDao {
     @Query("UPDATE conversations SET isPinned = :pinned WHERE id = :id")
     suspend fun setPinned(id: String, pinned: Boolean)
 
+    @Query("UPDATE conversations SET folderId = :folderId WHERE id = :id")
+    suspend fun setFolder(id: String, folderId: String?)
+
+    @Query("UPDATE conversations SET folderId = NULL WHERE folderId = :folderId")
+    suspend fun clearFolder(folderId: String)
+
     @Query("UPDATE conversations SET title = :title, updatedAt = :updatedAt WHERE id = :id")
     suspend fun rename(id: String, title: String, updatedAt: Long)
 
@@ -93,21 +124,42 @@ interface ConversationDao {
 
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM conversations WHERE isUncensored = :isUncensored")
+    suspend fun deleteAllByUncensored(isUncensored: Boolean): Int
 }
 
 @Dao
 interface MessageDao {
-    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY createdAt ASC")
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY createdAt ASC, branchIndex ASC")
     fun observeForConversation(conversationId: String): Flow<List<MessageEntity>>
 
-    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY createdAt ASC")
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId AND isSelectedBranch = 1 ORDER BY createdAt ASC")
     suspend fun getForConversation(conversationId: String): List<MessageEntity>
+
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY createdAt ASC, branchIndex ASC")
+    suspend fun getAllBranchesForConversation(conversationId: String): List<MessageEntity>
+
+    @Query("SELECT * FROM messages ORDER BY createdAt ASC")
+    suspend fun getAll(): List<MessageEntity>
 
     @Query("SELECT * FROM messages WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): MessageEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(message: MessageEntity)
+
+    @Query("UPDATE messages SET isSelectedBranch = 0 WHERE conversationId = :conversationId AND branchGroupId = :branchGroupId")
+    suspend fun deselectBranchGroup(conversationId: String, branchGroupId: String)
+
+    @Query("UPDATE messages SET isSelectedBranch = 1 WHERE conversationId = :conversationId AND branchGroupId = :branchGroupId AND branchIndex = :branchIndex")
+    suspend fun selectBranch(conversationId: String, branchGroupId: String, branchIndex: Int)
+
+    @Query("UPDATE messages SET branchGroupId = :branchGroupId WHERE id = :id")
+    suspend fun setBranchGroupId(id: String, branchGroupId: String)
+
+    @Query("SELECT COALESCE(MAX(branchIndex), -1) FROM messages WHERE conversationId = :conversationId AND branchGroupId = :branchGroupId")
+    suspend fun getMaxBranchIndex(conversationId: String, branchGroupId: String): Int
 
     @Query("DELETE FROM messages WHERE conversationId = :conversationId AND createdAt > :afterTimestamp")
     suspend fun deleteAfter(conversationId: String, afterTimestamp: Long)
@@ -150,6 +202,9 @@ interface PersonaDao {
 interface MemoryDao {
     @Query("SELECT * FROM memories ORDER BY updatedAt DESC")
     fun observeAll(): Flow<List<MemoryEntity>>
+
+    @Query("SELECT * FROM memories ORDER BY updatedAt DESC")
+    suspend fun getAll(): List<MemoryEntity>
 
     @Query("SELECT * FROM memories WHERE isEnabled = 1 ORDER BY updatedAt DESC")
     suspend fun getEnabled(): List<MemoryEntity>

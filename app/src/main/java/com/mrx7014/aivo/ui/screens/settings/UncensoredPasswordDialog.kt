@@ -33,6 +33,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,12 +44,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.crypto.BiometricAuthHelper
 import com.mrx7014.aivo.core.crypto.SecurityQuestion
 import com.mrx7014.aivo.ui.components.labelRes
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
@@ -185,12 +188,19 @@ private enum class PasswordDialogStep {
 fun UncensoredPasswordDialog(
     hasExistingPassword: Boolean,
     savedQuestionId: String?,
+    biometricEnabled: Boolean = false,
+    autoLockOnBackground: Boolean = true,
+    onToggleBiometric: (Boolean) -> Unit = {},
+    onToggleAutoLock: (Boolean) -> Unit = {},
     onVerifyCurrent: (String, (Boolean) -> Unit) -> Unit,
     onResetWithAnswer: (answer: String, newPassword: String, (Boolean) -> Unit) -> Unit,
     onSavePassword: (password: String, question: SecurityQuestion, answer: String) -> Unit,
     onClearPassword: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
+    val biometricSupported = remember(context) { BiometricAuthHelper.canAuthenticate(context) }
+
     var step by remember {
         mutableStateOf(
             if (hasExistingPassword) PasswordDialogStep.VERIFY_CURRENT
@@ -326,6 +336,38 @@ fun UncensoredPasswordDialog(
                     }
 
                     PasswordDialogStep.MANAGE_OPTIONS -> {
+                        if (biometricSupported) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.uncensored_biometric_toggle),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = biometricEnabled,
+                                    onCheckedChange = onToggleBiometric
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.uncensored_autolock_toggle),
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = autoLockOnBackground,
+                                onCheckedChange = onToggleAutoLock
+                            )
+                        }
                         FilledTonalButton(
                             onClick = {
                                 newPassword = ""
