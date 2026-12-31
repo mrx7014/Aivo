@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -14,6 +15,11 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
@@ -46,6 +52,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
@@ -132,7 +139,9 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -966,388 +975,184 @@ fun ChatScreen(
                         }
                     }
 
-                    if (isUncensored) {
-                        // Clean two-row crimson terminal composer with Attach, Mic, Search & Thinking toggles
-                        Column(
+                    // Unified composer for Normal & Uncensored modes:
+                    // Send/Stop icon-only control anchored at bottom-end inside the text box,
+                    // while Attach, Mic, Search, and Thinking stay in the action row below.
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        val sendEnabled = (inputText.isNotBlank() || state.pendingAttachments.isNotEmpty()) && canSend
+                        InlineSendStopInputBox(
+                            value = inputText,
+                            onValueChange = { inputText = it },
+                            placeholder = stringResource(
+                                if (isUncensored) R.string.chat_darkweb_placeholder
+                                else R.string.chat_input_placeholder_slash
+                            ),
+                            isUncensored = isUncensored,
+                            isStreaming = state.isStreaming,
+                            sendEnabled = sendEnabled,
+                            onSend = {
+                                val msg = inputText
+                                inputText = ""
+                                voiceController.cancelListening()
+                                autoFollow = true
+                                requestNotificationsIfNeeded()
+                                viewModel.sendMessage(
+                                    text = msg,
+                                    onConversationCreated = onConversationCreated
+                                )
+                                coroutineScope.launch { listState.scrollToBottomOfLastItem() }
+                            },
+                            onStop = viewModel::stopStreaming
+                        )
+
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            OutlinedTextField(
-                                value = inputText,
-                                onValueChange = { inputText = it },
-                                placeholder = {
-                                    Text(
-                                        text = stringResource(R.string.chat_darkweb_placeholder),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                shape = RoundedCornerShape(8.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedBorderColor = DarkwebCrimson,
-                                    unfocusedBorderColor = DarkwebBorder,
-                                    focusedContainerColor = Color(0xFF0A0103),
-                                    unfocusedContainerColor = Color(0xFF0A0103),
-                                    cursorColor = DarkwebCrimson,
-                                    focusedTextColor = DarkwebTextPrimary,
-                                    unfocusedTextColor = DarkwebTextPrimary,
-                                    focusedPlaceholderColor = DarkwebTextMuted,
-                                    unfocusedPlaceholderColor = DarkwebTextMuted
-                                ),
-                                maxLines = 5,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box {
-                                        Surface(
-                                            shape = RoundedCornerShape(6.dp),
-                                            color = DarkwebSurfaceLow,
-                                            border = BorderStroke(1.dp, DarkwebBorder),
-                                            modifier = Modifier.size(48.dp)
-                                        ) {
-                                            IconButton(
-                                                onClick = { attachMenuExpanded = true },
-                                                enabled = !state.isStreaming && canSend
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Rounded.AttachFile,
-                                                    contentDescription = stringResource(R.string.chat_attach_file),
-                                                    tint = DarkwebTextMuted,
-                                                    modifier = Modifier.size(19.dp)
-                                                )
-                                            }
-                                        }
-                                        DropdownMenu(
-                                            expanded = attachMenuExpanded,
-                                            onDismissRequest = { attachMenuExpanded = false }
-                                        ) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.chat_attach_photos)) },
-                                                leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
-                                                onClick = {
-                                                    attachMenuExpanded = false
-                                                    imagePickerLauncher.launch(
-                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                                    )
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.chat_attach_files)) },
-                                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.InsertDriveFile, contentDescription = null) },
-                                                onClick = {
-                                                    attachMenuExpanded = false
-                                                    filePickerLauncher.launch(arrayOf("*/*"))
-                                                }
-                                            )
-                                        }
-                                    }
-
+                            Box {
+                                if (isUncensored) {
                                     Surface(
-                                        shape = RoundedCornerShape(6.dp),
-                                        color = if (voiceState.isListening || voiceState.isProcessing) DarkwebBlood else DarkwebSurfaceLow,
-                                        border = BorderStroke(
-                                            1.dp,
-                                            if (voiceState.isListening || voiceState.isProcessing) DarkwebCrimson else DarkwebBorder
-                                        ),
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = DarkwebSurfaceLow,
+                                        border = BorderStroke(1.dp, DarkwebBorder),
                                         modifier = Modifier.size(48.dp)
                                     ) {
                                         IconButton(
-                                            onClick = {
-                                                if (voiceState.isListening) {
-                                                    voiceController.finishListening()
-                                                } else if (!voiceState.isProcessing) {
-                                                    val granted = ContextCompat.checkSelfPermission(
-                                                        context,
-                                                        Manifest.permission.RECORD_AUDIO
-                                                    ) == PackageManager.PERMISSION_GRANTED
-                                                    if (granted) {
-                                                        voiceController.startListening(
-                                                            voiceLanguageSetting = state.voiceLanguage,
-                                                            appLocale = appLocale,
-                                                            preferredEngineComponent = state.voiceEngineComponent
-                                                        )
-                                                    } else {
-                                                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                                    }
-                                                }
-                                            },
-                                            enabled = !state.isStreaming && !voiceState.isProcessing
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.Mic,
-                                                contentDescription = stringResource(R.string.chat_voice_input),
-                                                tint = if (voiceState.isListening || voiceState.isProcessing) DarkwebCrimsonBright else DarkwebTextMuted,
-                                                modifier = Modifier.size(19.dp)
-                                            )
-                                        }
-                                    }
-
-                                    ChatModeToggleChip(
-                                        icon = Icons.Rounded.Public,
-                                        label = stringResource(R.string.chat_toggle_search),
-                                        selected = state.chatWebSearchEnabled,
-                                        isUncensored = true,
-                                        enabled = !state.isStreaming,
-                                        onClick = viewModel::toggleChatWebSearch
-                                    )
-
-                                    ChatModeToggleChip(
-                                        icon = Icons.Rounded.Psychology,
-                                        label = stringResource(R.string.chat_toggle_thinking),
-                                        selected = state.chatThinkingEnabled,
-                                        isUncensored = true,
-                                        enabled = !state.isStreaming,
-                                        onClick = viewModel::toggleChatThinking
-                                    )
-                                }
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                if (state.isStreaming) {
-                                    Button(
-                                        onClick = viewModel::stopStreaming,
-                                        shape = RoundedCornerShape(6.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = DarkwebBlood,
-                                            contentColor = DarkwebCrimsonBright
-                                        ),
-                                        border = BorderStroke(1.dp, DarkwebCrimson),
-                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(38.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Stop,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(17.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                        Text(
-                                            text = stringResource(R.string.chat_darkweb_kill),
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Black
-                                        )
-                                    }
-                                } else {
-                                    val sendEnabled = (inputText.isNotBlank() || state.pendingAttachments.isNotEmpty()) && canSend
-                                    Button(
-                                        onClick = {
-                                            val msg = inputText
-                                            inputText = ""
-                                            voiceController.cancelListening()
-                                            autoFollow = true
-                                            requestNotificationsIfNeeded()
-                                            viewModel.sendMessage(
-                                                text = msg,
-                                                onConversationCreated = onConversationCreated
-                                            )
-                                            coroutineScope.launch { listState.scrollToBottomOfLastItem() }
-                                        },
-                                        enabled = sendEnabled,
-                                        shape = RoundedCornerShape(6.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = DarkwebCrimson,
-                                            contentColor = DarkwebTextPrimary,
-                                            disabledContainerColor = DarkwebBlood.copy(alpha = 0.45f),
-                                            disabledContentColor = DarkwebTextMuted.copy(alpha = 0.6f)
-                                        ),
-                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 0.dp),
-                                        modifier = Modifier.height(38.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.Send,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(5.dp))
-                                        Text(
-                                            text = stringResource(R.string.chat_darkweb_run),
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Black
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    } else {
-                        // Clean two-row expressive composer with full-width input and Search & Thinking toggles
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = inputText,
-                                onValueChange = { inputText = it },
-                                placeholder = {
-                                    Text(
-                                        text = stringResource(R.string.chat_input_placeholder_slash),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                },
-                                shape = RoundedCornerShape(24.dp),
-                                maxLines = 6,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Box {
-                                        IconButton(
                                             onClick = { attachMenuExpanded = true },
-                                            enabled = !state.isStreaming && canSend,
-                                            modifier = Modifier.size(48.dp)
+                                            enabled = !state.isStreaming && canSend
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.AttachFile,
                                                 contentDescription = stringResource(R.string.chat_attach_file),
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                        DropdownMenu(
-                                            expanded = attachMenuExpanded,
-                                            onDismissRequest = { attachMenuExpanded = false }
-                                        ) {
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.chat_attach_photos)) },
-                                                leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
-                                                onClick = {
-                                                    attachMenuExpanded = false
-                                                    imagePickerLauncher.launch(
-                                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                                    )
-                                                }
-                                            )
-                                            DropdownMenuItem(
-                                                text = { Text(stringResource(R.string.chat_attach_files)) },
-                                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.InsertDriveFile, contentDescription = null) },
-                                                onClick = {
-                                                    attachMenuExpanded = false
-                                                    filePickerLauncher.launch(arrayOf("*/*"))
-                                                }
+                                                tint = DarkwebTextMuted,
+                                                modifier = Modifier.size(19.dp)
                                             )
                                         }
                                     }
-
+                                } else {
                                     IconButton(
-                                        onClick = {
-                                            if (voiceState.isListening) {
-                                                voiceController.finishListening()
-                                            } else if (!voiceState.isProcessing) {
-                                                val granted = ContextCompat.checkSelfPermission(
-                                                    context,
-                                                    Manifest.permission.RECORD_AUDIO
-                                                ) == PackageManager.PERMISSION_GRANTED
-                                                if (granted) {
-                                                    voiceController.startListening(
-                                                        voiceLanguageSetting = state.voiceLanguage,
-                                                        appLocale = appLocale,
-                                                        preferredEngineComponent = state.voiceEngineComponent
-                                                    )
-                                                } else {
-                                                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                                                }
-                                            }
-                                        },
-                                        enabled = !state.isStreaming && !voiceState.isProcessing,
+                                        onClick = { attachMenuExpanded = true },
+                                        enabled = !state.isStreaming && canSend,
                                         modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.AttachFile,
+                                            contentDescription = stringResource(R.string.chat_attach_file),
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                }
+                                DropdownMenu(
+                                    expanded = attachMenuExpanded,
+                                    onDismissRequest = { attachMenuExpanded = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.chat_attach_photos)) },
+                                        leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
+                                        onClick = {
+                                            attachMenuExpanded = false
+                                            imagePickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        }
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.chat_attach_files)) },
+                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.InsertDriveFile, contentDescription = null) },
+                                        onClick = {
+                                            attachMenuExpanded = false
+                                            filePickerLauncher.launch(arrayOf("*/*"))
+                                        }
+                                    )
+                                }
+                            }
+
+                            val onMicClick: () -> Unit = {
+                                if (voiceState.isListening) {
+                                    voiceController.finishListening()
+                                } else if (!voiceState.isProcessing) {
+                                    val granted = ContextCompat.checkSelfPermission(
+                                        context,
+                                        Manifest.permission.RECORD_AUDIO
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (granted) {
+                                        voiceController.startListening(
+                                            voiceLanguageSetting = state.voiceLanguage,
+                                            appLocale = appLocale,
+                                            preferredEngineComponent = state.voiceEngineComponent
+                                        )
+                                    } else {
+                                        audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                }
+                            }
+
+                            if (isUncensored) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = if (voiceState.isListening || voiceState.isProcessing) DarkwebBlood else DarkwebSurfaceLow,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (voiceState.isListening || voiceState.isProcessing) DarkwebCrimson else DarkwebBorder
+                                    ),
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    IconButton(
+                                        onClick = onMicClick,
+                                        enabled = !state.isStreaming && !voiceState.isProcessing
                                     ) {
                                         Icon(
                                             imageVector = Icons.Rounded.Mic,
                                             contentDescription = stringResource(R.string.chat_voice_input),
-                                            tint = if (voiceState.isListening || voiceState.isProcessing) {
-                                                MaterialTheme.colorScheme.error
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant
-                                            },
-                                            modifier = Modifier.size(20.dp)
+                                            tint = if (voiceState.isListening || voiceState.isProcessing) DarkwebCrimsonBright else DarkwebTextMuted,
+                                            modifier = Modifier.size(19.dp)
                                         )
                                     }
-
-                                    ChatModeToggleChip(
-                                        icon = Icons.Rounded.Public,
-                                        label = stringResource(R.string.chat_toggle_search),
-                                        selected = state.chatWebSearchEnabled,
-                                        isUncensored = false,
-                                        enabled = !state.isStreaming,
-                                        onClick = viewModel::toggleChatWebSearch
-                                    )
-
-                                    ChatModeToggleChip(
-                                        icon = Icons.Rounded.Psychology,
-                                        label = stringResource(R.string.chat_toggle_thinking),
-                                        selected = state.chatThinkingEnabled,
-                                        isUncensored = false,
-                                        enabled = !state.isStreaming,
-                                        onClick = viewModel::toggleChatThinking
-                                    )
                                 }
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                if (state.isStreaming) {
-                                    FilledIconButton(
-                                        onClick = viewModel::stopStreaming,
-                                        shape = CircleShape,
-                                        colors = IconButtonDefaults.filledIconButtonColors(
-                                            containerColor = MaterialTheme.colorScheme.errorContainer,
-                                            contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                        ),
-                                        modifier = Modifier.size(48.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Stop,
-                                            contentDescription = stringResource(R.string.chat_stop)
-                                        )
-                                    }
-                                } else {
-                                    FilledIconButton(
-                                        onClick = {
-                                            val msg = inputText
-                                            inputText = ""
-                                            voiceController.cancelListening()
-                                            autoFollow = true
-                                            requestNotificationsIfNeeded()
-                                            viewModel.sendMessage(
-                                                text = msg,
-                                                onConversationCreated = onConversationCreated
-                                            )
-                                            coroutineScope.launch { listState.scrollToBottomOfLastItem() }
+                            } else {
+                                IconButton(
+                                    onClick = onMicClick,
+                                    enabled = !state.isStreaming && !voiceState.isProcessing,
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Mic,
+                                        contentDescription = stringResource(R.string.chat_voice_input),
+                                        tint = if (voiceState.isListening || voiceState.isProcessing) {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
                                         },
-                                        enabled = (inputText.isNotBlank() || state.pendingAttachments.isNotEmpty()) && canSend,
-                                        shape = CircleShape,
-                                        modifier = Modifier.size(48.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.AutoMirrored.Rounded.Send,
-                                            contentDescription = stringResource(R.string.chat_send)
-                                        )
-                                    }
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             }
+
+                            ChatModeToggleChip(
+                                icon = Icons.Rounded.Public,
+                                label = stringResource(R.string.chat_toggle_search),
+                                selected = state.chatWebSearchEnabled,
+                                isUncensored = isUncensored,
+                                enabled = !state.isStreaming,
+                                onClick = viewModel::toggleChatWebSearch
+                            )
+
+                            ChatModeToggleChip(
+                                icon = Icons.Rounded.Psychology,
+                                label = stringResource(R.string.chat_toggle_thinking),
+                                selected = state.chatThinkingEnabled,
+                                isUncensored = isUncensored,
+                                enabled = !state.isStreaming,
+                                onClick = viewModel::toggleChatThinking
+                            )
                         }
                     }
                 }
@@ -3297,6 +3102,180 @@ private fun ChatModeToggleChip(
                 maxLines = 1,
                 softWrap = false
             )
+        }
+    }
+}
+
+/**
+ * Text input box with an icon-only Send/Stop button embedded at the bottom end.
+ *
+ * Uses a bottom-aligned Row inside the bordered field container so multiline text can never
+ * flow behind the 48dp control at any font scale and mirrors natively in RTL layouts.
+ */
+@Composable
+private fun InlineSendStopInputBox(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    isUncensored: Boolean,
+    isStreaming: Boolean,
+    sendEnabled: Boolean,
+    onSend: () -> Unit,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val reduceMotion = remember(context) {
+        runCatching {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }.getOrDefault(false)
+    }
+    var isFocused by remember { mutableStateOf(false) }
+
+    val shape = RoundedCornerShape(if (isUncensored) 10.dp else 24.dp)
+    val containerColor = if (isUncensored) {
+        Color(0xFF0A0103)
+    } else {
+        MaterialTheme.colorScheme.surfaceContainerHigh
+    }
+    val borderColor = when {
+        isUncensored && isFocused -> DarkwebCrimson
+        isUncensored -> DarkwebBorder
+        isFocused -> MaterialTheme.colorScheme.primary
+        else -> MaterialTheme.colorScheme.outlineVariant
+    }
+    val borderWidth = if (isFocused) 1.5.dp else 1.dp
+    val textColor = if (isUncensored) DarkwebTextPrimary else MaterialTheme.colorScheme.onSurface
+    val placeholderColor = if (isUncensored) DarkwebTextMuted else MaterialTheme.colorScheme.onSurfaceVariant
+    val cursorColor = if (isUncensored) DarkwebCrimson else MaterialTheme.colorScheme.primary
+
+    val actionButtonShape = if (isUncensored) RoundedCornerShape(8.dp) else CircleShape
+    val actionButtonColors = when {
+        isUncensored && isStreaming -> IconButtonDefaults.filledIconButtonColors(
+            containerColor = DarkwebBlood,
+            contentColor = DarkwebCrimsonBright
+        )
+        isUncensored -> IconButtonDefaults.filledIconButtonColors(
+            containerColor = DarkwebCrimson,
+            contentColor = DarkwebTextPrimary,
+            disabledContainerColor = DarkwebBlood.copy(alpha = 0.45f),
+            disabledContentColor = DarkwebTextMuted.copy(alpha = 0.55f)
+        )
+        isStreaming -> IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer,
+            contentColor = MaterialTheme.colorScheme.onErrorContainer
+        )
+        else -> IconButtonDefaults.filledIconButtonColors(
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+        )
+    }
+
+    Surface(
+        shape = shape,
+        color = containerColor,
+        border = BorderStroke(borderWidth, borderColor),
+        modifier = modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Box(
+                contentAlignment = Alignment.CenterStart,
+                modifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .padding(vertical = 8.dp)
+            ) {
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    maxLines = if (isUncensored) 5 else 6,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = textColor,
+                        textDirection = TextDirection.Content
+                    ),
+                    cursorBrush = SolidColor(cursorColor),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .onFocusChanged { isFocused = it.isFocused },
+                    decorationBox = { innerTextField ->
+                        if (value.isEmpty()) {
+                            Text(
+                                text = placeholder,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    textDirection = TextDirection.Content
+                                ),
+                                color = placeholderColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        innerTextField()
+                    }
+                )
+            }
+
+            val buttonBorder = if (isUncensored && isStreaming) {
+                BorderStroke(1.dp, DarkwebCrimson)
+            } else {
+                null
+            }
+
+            Surface(
+                shape = actionButtonShape,
+                color = Color.Transparent,
+                border = buttonBorder,
+                modifier = Modifier.size(48.dp)
+            ) {
+                FilledIconButton(
+                    onClick = { if (isStreaming) onStop() else onSend() },
+                    enabled = isStreaming || sendEnabled,
+                    shape = actionButtonShape,
+                    colors = actionButtonColors,
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    AnimatedContent(
+                        targetState = isStreaming,
+                        transitionSpec = {
+                            if (reduceMotion) {
+                                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                            } else {
+                                (fadeIn(tween(150)) + scaleIn(initialScale = 0.78f, animationSpec = tween(150)))
+                                    .togetherWith(
+                                        fadeOut(tween(120)) + scaleOut(targetScale = 0.78f, animationSpec = tween(120))
+                                    )
+                            }
+                        },
+                        label = "inline_send_stop_swap"
+                    ) { streaming ->
+                        if (streaming) {
+                            Icon(
+                                imageVector = Icons.Rounded.Stop,
+                                contentDescription = stringResource(R.string.chat_stop),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.Send,
+                                contentDescription = stringResource(R.string.chat_send),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
