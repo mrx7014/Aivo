@@ -83,6 +83,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -244,6 +245,7 @@ fun SpaceWebViewScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val space = state.space
     val context = LocalContext.current
+    val defaultWebViewError by rememberUpdatedState(stringResource(R.string.spaces_webview_error))
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
 
@@ -708,7 +710,8 @@ fun SpaceWebViewScreen(
                                     if (request?.isForMainFrame == true) {
                                         isLoading = false
                                         loadError = error?.description?.toString()
-                                            ?: context.getString(R.string.spaces_webview_error)
+                                            ?.takeIf { it.isNotBlank() }
+                                            ?: defaultWebViewError
                                     }
                                 }
                             }
