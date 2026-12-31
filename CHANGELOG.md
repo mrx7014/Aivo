@@ -8,6 +8,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - _No unreleased changes yet._
 
+## [3.1.0] - 2026-12-31
+
+### Highlights
+- feat: UI/UX overhaul, bug fixes, new features, and Build Test workflow
+
 ## [3.0.0] - 2026-12-27
 
 ### Highlights
