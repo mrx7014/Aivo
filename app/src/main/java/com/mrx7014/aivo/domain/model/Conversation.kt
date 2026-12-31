@@ -134,6 +134,10 @@ data class ChatMessage(
     val memoryProposals: List<MemoryProposal> = emptyList(),
     val searchSources: List<SearchSource> = emptyList(),
     val fallbackNotice: FallbackNotice? = null,
+    val isGeminiGrounded: Boolean = false,
+    val groundingExpiresAt: Long? = null,
+    /** Transient in-memory Google Search Suggestions HTML — NEVER persisted to Room/export/backup. */
+    val geminiSearchSuggestionsHtml: String? = null,
     val isStreaming: Boolean = false,
     val isInterrupted: Boolean = false,
     val isError: Boolean = false,

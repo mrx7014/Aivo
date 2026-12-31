@@ -228,6 +228,9 @@ interface MessageDao {
 
     @Query("DELETE FROM messages WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM messages WHERE isGeminiGrounded = 1 AND groundingExpiresAt IS NOT NULL AND groundingExpiresAt <= :nowMs")
+    suspend fun deleteExpiredGroundedMessages(nowMs: Long): Int
 }
 
 @Dao

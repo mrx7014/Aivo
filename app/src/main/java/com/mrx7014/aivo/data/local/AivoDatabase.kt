@@ -35,7 +35,7 @@ import com.mrx7014.aivo.data.local.entity.SpaceEntity
         SpaceEntity::class,
         ArenaVoteEntity::class
     ],
-    version = 7,
+    version = 8,
     exportSchema = true
 )
 abstract class AivoDatabase : RoomDatabase() {
@@ -192,6 +192,13 @@ abstract class AivoDatabase : RoomDatabase() {
                     """.trimIndent()
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_arena_votes_createdAt` ON `arena_votes` (`createdAt`)")
+            }
+        }
+
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN isGeminiGrounded INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE messages ADD COLUMN groundingExpiresAt INTEGER")
             }
         }
     }

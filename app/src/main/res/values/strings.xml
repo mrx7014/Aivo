@@ -721,4 +721,11 @@
     <string name="arena_ranking_reset_btn">Reset ranking</string>
     <string name="arena_ranking_reset_title">Reset personal ranking?</string>
     <string name="arena_ranking_reset_body">This permanently deletes all %1$d saved Arena votes on this device. This cannot be undone.</string>
+
+    <!-- Task 4: Native Google Search Grounding for Gemini -->
+    <string name="gemini_grounding_active_note">Google Search Grounding active · Searches may be billed to your Gemini API key.</string>
+    <string name="gemini_grounding_failed_title">Gemini Google Search grounding unavailable</string>
+    <string name="gemini_grounding_retry_webview">Retry with WebView search</string>
+    <string name="gemini_grounding_billing_settings_title">Gemini Grounding with Google Search</string>
+    <string name="gemini_grounding_billing_settings_body">When Search is enabled on a direct Google Gemini API model, Aivo uses Gemini\'s built-in Google Search grounding tool instead of WebView search. Grounded searches may be billed to your Gemini API key per Google\'s pricing. Grounding links and Search Suggestions are never stored on disk, and grounded reply text is retained in chat history for up to 2 years.</string>
 </resources>

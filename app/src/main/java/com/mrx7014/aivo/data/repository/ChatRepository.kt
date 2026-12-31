@@ -16,6 +16,10 @@ import com.mrx7014.aivo.data.local.entity.FolderEntity
 import com.mrx7014.aivo.data.local.entity.MessageEntity
 import com.mrx7014.aivo.data.remote.ChatStreamEvent
 import com.mrx7014.aivo.data.remote.EndpointTester
+import com.mrx7014.aivo.data.remote.GeminiGroundingSessionCache
+import com.mrx7014.aivo.data.remote.GeminiLiveGroundingData
+import com.mrx7014.aivo.data.remote.GeminiNativeClient
+import com.mrx7014.aivo.data.remote.GeminiStreamEvent
 import com.mrx7014.aivo.data.remote.GradioSpaceClient
 import com.mrx7014.aivo.data.remote.GradioStreamEvent
 import com.mrx7014.aivo.data.remote.OpenAiCompatibleClient
@@ -40,6 +44,7 @@ import com.mrx7014.aivo.domain.model.MemoryProposal
 import com.mrx7014.aivo.domain.model.MessageAttachment
 import com.mrx7014.aivo.domain.model.MessageRole
 import com.mrx7014.aivo.domain.model.Persona
+import com.mrx7014.aivo.domain.model.ProviderWithSecret
 import com.mrx7014.aivo.domain.model.SearchSource
 import com.mrx7014.aivo.domain.model.SpaceConfig
 import com.mrx7014.aivo.domain.model.SpaceErrorKind
@@ -106,6 +111,8 @@ class ChatRepository @Inject constructor(
     private val providerRepository: ProviderRepository,
     private val spaceRepository: SpaceRepository,
     private val apiClient: OpenAiCompatibleClient,
+    private val geminiNativeClient: GeminiNativeClient,
+    private val geminiGroundingCache: GeminiGroundingSessionCache,
     private val gradioSpaceClient: GradioSpaceClient,
     private val endpointTester: EndpointTester,
     private val webSearchTool: WebSearchTool,
@@ -113,6 +120,13 @@ class ChatRepository @Inject constructor(
     private val activityLog: ActivityLogStore,
     private val json: Json
 ) {
+    /**
+     * Purges any Gemini Search-grounded messages that have exceeded the 2-year chat-history
+     * retention cap required by the Gemini API Grounding Terms (March 23, 2026).
+     */
+    suspend fun purgeExpiredGeminiGroundedMessages(): Int =
+        messageDao.deleteExpiredGroundedMessages(System.currentTimeMillis())
+
     fun observeFolders(isUncensored: Boolean = false): Flow<List<ChatFolder>> =
         folderDao.observeAll(isUncensored).map { list -> list.map { it.toDomain() } }
 
@@ -171,11 +185,17 @@ class ChatRepository @Inject constructor(
     /**
      * Groups versioned messages by `branchGroupId` so the UI displays the active branch
      * along with `branchIndex` and `branchTotal` for `< 2/3 >` version switching.
+     * Filters expired Gemini-grounded entries and re-attaches transient in-memory
+     * Search Suggestions / Links only while the current process session is alive.
      */
     fun observeMessages(conversationId: String): Flow<List<ChatMessage>> =
         messageDao.observeForConversation(conversationId).map { all ->
+            val now = System.currentTimeMillis()
+            val valid = all.filterNot {
+                it.isGeminiGrounded && GeminiGroundingSessionCache.isExpired(it.groundingExpiresAt, now)
+            }
             val grouped = LinkedHashMap<String, MutableList<MessageEntity>>()
-            for (entity in all) {
+            for (entity in valid) {
                 val key = entity.branchGroupId?.takeIf { it.isNotBlank() } ?: entity.id
                 grouped.getOrPut(key) { mutableListOf() }.add(entity)
             }
@@ -188,8 +208,13 @@ class ChatRepository @Inject constructor(
 
     suspend fun getConversation(id: String): Conversation? = conversationDao.getById(id)?.toDomain()
 
-    suspend fun getMessages(conversationId: String): List<ChatMessage> =
-        messageDao.getForConversation(conversationId).map { it.toDomain() }
+    suspend fun getMessages(conversationId: String): List<ChatMessage> {
+        purgeExpiredGeminiGroundedMessages()
+        val now = System.currentTimeMillis()
+        return messageDao.getForConversation(conversationId)
+            .filterNot { it.isGeminiGrounded && GeminiGroundingSessionCache.isExpired(it.groundingExpiresAt, now) }
+            .map { it.toDomain() }
+    }
 
     suspend fun createConversation(
         title: String,
@@ -412,12 +437,14 @@ class ChatRepository @Inject constructor(
         requestedModelId: String?,
         persona: Persona?,
         enableWebSearch: Boolean = false,
+        forceWebViewSearch: Boolean = false,
         enableThinking: Boolean = false,
         toolDefinitions: List<ToolDefinitionDto> = emptyList(),
         toolCallHandler: ToolCallHandler? = null,
         persistToDb: Boolean = true,
         inMemoryHistory: List<ChatMessage>? = null,
         branchSlot: BranchSlot? = null,
+        onGeminiGroundingFailure: ((String) -> Unit)? = null,
         onPartialUpdate: suspend (ChatMessage) -> Unit
     ): ChatMessage {
         val chain = providerRepository.buildFallbackChain(primaryProviderId, requestedModelId)
@@ -451,6 +478,29 @@ class ChatRepository @Inject constructor(
         val historyMessages = (inMemoryHistory ?: getMessages(conversationId))
             .filter { it.role == MessageRole.USER || it.role == MessageRole.ASSISTANT }
             .filter { !it.isError }
+
+        // Task 4: When Search is ON and the selected model is served DIRECTLY by the official
+        // Gemini API (`generativelanguage.googleapis.com`), use Gemini's native Grounding with
+        // Google Search (`google_search`) tool instead of the WebView scraper.
+        val (primaryProvider, primaryModelId) = chain.first()
+        if (enableWebSearch && !forceWebViewSearch && GeminiNativeClient.isDirectGeminiProvider(primaryProvider.config)) {
+            return streamGeminiGroundedReply(
+                conversationId = conversationId,
+                providerWithSecret = primaryProvider,
+                modelId = primaryModelId,
+                persona = persona,
+                activeMemories = activeMemories,
+                historyMessages = historyMessages,
+                enableThinking = enableThinking,
+                persistToDb = persistToDb,
+                assistantMsgId = assistantMsgId,
+                resolvedBranchGroupId = resolvedBranchGroupId,
+                resolvedBranchIndex = resolvedBranchIndex,
+                createdAt = createdAt,
+                onGeminiGroundingFailure = onGeminiGroundingFailure,
+                onPartialUpdate = onPartialUpdate
+            )
+        }
 
         val latestUserText = historyMessages.lastOrNull { it.role == MessageRole.USER }?.content.orEmpty()
         var groundedSearchContext: String? = null
@@ -1931,7 +1981,289 @@ class ChatRepository @Inject constructor(
         return ChatMessageDto(role = roleStr, content = parts)
     }
 
+    private suspend fun streamGeminiGroundedReply(
+        conversationId: String,
+        providerWithSecret: ProviderWithSecret,
+        modelId: String,
+        persona: Persona?,
+        activeMemories: List<MemoryEntry>,
+        historyMessages: List<ChatMessage>,
+        enableThinking: Boolean,
+        persistToDb: Boolean,
+        assistantMsgId: String,
+        resolvedBranchGroupId: String,
+        resolvedBranchIndex: Int,
+        createdAt: Long,
+        onGeminiGroundingFailure: ((String) -> Unit)?,
+        onPartialUpdate: suspend (ChatMessage) -> Unit
+    ): ChatMessage {
+        val cfg = providerWithSecret.config
+        val secretList = listOf(providerWithSecret.apiKey).filter { it.isNotBlank() }
+        val systemPrompt = SystemPromptBuilder.build(persona, activeMemories)
+        val streamStartMs = System.currentTimeMillis()
+        val expiresAt = GeminiGroundingSessionCache.computeExpiryTimestamp(createdAt)
+
+        var useThinkingConfig = enableThinking
+        var retriedWithoutThinking = false
+
+        while (true) {
+            val collectedContent = StringBuilder()
+            val collectedReasoning = StringBuilder()
+            var latestSources: List<SearchSource> = emptyList()
+            var latestSuggestionsHtml: String? = null
+            var latestQueries: List<String> = emptyList()
+            var latestLatencyMs: Long? = null
+            var reportedCompletionTokens: Int? = null
+            var streamSucceeded = false
+            var failedEvent: GeminiStreamEvent.Failed? = null
+
+            activityLog.record(
+                type = ActivityEventType.REQUEST,
+                title = "POST Gemini native Grounding with Google Search ($modelId)",
+                detail = "provider=${cfg.name} model=$modelId messages=${historyMessages.size} thinking=$useThinkingConfig tool=google_search",
+                conversationId = conversationId,
+                knownSecrets = secretList
+            )
+
+            geminiNativeClient.streamGroundedGenerateContent(
+                apiKey = providerWithSecret.apiKey,
+                modelId = modelId,
+                systemPrompt = systemPrompt,
+                historyMessages = historyMessages,
+                temperature = persona?.temperature?.toDouble(),
+                enableThinking = useThinkingConfig
+            ).collect { event ->
+                when (event) {
+                    is GeminiStreamEvent.Connected -> {
+                        activityLog.record(
+                            type = ActivityEventType.RESPONSE,
+                            title = "Gemini grounded stream connected ($modelId)",
+                            statusCode = event.httpStatus,
+                            durationMs = event.ttfbMs,
+                            detail = "TTFB ${event.ttfbMs} ms",
+                            conversationId = conversationId,
+                            knownSecrets = secretList
+                        )
+                    }
+                    is GeminiStreamEvent.ReasoningDelta -> {
+                        collectedReasoning.append(event.text)
+                        val elapsed = max(1L, System.currentTimeMillis() - streamStartMs)
+                        val estTokens = estimateTokens(collectedContent.toString()) + estimateTokens(collectedReasoning.toString())
+                        onPartialUpdate(
+                            ChatMessage(
+                                id = assistantMsgId,
+                                conversationId = conversationId,
+                                role = MessageRole.ASSISTANT,
+                                content = collectedContent.toString(),
+                                reasoning = collectedReasoning.toString(),
+                                providerName = cfg.name,
+                                modelId = modelId,
+                                latencyMs = elapsed,
+                                tokenCount = estTokens,
+                                tokensPerSecond = computeTokensPerSecond(estTokens, elapsed),
+                                branchGroupId = resolvedBranchGroupId,
+                                branchIndex = resolvedBranchIndex,
+                                searchSources = latestSources,
+                                isGeminiGrounded = true,
+                                groundingExpiresAt = expiresAt,
+                                geminiSearchSuggestionsHtml = latestSuggestionsHtml,
+                                isStreaming = true,
+                                createdAt = createdAt
+                            )
+                        )
+                    }
+                    is GeminiStreamEvent.ContentDelta -> {
+                        collectedContent.append(event.text)
+                        val elapsed = max(1L, System.currentTimeMillis() - streamStartMs)
+                        val estTokens = estimateTokens(collectedContent.toString()) + estimateTokens(collectedReasoning.toString())
+                        onPartialUpdate(
+                            ChatMessage(
+                                id = assistantMsgId,
+                                conversationId = conversationId,
+                                role = MessageRole.ASSISTANT,
+                                content = collectedContent.toString(),
+                                reasoning = collectedReasoning.toString().ifBlank { null },
+                                providerName = cfg.name,
+                                modelId = modelId,
+                                latencyMs = elapsed,
+                                tokenCount = estTokens,
+                                tokensPerSecond = computeTokensPerSecond(estTokens, elapsed),
+                                branchGroupId = resolvedBranchGroupId,
+                                branchIndex = resolvedBranchIndex,
+                                searchSources = latestSources,
+                                isGeminiGrounded = true,
+                                groundingExpiresAt = expiresAt,
+                                geminiSearchSuggestionsHtml = latestSuggestionsHtml,
+                                isStreaming = true,
+                                createdAt = createdAt
+                            )
+                        )
+                    }
+                    is GeminiStreamEvent.GroundingUpdate -> {
+                        latestSources = event.sources
+                        latestSuggestionsHtml = event.searchSuggestionsHtml
+                        latestQueries = event.webSearchQueries
+                        geminiGroundingCache.put(
+                            assistantMsgId,
+                            GeminiLiveGroundingData(
+                                sources = latestSources,
+                                searchSuggestionsHtml = latestSuggestionsHtml,
+                                webSearchQueries = latestQueries
+                            )
+                        )
+                        val elapsed = max(1L, System.currentTimeMillis() - streamStartMs)
+                        val estTokens = estimateTokens(collectedContent.toString()) + estimateTokens(collectedReasoning.toString())
+                        onPartialUpdate(
+                            ChatMessage(
+                                id = assistantMsgId,
+                                conversationId = conversationId,
+                                role = MessageRole.ASSISTANT,
+                                content = collectedContent.toString(),
+                                reasoning = collectedReasoning.toString().ifBlank { null },
+                                providerName = cfg.name,
+                                modelId = modelId,
+                                latencyMs = elapsed,
+                                tokenCount = estTokens,
+                                tokensPerSecond = computeTokensPerSecond(estTokens, elapsed),
+                                branchGroupId = resolvedBranchGroupId,
+                                branchIndex = resolvedBranchIndex,
+                                searchSources = latestSources,
+                                isGeminiGrounded = true,
+                                groundingExpiresAt = expiresAt,
+                                geminiSearchSuggestionsHtml = latestSuggestionsHtml,
+                                isStreaming = true,
+                                createdAt = createdAt
+                            )
+                        )
+                    }
+                    is GeminiStreamEvent.Completed -> {
+                        latestLatencyMs = event.totalLatencyMs
+                        event.usage?.completionTokens?.takeIf { it > 0 }?.let {
+                            reportedCompletionTokens = it
+                        }
+                        providerRepository.updateHealthFromChat(
+                            providerId = cfg.id,
+                            status = HealthStatus.HEALTHY,
+                            latencyMs = event.totalLatencyMs,
+                            httpStatus = 200,
+                            error = null
+                        )
+                        activityLog.record(
+                            type = ActivityEventType.RESPONSE,
+                            title = "Gemini Search grounding completed ($modelId)",
+                            statusCode = 200,
+                            durationMs = event.totalLatencyMs,
+                            detail = buildString {
+                                append("sources=${latestSources.size}")
+                                if (latestQueries.isNotEmpty()) append(" · queries=${latestQueries.joinToString(", ")}")
+                                if (!latestSuggestionsHtml.isNullOrBlank()) append(" · suggestions=rendered")
+                            },
+                            conversationId = conversationId,
+                            knownSecrets = secretList
+                        )
+                        streamSucceeded = true
+                    }
+                    is GeminiStreamEvent.Failed -> {
+                        failedEvent = event
+                    }
+                }
+            }
+
+            if (streamSucceeded) {
+                val totalElapsed = latestLatencyMs ?: max(1L, System.currentTimeMillis() - streamStartMs)
+                val finalText = collectedContent.toString()
+                val finalReasoning = collectedReasoning.toString().ifBlank { null }
+                val finalTokens = reportedCompletionTokens
+                    ?: (estimateTokens(finalText) + estimateTokens(finalReasoning.orEmpty()))
+                val wasActuallyGrounded = latestSources.isNotEmpty() ||
+                    !latestSuggestionsHtml.isNullOrBlank() ||
+                    latestQueries.isNotEmpty()
+
+                if (wasActuallyGrounded) {
+                    geminiGroundingCache.put(
+                        assistantMsgId,
+                        GeminiLiveGroundingData(
+                            sources = latestSources,
+                            searchSuggestionsHtml = latestSuggestionsHtml,
+                            webSearchQueries = latestQueries
+                        )
+                    )
+                }
+
+                val finalMsg = ChatMessage(
+                    id = assistantMsgId,
+                    conversationId = conversationId,
+                    role = MessageRole.ASSISTANT,
+                    content = finalText,
+                    reasoning = finalReasoning,
+                    providerName = cfg.name,
+                    modelId = modelId,
+                    latencyMs = totalElapsed,
+                    tokenCount = finalTokens,
+                    tokensPerSecond = computeTokensPerSecond(finalTokens, totalElapsed),
+                    branchGroupId = resolvedBranchGroupId,
+                    branchIndex = resolvedBranchIndex,
+                    searchSources = latestSources,
+                    isGeminiGrounded = wasActuallyGrounded,
+                    groundingExpiresAt = if (wasActuallyGrounded) expiresAt else null,
+                    geminiSearchSuggestionsHtml = latestSuggestionsHtml,
+                    isStreaming = false,
+                    isError = false,
+                    createdAt = createdAt
+                )
+                if (persistToDb) {
+                    saveMessage(finalMsg)
+                    conversationDao.updateReplyModel(
+                        id = conversationId,
+                        modelId = modelId,
+                        providerName = cfg.name
+                    )
+                }
+                return finalMsg
+            }
+
+            val err = failedEvent
+            // Only strip optional thinkingConfig on HTTP 400 — NEVER silently drop google_search!
+            if (err != null && err.isThinkingConfigRejected && useThinkingConfig && !retriedWithoutThinking) {
+                retriedWithoutThinking = true
+                useThinkingConfig = false
+                continue
+            }
+
+            val errMsg = err?.message ?: "Gemini Grounding with Google Search failed."
+            activityLog.record(
+                type = ActivityEventType.ERROR,
+                title = "Gemini Grounding with Google Search failed ($modelId)",
+                statusCode = err?.httpStatus,
+                durationMs = err?.latencyMs,
+                detail = errMsg,
+                conversationId = conversationId,
+                knownSecrets = secretList
+            )
+            // NEVER fall back silently to WebView search — notify UI to offer explicit Retry with WebView.
+            onGeminiGroundingFailure?.invoke(errMsg)
+
+            val errorMsg = ChatMessage(
+                id = assistantMsgId,
+                conversationId = conversationId,
+                role = MessageRole.ASSISTANT,
+                content = errMsg,
+                providerName = cfg.name,
+                modelId = modelId,
+                latencyMs = err?.latencyMs,
+                branchGroupId = resolvedBranchGroupId,
+                branchIndex = resolvedBranchIndex,
+                isStreaming = false,
+                isError = true,
+                createdAt = createdAt
+            )
+            if (persistToDb) saveMessage(errorMsg)
+            return errorMsg
+        }
+    }
+
     suspend fun exportToMarkdown(conversationId: String): String {
+        purgeExpiredGeminiGroundedMessages()
         val conv = getConversation(conversationId) ?: return ""
         val msgs = getMessages(conversationId)
         val sb = StringBuilder()
@@ -1952,6 +2284,14 @@ class ChatRepository @Inject constructor(
             }
             sb.appendLine(heading)
             sb.appendLine()
+            if (m.isGeminiGrounded) {
+                // Per Gemini API Grounding Terms (March 23, 2026), Grounded Results, Links,
+                // and Search Suggestions are restricted to in-app chat history viewing / manual copy
+                // and are omitted from bulk export files.
+                sb.appendLine(GEMINI_GROUNDED_EXPORT_PLACEHOLDER)
+                sb.appendLine()
+                continue
+            }
             if (!m.reasoning.isNullOrBlank()) {
                 sb.appendLine("<details><summary>Reasoning</summary>")
                 sb.appendLine()
@@ -1985,6 +2325,7 @@ class ChatRepository @Inject constructor(
     )
 
     suspend fun exportToJson(conversationId: String): String {
+        purgeExpiredGeminiGroundedMessages()
         val conv = getConversation(conversationId) ?: return "{}"
         val msgs = getMessages(conversationId)
         val payload = ExportPayload(
@@ -1992,13 +2333,23 @@ class ChatRepository @Inject constructor(
             title = conv.title,
             modelId = conv.modelId,
             messages = msgs.map {
-                ExportMessage(
-                    role = it.role.name.lowercase(),
-                    content = it.content,
-                    reasoning = it.reasoning,
-                    modelId = it.modelId,
-                    createdAt = it.createdAt
-                )
+                if (it.isGeminiGrounded) {
+                    ExportMessage(
+                        role = it.role.name.lowercase(),
+                        content = GEMINI_GROUNDED_EXPORT_PLACEHOLDER,
+                        reasoning = null,
+                        modelId = it.modelId,
+                        createdAt = it.createdAt
+                    )
+                } else {
+                    ExportMessage(
+                        role = it.role.name.lowercase(),
+                        content = it.content,
+                        reasoning = it.reasoning,
+                        modelId = it.modelId,
+                        createdAt = it.createdAt
+                    )
+                }
             }
         )
         return SecretRedactor.redact(json.encodeToString(payload))
@@ -2033,73 +2384,94 @@ class ChatRepository @Inject constructor(
     companion object {
         const val SPACE_PROVIDER_PREFIX = "space:"
         private const val MAX_SPACE_REPLY_CHARS = 256_000
+        const val GEMINI_GROUNDED_EXPORT_PLACEHOLDER =
+            "[Gemini Search-grounded reply omitted from bulk export per Gemini API Grounding Terms. View in Aivo chat history or copy individual replies manually.]"
     }
 
-    private fun MessageEntity.toDomain(branchTotal: Int = 1): ChatMessage = ChatMessage(
-        id = id,
-        conversationId = conversationId,
-        role = runCatching { MessageRole.valueOf(role) }.getOrDefault(MessageRole.USER),
-        content = content,
-        reasoning = reasoning,
-        providerName = providerName,
-        modelId = modelId,
-        latencyMs = latencyMs,
-        tokenCount = tokenCount,
-        tokensPerSecond = tokensPerSecond,
-        branchGroupId = branchGroupId,
-        branchIndex = branchIndex,
-        branchTotal = branchTotal,
-        attachments = runCatching {
-            if (attachmentsJson.isBlank()) emptyList()
-            else json.decodeFromString<List<MessageAttachment>>(attachmentsJson)
-        }.getOrDefault(emptyList()),
-        toolCalls = runCatching {
-            if (toolCallsJson.isBlank()) emptyList()
-            else json.decodeFromString<List<ToolCallRecord>>(toolCallsJson)
-        }.getOrDefault(emptyList()),
-        termuxProposals = runCatching {
-            if (termuxProposalsJson.isBlank()) emptyList()
-            else json.decodeFromString<List<TermuxProposal>>(termuxProposalsJson)
-        }.getOrDefault(emptyList()),
-        memoryProposals = runCatching {
-            if (memoryProposalsJson.isBlank()) emptyList()
-            else json.decodeFromString<List<MemoryProposal>>(memoryProposalsJson)
-        }.getOrDefault(emptyList()),
-        searchSources = runCatching {
+    private fun MessageEntity.toDomain(branchTotal: Int = 1): ChatMessage {
+        val persistedSources = runCatching {
             if (searchSourcesJson.isBlank()) emptyList()
             else json.decodeFromString<List<com.mrx7014.aivo.domain.model.SearchSource>>(searchSourcesJson)
-        }.getOrDefault(emptyList()),
-        fallbackNotice = fallbackNoticeJson?.takeIf { it.isNotBlank() }?.let {
-            runCatching { json.decodeFromString<FallbackNotice>(it) }.getOrNull()
-        },
-        isStreaming = false,
-        isInterrupted = isInterrupted,
-        isError = isError,
-        createdAt = createdAt
-    )
+        }.getOrDefault(emptyList())
+        val liveGrounding = if (isGeminiGrounded) geminiGroundingCache.get(id) else null
 
-    private fun ChatMessage.toEntity(): MessageEntity = MessageEntity(
-        id = id,
-        conversationId = conversationId,
-        role = role.name,
-        content = content,
-        reasoning = reasoning,
-        providerName = providerName,
-        modelId = modelId,
-        latencyMs = latencyMs,
-        tokenCount = tokenCount,
-        tokensPerSecond = tokensPerSecond,
-        branchGroupId = branchGroupId,
-        branchIndex = branchIndex,
-        isSelectedBranch = true,
-        attachmentsJson = if (attachments.isEmpty()) "" else json.encodeToString(attachments),
-        toolCallsJson = if (toolCalls.isEmpty()) "" else json.encodeToString(toolCalls),
-        termuxProposalsJson = if (termuxProposals.isEmpty()) "" else json.encodeToString(termuxProposals),
-        memoryProposalsJson = if (memoryProposals.isEmpty()) "" else json.encodeToString(memoryProposals),
-        searchSourcesJson = if (searchSources.isEmpty()) "[]" else json.encodeToString(searchSources),
-        fallbackNoticeJson = fallbackNotice?.let { json.encodeToString(it) },
-        isInterrupted = isInterrupted,
-        isError = isError,
-        createdAt = createdAt
-    )
+        return ChatMessage(
+            id = id,
+            conversationId = conversationId,
+            role = runCatching { MessageRole.valueOf(role) }.getOrDefault(MessageRole.USER),
+            content = content,
+            reasoning = reasoning,
+            providerName = providerName,
+            modelId = modelId,
+            latencyMs = latencyMs,
+            tokenCount = tokenCount,
+            tokensPerSecond = tokensPerSecond,
+            branchGroupId = branchGroupId,
+            branchIndex = branchIndex,
+            branchTotal = branchTotal,
+            attachments = runCatching {
+                if (attachmentsJson.isBlank()) emptyList()
+                else json.decodeFromString<List<MessageAttachment>>(attachmentsJson)
+            }.getOrDefault(emptyList()),
+            toolCalls = runCatching {
+                if (toolCallsJson.isBlank()) emptyList()
+                else json.decodeFromString<List<ToolCallRecord>>(toolCallsJson)
+            }.getOrDefault(emptyList()),
+            termuxProposals = runCatching {
+                if (termuxProposalsJson.isBlank()) emptyList()
+                else json.decodeFromString<List<TermuxProposal>>(termuxProposalsJson)
+            }.getOrDefault(emptyList()),
+            memoryProposals = runCatching {
+                if (memoryProposalsJson.isBlank()) emptyList()
+                else json.decodeFromString<List<MemoryProposal>>(memoryProposalsJson)
+            }.getOrDefault(emptyList()),
+            searchSources = if (isGeminiGrounded) liveGrounding?.sources.orEmpty() else persistedSources,
+            fallbackNotice = fallbackNoticeJson?.takeIf { it.isNotBlank() }?.let {
+                runCatching { json.decodeFromString<FallbackNotice>(it) }.getOrNull()
+            },
+            isGeminiGrounded = isGeminiGrounded,
+            groundingExpiresAt = groundingExpiresAt,
+            geminiSearchSuggestionsHtml = liveGrounding?.searchSuggestionsHtml,
+            isStreaming = false,
+            isInterrupted = isInterrupted,
+            isError = isError,
+            createdAt = createdAt
+        )
+    }
+
+    private fun ChatMessage.toEntity(): MessageEntity {
+        val cappedExpiry = if (isGeminiGrounded) {
+            val maxAllowed = GeminiGroundingSessionCache.computeExpiryTimestamp(createdAt)
+            minOf(groundingExpiresAt ?: maxAllowed, maxAllowed)
+        } else {
+            null
+        }
+        return MessageEntity(
+            id = id,
+            conversationId = conversationId,
+            role = role.name,
+            content = content,
+            reasoning = reasoning,
+            providerName = providerName,
+            modelId = modelId,
+            latencyMs = latencyMs,
+            tokenCount = tokenCount,
+            tokensPerSecond = tokensPerSecond,
+            branchGroupId = branchGroupId,
+            branchIndex = branchIndex,
+            isSelectedBranch = true,
+            attachmentsJson = if (attachments.isEmpty()) "" else json.encodeToString(attachments),
+            toolCallsJson = if (toolCalls.isEmpty()) "" else json.encodeToString(toolCalls),
+            termuxProposalsJson = if (termuxProposals.isEmpty()) "" else json.encodeToString(termuxProposals),
+            memoryProposalsJson = if (memoryProposals.isEmpty()) "" else json.encodeToString(memoryProposals),
+            // Terms compliance: NEVER persist Gemini grounding Links or Search Suggestions in Room
+            searchSourcesJson = if (isGeminiGrounded || searchSources.isEmpty()) "[]" else json.encodeToString(searchSources),
+            fallbackNoticeJson = fallbackNotice?.let { json.encodeToString(it) },
+            isGeminiGrounded = isGeminiGrounded,
+            groundingExpiresAt = cappedExpiry,
+            isInterrupted = isInterrupted,
+            isError = isError,
+            createdAt = createdAt
+        )
+    }
 }

@@ -81,6 +81,8 @@ data class MessageEntity(
     val memoryProposalsJson: String,
     val searchSourcesJson: String = "[]",
     val fallbackNoticeJson: String?,
+    val isGeminiGrounded: Boolean = false,
+    val groundingExpiresAt: Long? = null,
     val isInterrupted: Boolean = false,
     val isError: Boolean,
     val createdAt: Long

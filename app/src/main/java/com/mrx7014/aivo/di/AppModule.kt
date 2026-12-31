@@ -76,7 +76,8 @@ object AppModule {
                 AivoDatabase.MIGRATION_3_4,
                 AivoDatabase.MIGRATION_4_5,
                 AivoDatabase.MIGRATION_5_6,
-                AivoDatabase.MIGRATION_6_7
+                AivoDatabase.MIGRATION_6_7,
+                AivoDatabase.MIGRATION_7_8
             )
             .build()
 

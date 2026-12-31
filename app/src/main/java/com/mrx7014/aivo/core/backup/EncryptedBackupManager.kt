@@ -14,6 +14,7 @@ import com.mrx7014.aivo.data.local.entity.FolderEntity
 import com.mrx7014.aivo.data.local.entity.MemoryEntity
 import com.mrx7014.aivo.data.local.entity.MessageEntity
 import com.mrx7014.aivo.data.local.entity.SpaceEntity
+import com.mrx7014.aivo.data.remote.GeminiGroundingSessionCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -120,6 +121,8 @@ data class BackupMessageDto(
     val memoryProposalsJson: String = "[]",
     val searchSourcesJson: String = "[]",
     val fallbackNoticeJson: String? = null,
+    val isGeminiGrounded: Boolean = false,
+    val groundingExpiresAt: Long? = null,
     val isInterrupted: Boolean = false,
     val isError: Boolean = false,
     val createdAt: Long
@@ -137,7 +140,7 @@ data class BackupMemoryDto(
 
 @Serializable
 data class AivoBackupPayload(
-    val formatVersion: Int = 3,
+    val formatVersion: Int = 4,
     val exportedAt: Long = System.currentTimeMillis(),
     val folders: List<BackupFolderDto> = emptyList(),
     val spaces: List<BackupSpaceDto> = emptyList(),
@@ -223,8 +226,11 @@ object BackupCrypto {
 
 /**
  * Exports and imports password-encrypted `.aivo-backup` files.
- * Security invariant: API keys (including per-Space keys), WebView cookies, and Uncensored
- * password hashes are NEVER exported.
+ * Security & Terms invariants:
+ * - API keys (including per-Space keys), WebView cookies, and Uncensored password hashes are NEVER exported.
+ * - Per Gemini API Grounding Terms (March 23, 2026): Gemini Search Suggestions and Grounding Links
+ *   are NEVER exported, expired grounded messages (> 2 years) are skipped on export and import, and
+ *   restoring preserves the original 2-year expiry timestamp without resetting the clock.
  */
 @Singleton
 class EncryptedBackupManager @Inject constructor(
@@ -239,6 +245,9 @@ class EncryptedBackupManager @Inject constructor(
 ) {
     suspend fun exportEncrypted(passphrase: String): Result<ByteArray> = withContext(Dispatchers.IO) {
         runCatching {
+            val now = System.currentTimeMillis()
+            messageDao.deleteExpiredGroundedMessages(now)
+
             val settings = preferences.settingsFlow.first()
             val folders = folderDao.getAll().map {
                 BackupFolderDto(it.id, it.name, it.colorHex, it.isUncensored, it.createdAt)
@@ -302,32 +311,43 @@ class EncryptedBackupManager @Inject constructor(
                     spaceId = it.spaceId
                 )
             }
-            val messages = messageDao.getAll().map {
-                BackupMessageDto(
-                    id = it.id,
-                    conversationId = it.conversationId,
-                    role = it.role,
-                    content = it.content,
-                    reasoning = it.reasoning,
-                    providerName = it.providerName,
-                    modelId = it.modelId,
-                    latencyMs = it.latencyMs,
-                    tokenCount = it.tokenCount,
-                    tokensPerSecond = it.tokensPerSecond,
-                    branchGroupId = it.branchGroupId,
-                    branchIndex = it.branchIndex,
-                    isSelectedBranch = it.isSelectedBranch,
-                    attachmentsJson = it.attachmentsJson,
-                    toolCallsJson = it.toolCallsJson,
-                    termuxProposalsJson = it.termuxProposalsJson,
-                    memoryProposalsJson = it.memoryProposalsJson,
-                    searchSourcesJson = it.searchSourcesJson,
-                    fallbackNoticeJson = it.fallbackNoticeJson,
-                    isInterrupted = it.isInterrupted,
-                    isError = it.isError,
-                    createdAt = it.createdAt
-                )
-            }
+            val messages = messageDao.getAll()
+                .filterNot { it.isGeminiGrounded && GeminiGroundingSessionCache.isExpired(it.groundingExpiresAt, now) }
+                .map {
+                    val cappedExpiry = if (it.isGeminiGrounded) {
+                        val maxAllowed = GeminiGroundingSessionCache.computeExpiryTimestamp(it.createdAt)
+                        minOf(it.groundingExpiresAt ?: maxAllowed, maxAllowed)
+                    } else {
+                        null
+                    }
+                    BackupMessageDto(
+                        id = it.id,
+                        conversationId = it.conversationId,
+                        role = it.role,
+                        content = it.content,
+                        reasoning = it.reasoning,
+                        providerName = it.providerName,
+                        modelId = it.modelId,
+                        latencyMs = it.latencyMs,
+                        tokenCount = it.tokenCount,
+                        tokensPerSecond = it.tokensPerSecond,
+                        branchGroupId = it.branchGroupId,
+                        branchIndex = it.branchIndex,
+                        isSelectedBranch = it.isSelectedBranch,
+                        attachmentsJson = it.attachmentsJson,
+                        toolCallsJson = it.toolCallsJson,
+                        termuxProposalsJson = it.termuxProposalsJson,
+                        memoryProposalsJson = it.memoryProposalsJson,
+                        // Never back up Gemini grounding Links or Search Suggestions
+                        searchSourcesJson = if (it.isGeminiGrounded) "[]" else it.searchSourcesJson,
+                        fallbackNoticeJson = it.fallbackNoticeJson,
+                        isGeminiGrounded = it.isGeminiGrounded,
+                        groundingExpiresAt = cappedExpiry,
+                        isInterrupted = it.isInterrupted,
+                        isError = it.isError,
+                        createdAt = it.createdAt
+                    )
+                }
             val memories = memoryDao.getAll().map {
                 BackupMemoryDto(it.id, it.content, it.category, it.isEnabled, it.createdAt, it.updatedAt)
             }
@@ -351,6 +371,7 @@ class EncryptedBackupManager @Inject constructor(
         passphrase: String
     ): Result<BackupImportSummary> = withContext(Dispatchers.IO) {
         runCatching {
+            val now = System.currentTimeMillis()
             val decryptedJson = BackupCrypto.decrypt(archiveBytes, passphrase)
             val payload = json.decodeFromString<AivoBackupPayload>(decryptedJson)
 
@@ -435,7 +456,17 @@ class EncryptedBackupManager @Inject constructor(
                     )
                 )
             }
+            var importedMessagesCount = 0
             payload.messages.forEach { m ->
+                val effectiveExpiry = if (m.isGeminiGrounded) {
+                    val maxAllowed = GeminiGroundingSessionCache.computeExpiryTimestamp(m.createdAt)
+                    minOf(m.groundingExpiresAt ?: maxAllowed, maxAllowed)
+                } else {
+                    null
+                }
+                if (m.isGeminiGrounded && GeminiGroundingSessionCache.isExpired(effectiveExpiry, now)) {
+                    return@forEach
+                }
                 messageDao.upsert(
                     MessageEntity(
                         id = m.id,
@@ -455,13 +486,16 @@ class EncryptedBackupManager @Inject constructor(
                         toolCallsJson = m.toolCallsJson,
                         termuxProposalsJson = m.termuxProposalsJson,
                         memoryProposalsJson = m.memoryProposalsJson,
-                        searchSourcesJson = m.searchSourcesJson,
+                        searchSourcesJson = if (m.isGeminiGrounded) "[]" else m.searchSourcesJson,
                         fallbackNoticeJson = m.fallbackNoticeJson,
+                        isGeminiGrounded = m.isGeminiGrounded,
+                        groundingExpiresAt = effectiveExpiry,
                         isInterrupted = m.isInterrupted,
                         isError = m.isError,
                         createdAt = m.createdAt
                     )
                 )
+                importedMessagesCount++
             }
             payload.memories.forEach { mem ->
                 memoryDao.upsert(
@@ -482,7 +516,7 @@ class EncryptedBackupManager @Inject constructor(
             BackupImportSummary(
                 foldersCount = payload.folders.size,
                 conversationsCount = payload.conversations.size,
-                messagesCount = payload.messages.size,
+                messagesCount = importedMessagesCount,
                 memoriesCount = payload.memories.size,
                 templatesCount = payload.customPromptTemplates.size,
                 spacesCount = payload.spaces.size,

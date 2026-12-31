@@ -11,6 +11,7 @@ import com.mrx7014.aivo.core.preferences.PromptTemplate
 import com.mrx7014.aivo.core.preferences.UserSettings
 import com.mrx7014.aivo.data.remote.EndpointTestResult
 import com.mrx7014.aivo.data.remote.EndpointTester
+import com.mrx7014.aivo.data.remote.GeminiNativeClient
 import com.mrx7014.aivo.data.repository.ActivityLogStore
 import com.mrx7014.aivo.data.repository.ChatRepository
 import com.mrx7014.aivo.data.repository.MemoryRepository
@@ -30,6 +31,7 @@ import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.domain.model.SpaceConfig
 import com.mrx7014.aivo.domain.model.TermuxProposal
 import com.mrx7014.aivo.service.ActiveGenerationState
+import com.mrx7014.aivo.service.GeminiGroundingFailure
 import com.mrx7014.aivo.service.GenerationManager
 import com.mrx7014.aivo.service.SpaceRuntimeFeedback
 import com.mrx7014.aivo.tools.TermuxLaunchResult
@@ -71,6 +73,8 @@ data class ChatUiState(
     val openAiSpaces: List<SpaceConfig> = emptyList(),
     val activeSpace: SpaceConfig? = null,
     val spaceFeedback: SpaceRuntimeFeedback? = null,
+    val isDirectGeminiActive: Boolean = false,
+    val geminiGroundingFailure: GeminiGroundingFailure? = null,
     val selectedProvider: ProviderConfig? = null,
     val selectedModelId: String = "",
     val selectedModelSupportsVision: Boolean = false,
@@ -116,6 +120,7 @@ private data class GenerationSessionBundle(
     val ghostMessages: List<ChatMessage>,
     val activeStates: Map<String, ActiveGenerationState>,
     val spaceFeedbackByConv: Map<String, SpaceRuntimeFeedback>,
+    val geminiGroundingFailures: Map<String, GeminiGroundingFailure>,
     val pendingSpaceId: String?
 )
 
@@ -146,6 +151,8 @@ class ChatViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             personaRepository.ensureDefaultPersonas()
+            // Enforce Gemini API 2-year chat history retention cap on startup
+            runCatching { chatRepository.purgeExpiredGeminiGroundedMessages() }
         }
         viewModelScope.launch {
             generationManager.autoSpeakEvents.collect { msg ->
@@ -169,14 +176,28 @@ class ChatViewModel @Inject constructor(
         if (id == null) flowOf(emptyList()) else chatRepository.observeMessages(id)
     }
 
+    private val runtimeFeedbackFlow = combine(
+        generationManager.spaceFeedbackByConversation,
+        generationManager.geminiGroundingFailures
+    ) { spaceFb, geminiFailures ->
+        spaceFb to geminiFailures
+    }
+
     private val generationBundleFlow = combine(
         isGhostModeFlow,
         generationManager.ghostMessages,
         generationManager.activeStates,
-        generationManager.spaceFeedbackByConversation,
+        runtimeFeedbackFlow,
         pendingSpaceIdFlow
-    ) { isGhost, ghostMsgs, activeStates, spaceFeedbacks, pendingSpaceId ->
-        GenerationSessionBundle(isGhost, ghostMsgs, activeStates, spaceFeedbacks, pendingSpaceId)
+    ) { isGhost, ghostMsgs, activeStates, feedbackPair, pendingSpaceId ->
+        GenerationSessionBundle(
+            isGhost = isGhost,
+            ghostMessages = ghostMsgs,
+            activeStates = activeStates,
+            spaceFeedbackByConv = feedbackPair.first,
+            geminiGroundingFailures = feedbackPair.second,
+            pendingSpaceId = pendingSpaceId
+        )
     }
 
     private val configBundleFlow = combine(
@@ -215,6 +236,9 @@ class ChatViewModel @Inject constructor(
 
         val selectedProvider = providers.firstOrNull { it.id == (conv?.providerId ?: settings.activeProviderId) }
             ?: providers.firstOrNull()
+        val isDirectGemini = !settings.uncensoredMode &&
+            activeSpace == null &&
+            GeminiNativeClient.isDirectGeminiProvider(selectedProvider)
         val selectedModel = if (activeSpace != null) {
             activeSpace.openaiModelId?.takeIf { it.isNotBlank() } ?: activeSpace.name
         } else {
@@ -237,6 +261,7 @@ class ChatViewModel @Inject constructor(
         val activeConvKey = if (isGhost) GenerationManager.GHOST_CONVERSATION_ID else conv?.id
         val activeGen = activeConvKey?.let { genBundle.activeStates[it] }
         val activeFeedback = activeConvKey?.let { genBundle.spaceFeedbackByConv[it] }
+        val activeGeminiFailure = activeConvKey?.let { genBundle.geminiGroundingFailures[it] }
         val streaming = activeGen?.streamingMessage
         val mergedMessages = if (streaming != null) {
             baseMessages.filter { it.id != streaming.id } + streaming
@@ -253,6 +278,8 @@ class ChatViewModel @Inject constructor(
             openAiSpaces = config.openAiSpaces,
             activeSpace = activeSpace,
             spaceFeedback = activeFeedback,
+            isDirectGeminiActive = isDirectGemini,
+            geminiGroundingFailure = activeGeminiFailure,
             selectedProvider = selectedProvider,
             selectedModelId = selectedModel,
             selectedModelSupportsVision = supportsVision,
@@ -454,6 +481,70 @@ class ChatViewModel @Inject constructor(
                 isGhost = isGhostModeFlow.value,
                 inMemoryHistory = if (isGhostModeFlow.value) generationManager.ghostMessages.value else null
             )
+        }
+    }
+
+    fun dismissGeminiGroundingFailure() {
+        val activeKey = if (isGhostModeFlow.value) {
+            GenerationManager.GHOST_CONVERSATION_ID
+        } else {
+            conversationIdFlow.value
+        } ?: return
+        generationManager.clearGeminiGroundingFailure(activeKey)
+    }
+
+    /**
+     * Explicit user-initiated fallback when Gemini native Google Search grounding fails:
+     * removes the failed error bubble (if present) and retries the same turn with Aivo's
+     * WebView search path (`forceWebViewSearch = true`). Never invoked automatically.
+     */
+    fun retryWithWebViewSearch() {
+        val state = uiState.value
+        val activeKey = if (isGhostModeFlow.value) {
+            GenerationManager.GHOST_CONVERSATION_ID
+        } else {
+            conversationIdFlow.value
+        } ?: return
+        if (generationManager.isGenerating(activeKey)) return
+
+        dismissGeminiGroundingFailure()
+        val providerId = state.selectedProvider?.id
+        val modelId = state.selectedModelId.ifBlank { null }
+        val lastMsg = state.messages.lastOrNull()
+
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                if (isGhostModeFlow.value) {
+                    val cleanHistory = if (lastMsg != null && lastMsg.role == MessageRole.ASSISTANT && lastMsg.isError) {
+                        generationManager.ghostMessages.value.filterNot { it.id == lastMsg.id }
+                    } else {
+                        generationManager.ghostMessages.value
+                    }
+                    generationManager.setGhostMessages(cleanHistory)
+                    generationManager.startGeneration(
+                        conversationId = GenerationManager.GHOST_CONVERSATION_ID,
+                        providerId = providerId,
+                        modelId = modelId,
+                        persona = state.selectedPersona,
+                        forceWebViewSearch = true,
+                        isGhost = true,
+                        inMemoryHistory = cleanHistory
+                    )
+                    return@withContext
+                }
+
+                if (lastMsg != null && lastMsg.role == MessageRole.ASSISTANT && lastMsg.isError) {
+                    chatRepository.deleteMessage(lastMsg.id)
+                }
+                generationManager.startGeneration(
+                    conversationId = activeKey,
+                    providerId = providerId,
+                    modelId = modelId,
+                    persona = state.selectedPersona,
+                    forceWebViewSearch = true,
+                    isGhost = false
+                )
+            }
         }
     }
 

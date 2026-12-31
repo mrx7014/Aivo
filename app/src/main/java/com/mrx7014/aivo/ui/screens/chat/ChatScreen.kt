@@ -143,6 +143,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -187,6 +188,7 @@ import com.mrx7014.aivo.tools.TermuxCommandPolicy
 import com.mrx7014.aivo.tools.TermuxLaunchResult
 import com.mrx7014.aivo.ui.components.ActivityBottomSheet
 import com.mrx7014.aivo.ui.components.FriendlyModelName
+import com.mrx7014.aivo.ui.components.GeminiSearchSuggestionsView
 import com.mrx7014.aivo.ui.components.MarkdownText
 import com.mrx7014.aivo.ui.components.ProviderEditorDialog
 import com.mrx7014.aivo.ui.components.ProviderLogoBadge
@@ -919,6 +921,75 @@ fun ChatScreen(
                         }
                     }
                 }
+                // Task 4: Explicit Gemini Grounding failure banner — NEVER switches silently to WebView
+                val geminiErr = if (!isUncensored) state.geminiGroundingFailure else null
+                AnimatedVisibility(visible = geminiErr != null) {
+                    geminiErr?.let { err ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Warning,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.gemini_grounding_failed_title),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onErrorContainer
+                                        )
+                                        if (err.message.isNotBlank()) {
+                                            Text(
+                                                text = err.message,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                                maxLines = 3,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+                                    }
+                                    IconButton(
+                                        onClick = viewModel::dismissGeminiGroundingFailure,
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.action_dismiss),
+                                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                FilledTonalButton(
+                                    onClick = viewModel::retryWithWebViewSearch,
+                                    enabled = !state.isStreaming
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Refresh,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.gemini_grounding_retry_webview))
+                                }
+                            }
+                        }
+                    }
+                }
                 if (isUncensored) {
                     HorizontalDivider(thickness = 1.dp, color = DarkwebBorder)
                     AnimatedVisibility(visible = state.queueStatusText != null) {
@@ -1187,6 +1258,32 @@ fun ChatScreen(
                                     onRemove = { viewModel.removePendingAttachment(att.id) }
                                 )
                             }
+                        }
+                    }
+
+                    // Task 4: Billing disclosure when Search is active on a direct Gemini API model
+                    AnimatedVisibility(
+                        visible = !isUncensored && activeSpace == null && state.chatWebSearchEnabled && state.isDirectGeminiActive
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Public,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.gemini_grounding_active_note),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
 
@@ -2682,6 +2779,18 @@ private fun ChatMessageBubble(
             SearchSourcesStrip(
                 sources = message.searchSources,
                 isUncensored = isUncensored
+            )
+        }
+
+        if (!isUser && !message.geminiSearchSuggestionsHtml.isNullOrBlank()) {
+            Spacer(modifier = Modifier.height(6.dp))
+            val isDarkSurface = isUncensored || MaterialTheme.colorScheme.background.luminance() < 0.5f
+            GeminiSearchSuggestionsView(
+                renderedContent = message.geminiSearchSuggestionsHtml,
+                isDarkTheme = isDarkSurface,
+                modifier = Modifier
+                    .widthIn(max = 680.dp)
+                    .fillMaxWidth()
             )
         }
 

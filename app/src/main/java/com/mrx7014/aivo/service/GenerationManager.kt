@@ -42,6 +42,11 @@ data class SpaceRuntimeFeedback(
     val sessionExpiredNotice: String? = null
 )
 
+data class GeminiGroundingFailure(
+    val conversationId: String,
+    val message: String
+)
+
 data class ActiveGenerationState(
     val conversationId: String,
     val streamingMessage: ChatMessage,
@@ -84,8 +89,16 @@ class GenerationManager @Inject constructor(
     val spaceFeedbackByConversation: StateFlow<Map<String, SpaceRuntimeFeedback>> =
         _spaceFeedbackByConversation.asStateFlow()
 
+    private val _geminiGroundingFailures = MutableStateFlow<Map<String, GeminiGroundingFailure>>(emptyMap())
+    val geminiGroundingFailures: StateFlow<Map<String, GeminiGroundingFailure>> =
+        _geminiGroundingFailures.asStateFlow()
+
     fun clearSpaceFeedback(conversationId: String) {
         _spaceFeedbackByConversation.update { it - conversationId }
+    }
+
+    fun clearGeminiGroundingFailure(conversationId: String) {
+        _geminiGroundingFailures.update { it - conversationId }
     }
 
     fun isGenerating(conversationId: String): Boolean =
@@ -118,6 +131,7 @@ class GenerationManager @Inject constructor(
         modelId: String?,
         persona: Persona?,
         spaceId: String? = null,
+        forceWebViewSearch: Boolean = false,
         isGhost: Boolean = false,
         inMemoryHistory: List<ChatMessage>? = null,
         branchSlot: BranchSlot? = null,
@@ -126,6 +140,7 @@ class GenerationManager @Inject constructor(
         if (activeJobs[conversationId]?.isActive == true) return
         skipPersistOnCancel.remove(conversationId)
         clearSpaceFeedback(conversationId)
+        clearGeminiGroundingFailure(conversationId)
 
         val job = appScope.launch {
             val latestSettings = preferences.settingsFlow.first()
@@ -266,6 +281,7 @@ class GenerationManager @Inject constructor(
                         requestedModelId = modelId,
                         persona = persona,
                         enableWebSearch = latestSettings.chatWebSearchEnabled,
+                        forceWebViewSearch = forceWebViewSearch,
                         enableThinking = latestSettings.chatThinkingEnabled,
                         toolDefinitions = toolDefs,
                         toolCallHandler = { call, convId ->
@@ -274,6 +290,11 @@ class GenerationManager @Inject constructor(
                         persistToDb = persistToDb,
                         inMemoryHistory = inMemoryHistory,
                         branchSlot = branchSlot,
+                        onGeminiGroundingFailure = { reason ->
+                            _geminiGroundingFailures.update { map ->
+                                map + (conversationId to GeminiGroundingFailure(conversationId, reason))
+                            }
+                        },
                         onPartialUpdate = handlePartial
                     )
                 }
