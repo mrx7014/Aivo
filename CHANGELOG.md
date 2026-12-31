@@ -10,8 +10,24 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [3.1.0] - 2026-12-31
 
-### Highlights
-- feat: UI/UX overhaul, bug fixes, new features, and Build Test workflow
+## What's Changed
+
+### ✨ New
+- UI/UX overhaul for easier use
+- Model logo in the chat list, with the model name under each chat title
+- Winner animation in Arena
+- Attach any file type
+
+### 🛠 Improved & Fixed
+- Better Arabic voice input
+- Fixed read-aloud
+- Scroll freely while a reply is streaming
+- Uncensored replies keep generating after you leave the chat
+- In-chat search now uses Google only
+
+### 🗑 Removed
+- Termux RUN_COMMAND setting
+- Top Models Arena button
 
 ## [3.0.0] - 2026-12-27
 
