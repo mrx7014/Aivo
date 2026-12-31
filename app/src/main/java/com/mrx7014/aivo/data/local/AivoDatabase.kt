@@ -11,6 +11,7 @@ import com.mrx7014.aivo.data.local.dao.MemoryDao
 import com.mrx7014.aivo.data.local.dao.MessageDao
 import com.mrx7014.aivo.data.local.dao.PersonaDao
 import com.mrx7014.aivo.data.local.dao.ProviderDao
+import com.mrx7014.aivo.data.local.dao.SpaceDao
 import com.mrx7014.aivo.data.local.entity.ConversationEntity
 import com.mrx7014.aivo.data.local.entity.FavoriteModelEntity
 import com.mrx7014.aivo.data.local.entity.FolderEntity
@@ -18,6 +19,7 @@ import com.mrx7014.aivo.data.local.entity.MemoryEntity
 import com.mrx7014.aivo.data.local.entity.MessageEntity
 import com.mrx7014.aivo.data.local.entity.PersonaEntity
 import com.mrx7014.aivo.data.local.entity.ProviderEntity
+import com.mrx7014.aivo.data.local.entity.SpaceEntity
 
 @Database(
     entities = [
@@ -27,9 +29,10 @@ import com.mrx7014.aivo.data.local.entity.ProviderEntity
         MessageEntity::class,
         FavoriteModelEntity::class,
         PersonaEntity::class,
-        MemoryEntity::class
+        MemoryEntity::class,
+        SpaceEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = true
 )
 abstract class AivoDatabase : RoomDatabase() {
@@ -40,6 +43,7 @@ abstract class AivoDatabase : RoomDatabase() {
     abstract fun favoriteModelDao(): FavoriteModelDao
     abstract fun personaDao(): PersonaDao
     abstract fun memoryDao(): MemoryDao
+    abstract fun spaceDao(): SpaceDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -118,6 +122,45 @@ abstract class AivoDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
+            }
+        }
+
+        val MIGRATION_5_6 = object : Migration(5, 6) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `spaces` (
+                        `id` TEXT NOT NULL,
+                        `repoId` TEXT NOT NULL,
+                        `directUrl` TEXT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `emoji` TEXT NOT NULL DEFAULT '',
+                        `sdk` TEXT NOT NULL DEFAULT '',
+                        `mode` TEXT NOT NULL DEFAULT 'WEBVIEW',
+                        `userForcedWebView` INTEGER NOT NULL DEFAULT 0,
+                        `gradioEndpoint` TEXT,
+                        `gradioApiPrefix` TEXT,
+                        `gradioInputSchemaJson` TEXT,
+                        `openaiModelId` TEXT,
+                        `encryptedApiKey` TEXT NOT NULL DEFAULT '',
+                        `pinned` INTEGER NOT NULL DEFAULT 0,
+                        `supportsAttachments` INTEGER NOT NULL DEFAULT 0,
+                        `supportsThinking` INTEGER NOT NULL DEFAULT 0,
+                        `supportsSearch` INTEGER NOT NULL DEFAULT 0,
+                        `lastUrl` TEXT,
+                        `lastScrollY` INTEGER NOT NULL DEFAULT 0,
+                        `hasShownPrivacyNotice` INTEGER NOT NULL DEFAULT 0,
+                        `createdAt` INTEGER NOT NULL,
+                        `lastCheckedAt` INTEGER,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_spaces_repoId` ON `spaces` (`repoId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_spaces_directUrl` ON `spaces` (`directUrl`)")
+                db.execSQL("ALTER TABLE conversations ADD COLUMN conversationType TEXT NOT NULL DEFAULT 'API'")
+                db.execSQL("ALTER TABLE conversations ADD COLUMN spaceId TEXT")
             }
         }
     }

@@ -6,10 +6,12 @@ import com.mrx7014.aivo.data.local.dao.ConversationDao
 import com.mrx7014.aivo.data.local.dao.FolderDao
 import com.mrx7014.aivo.data.local.dao.MemoryDao
 import com.mrx7014.aivo.data.local.dao.MessageDao
+import com.mrx7014.aivo.data.local.dao.SpaceDao
 import com.mrx7014.aivo.data.local.entity.ConversationEntity
 import com.mrx7014.aivo.data.local.entity.FolderEntity
 import com.mrx7014.aivo.data.local.entity.MemoryEntity
 import com.mrx7014.aivo.data.local.entity.MessageEntity
+import com.mrx7014.aivo.data.local.entity.SpaceEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
@@ -37,6 +39,29 @@ data class BackupFolderDto(
 )
 
 @Serializable
+data class BackupSpaceDto(
+    val id: String,
+    val repoId: String,
+    val directUrl: String,
+    val name: String,
+    val description: String,
+    val emoji: String = "",
+    val sdk: String = "",
+    val mode: String = "WEBVIEW",
+    val userForcedWebView: Boolean = false,
+    val gradioEndpoint: String? = null,
+    val gradioApiPrefix: String? = null,
+    val gradioInputSchemaJson: String? = null,
+    val openaiModelId: String? = null,
+    val pinned: Boolean = false,
+    val supportsAttachments: Boolean = false,
+    val supportsThinking: Boolean = false,
+    val supportsSearch: Boolean = false,
+    val createdAt: Long,
+    val lastCheckedAt: Long? = null
+)
+
+@Serializable
 data class BackupConversationDto(
     val id: String,
     val title: String,
@@ -48,7 +73,10 @@ data class BackupConversationDto(
     val isUncensored: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
-    val lastMessagePreview: String = ""
+    val lastMessagePreview: String = "",
+    val lastModelProviderName: String? = null,
+    val conversationType: String = "API",
+    val spaceId: String? = null
 )
 
 @Serializable
@@ -89,9 +117,10 @@ data class BackupMemoryDto(
 
 @Serializable
 data class AivoBackupPayload(
-    val formatVersion: Int = 1,
+    val formatVersion: Int = 2,
     val exportedAt: Long = System.currentTimeMillis(),
     val folders: List<BackupFolderDto> = emptyList(),
+    val spaces: List<BackupSpaceDto> = emptyList(),
     val conversations: List<BackupConversationDto> = emptyList(),
     val messages: List<BackupMessageDto> = emptyList(),
     val memories: List<BackupMemoryDto> = emptyList(),
@@ -103,7 +132,8 @@ data class BackupImportSummary(
     val conversationsCount: Int,
     val messagesCount: Int,
     val memoriesCount: Int,
-    val templatesCount: Int
+    val templatesCount: Int,
+    val spacesCount: Int = 0
 )
 
 /**
@@ -171,7 +201,8 @@ object BackupCrypto {
 
 /**
  * Exports and imports password-encrypted `.aivo-backup` files.
- * Security invariant: API keys and Uncensored password hashes are NEVER exported.
+ * Security invariant: API keys (including per-Space keys), WebView cookies, and Uncensored
+ * password hashes are NEVER exported.
  */
 @Singleton
 class EncryptedBackupManager @Inject constructor(
@@ -179,6 +210,7 @@ class EncryptedBackupManager @Inject constructor(
     private val conversationDao: ConversationDao,
     private val messageDao: MessageDao,
     private val memoryDao: MemoryDao,
+    private val spaceDao: SpaceDao,
     private val preferences: AppPreferences,
     private val json: Json
 ) {
@@ -187,6 +219,29 @@ class EncryptedBackupManager @Inject constructor(
             val settings = preferences.settingsFlow.first()
             val folders = folderDao.getAll().map {
                 BackupFolderDto(it.id, it.name, it.colorHex, it.isUncensored, it.createdAt)
+            }
+            val spaces = spaceDao.getAll().map { s ->
+                BackupSpaceDto(
+                    id = s.id,
+                    repoId = s.repoId,
+                    directUrl = s.directUrl,
+                    name = s.name,
+                    description = s.description,
+                    emoji = s.emoji,
+                    sdk = s.sdk,
+                    mode = s.mode,
+                    userForcedWebView = s.userForcedWebView,
+                    gradioEndpoint = s.gradioEndpoint,
+                    gradioApiPrefix = s.gradioApiPrefix,
+                    gradioInputSchemaJson = s.gradioInputSchemaJson,
+                    openaiModelId = s.openaiModelId,
+                    pinned = s.pinned,
+                    supportsAttachments = s.supportsAttachments,
+                    supportsThinking = s.supportsThinking,
+                    supportsSearch = s.supportsSearch,
+                    createdAt = s.createdAt,
+                    lastCheckedAt = s.lastCheckedAt
+                )
             }
             val conversations = conversationDao.getAll().map {
                 BackupConversationDto(
@@ -200,7 +255,10 @@ class EncryptedBackupManager @Inject constructor(
                     isUncensored = it.isUncensored,
                     createdAt = it.createdAt,
                     updatedAt = it.updatedAt,
-                    lastMessagePreview = it.lastMessagePreview
+                    lastMessagePreview = it.lastMessagePreview,
+                    lastModelProviderName = it.lastModelProviderName,
+                    conversationType = it.conversationType,
+                    spaceId = it.spaceId
                 )
             }
             val messages = messageDao.getAll().map {
@@ -235,6 +293,7 @@ class EncryptedBackupManager @Inject constructor(
             val customTemplates = settings.promptTemplates.filterNot { it.isBuiltIn }
             val payload = AivoBackupPayload(
                 folders = folders,
+                spaces = spaces,
                 conversations = conversations,
                 messages = messages,
                 memories = memories,
@@ -264,6 +323,36 @@ class EncryptedBackupManager @Inject constructor(
                     )
                 )
             }
+            payload.spaces.forEach { s ->
+                val existing = spaceDao.getById(s.id)
+                spaceDao.upsert(
+                    SpaceEntity(
+                        id = s.id,
+                        repoId = s.repoId,
+                        directUrl = s.directUrl,
+                        name = s.name,
+                        description = s.description,
+                        emoji = s.emoji,
+                        sdk = s.sdk,
+                        mode = s.mode,
+                        userForcedWebView = s.userForcedWebView,
+                        gradioEndpoint = s.gradioEndpoint,
+                        gradioApiPrefix = s.gradioApiPrefix,
+                        gradioInputSchemaJson = s.gradioInputSchemaJson,
+                        openaiModelId = s.openaiModelId,
+                        encryptedApiKey = existing?.encryptedApiKey.orEmpty(),
+                        pinned = s.pinned,
+                        supportsAttachments = s.supportsAttachments,
+                        supportsThinking = s.supportsThinking,
+                        supportsSearch = s.supportsSearch,
+                        lastUrl = existing?.lastUrl,
+                        lastScrollY = existing?.lastScrollY ?: 0,
+                        hasShownPrivacyNotice = existing?.hasShownPrivacyNotice ?: false,
+                        createdAt = s.createdAt,
+                        lastCheckedAt = s.lastCheckedAt
+                    )
+                )
+            }
             payload.conversations.forEach { c ->
                 conversationDao.upsert(
                     ConversationEntity(
@@ -277,7 +366,10 @@ class EncryptedBackupManager @Inject constructor(
                         isUncensored = c.isUncensored,
                         createdAt = c.createdAt,
                         updatedAt = c.updatedAt,
-                        lastMessagePreview = c.lastMessagePreview
+                        lastMessagePreview = c.lastMessagePreview,
+                        lastModelProviderName = c.lastModelProviderName,
+                        conversationType = c.conversationType,
+                        spaceId = c.spaceId
                     )
                 )
             }
@@ -330,7 +422,8 @@ class EncryptedBackupManager @Inject constructor(
                 conversationsCount = payload.conversations.size,
                 messagesCount = payload.messages.size,
                 memoriesCount = payload.memories.size,
-                templatesCount = payload.customPromptTemplates.size
+                templatesCount = payload.customPromptTemplates.size,
+                spacesCount = payload.spaces.size
             )
         }
     }

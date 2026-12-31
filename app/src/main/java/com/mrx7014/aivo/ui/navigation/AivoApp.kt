@@ -22,6 +22,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -36,6 +38,7 @@ import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
@@ -60,6 +63,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mrx7014.aivo.R
 import com.mrx7014.aivo.core.preferences.AppIconVariant
 import com.mrx7014.aivo.ui.components.AppStartupBootOverlay
@@ -74,6 +79,10 @@ import com.mrx7014.aivo.ui.screens.chats.ChatsScreen
 import com.mrx7014.aivo.ui.screens.memory.MemoryScreen
 import com.mrx7014.aivo.ui.screens.models.ModelsScreen
 import com.mrx7014.aivo.ui.screens.settings.SettingsScreen
+import com.mrx7014.aivo.ui.screens.spaces.SpaceOpenTarget
+import com.mrx7014.aivo.ui.screens.spaces.SpacePreviewDialog
+import com.mrx7014.aivo.ui.screens.spaces.SpaceWebViewScreen
+import com.mrx7014.aivo.ui.screens.spaces.SpacesViewModel
 import com.mrx7014.aivo.ui.screens.uncensored.UncensoredScreen
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebBorder
@@ -89,6 +98,8 @@ data class IncomingLaunchAction(
     val sharedText: String? = null,
     val sharedUri: Uri? = null,
     val sharedMime: String? = null,
+    val sharedSpaceLink: String? = null,
+    val sharedNonSpaceUrl: String? = null,
     val openNewChat: Boolean = false
 )
 
@@ -117,8 +128,10 @@ fun AivoApp(
     isStartupLoading: Boolean = false,
     showDarkwebBoot: Boolean = false,
     darkwebBootIsShort: Boolean = false,
-    onDismissDarkwebBoot: () -> Unit = {}
+    onDismissDarkwebBoot: () -> Unit = {},
+    spacesViewModel: SpacesViewModel = hiltViewModel()
 ) {
+    val spacesState by spacesViewModel.uiState.collectAsStateWithLifecycle()
     val isUncensored = LocalUncensoredMode.current
     val visibleDestinations = if (isUncensored) {
         TopDestination.entries.filter { it != TopDestination.MODELS }
@@ -138,10 +151,13 @@ fun AivoApp(
     var inArenaScreen by rememberSaveable { mutableStateOf(false) }
     var arenaPresetModelId by rememberSaveable { mutableStateOf<String?>(null) }
     var uncensoredUnlocked by rememberSaveable { mutableStateOf(false) }
+    var activeSpaceWebViewId by rememberSaveable { mutableStateOf<String?>(null) }
+    var activeSpaceWebViewConvId by rememberSaveable { mutableStateOf<String?>(null) }
 
     var pendingSharedText by remember { mutableStateOf<String?>(null) }
     var pendingSharedUri by remember { mutableStateOf<Uri?>(null) }
     var pendingSharedMime by remember { mutableStateOf<String?>(null) }
+    var nonSpaceShareDialog by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     // Auto-lock Aivo Dark vault whenever app moves to background
     LaunchedEffect(backgroundLockTick) {
@@ -153,25 +169,39 @@ fun AivoApp(
     // Handle Android Share (ACTION_SEND / ACTION_PROCESS_TEXT) & Quick Settings Tile launches
     LaunchedEffect(incomingAction?.id) {
         val action = incomingAction ?: return@LaunchedEffect
-        pendingSharedText = action.sharedText
-        pendingSharedUri = action.sharedUri
-        pendingSharedMime = action.sharedMime
-        currentTab = TopDestination.CHATS
-        activeConversationId = null
-        isGhostSession = false
-        inArenaScreen = false
-        inMemoryManager = false
-        inAboutScreen = false
-        if (!isExpanded) inPhoneChatDetail = true
+        when {
+            !action.sharedSpaceLink.isNullOrBlank() -> {
+                spacesViewModel.startPreviewFromInput(action.sharedSpaceLink)
+            }
+            !action.sharedNonSpaceUrl.isNullOrBlank() -> {
+                nonSpaceShareDialog = action.sharedNonSpaceUrl to (action.sharedText ?: action.sharedNonSpaceUrl)
+            }
+            else -> {
+                pendingSharedText = action.sharedText
+                pendingSharedUri = action.sharedUri
+                pendingSharedMime = action.sharedMime
+                activeSpaceWebViewId = null
+                activeSpaceWebViewConvId = null
+                currentTab = TopDestination.CHATS
+                activeConversationId = null
+                isGhostSession = false
+                inArenaScreen = false
+                inMemoryManager = false
+                inAboutScreen = false
+                if (!isExpanded) inPhoneChatDetail = true
+            }
+        }
         onConsumeIncomingAction()
     }
 
-    // Strictly isolate normal vs uncensored open conversations and hide Models in Aivo Dark mode
+    // Strictly isolate normal vs uncensored open conversations and hide Models/Spaces in Aivo Dark mode
     LaunchedEffect(isUncensored) {
         activeConversationId = null
         isGhostSession = false
         inPhoneChatDetail = false
         if (isUncensored) {
+            activeSpaceWebViewId = null
+            activeSpaceWebViewConvId = null
             inArenaScreen = false
             tabHistory = tabHistory.filterNot { it == TopDestination.MODELS.name }
             if (currentTab == TopDestination.MODELS) {
@@ -187,6 +217,8 @@ fun AivoApp(
             tabHistory = (tabHistory.filterNot { it == dest.name } + currentTab.name).takeLast(10)
         }
         currentTab = dest
+        activeSpaceWebViewId = null
+        activeSpaceWebViewConvId = null
         isGhostSession = false
         inPhoneChatDetail = false
         inMemoryManager = false
@@ -195,6 +227,8 @@ fun AivoApp(
     }
 
     val openChat: (String) -> Unit = { id ->
+        activeSpaceWebViewId = null
+        activeSpaceWebViewConvId = null
         activeConversationId = id
         isGhostSession = false
         inArenaScreen = false
@@ -207,7 +241,31 @@ fun AivoApp(
         if (!isExpanded) inPhoneChatDetail = true
     }
 
+    val openSpaceWebView: (String, String?) -> Unit = { spaceId, convId ->
+        if (!isUncensored) {
+            activeSpaceWebViewId = spaceId
+            activeSpaceWebViewConvId = convId
+            inArenaScreen = false
+            inMemoryManager = false
+            inAboutScreen = false
+        }
+    }
+
+    val openSpaceTarget: (SpaceOpenTarget) -> Unit = { target ->
+        if (target.openInWebView) {
+            openSpaceWebView(target.spaceId, target.conversationId)
+        } else {
+            openChat(target.conversationId)
+        }
+    }
+
+    val openSpacePreview: (String) -> Unit = { link ->
+        spacesViewModel.startPreviewFromInput(link)
+    }
+
     val openGhostChat: () -> Unit = {
+        activeSpaceWebViewId = null
+        activeSpaceWebViewConvId = null
         activeConversationId = null
         isGhostSession = true
         inArenaScreen = false
@@ -222,6 +280,8 @@ fun AivoApp(
 
     val openArena: (String?) -> Unit = { preset ->
         if (!isUncensored) {
+            activeSpaceWebViewId = null
+            activeSpaceWebViewConvId = null
             arenaPresetModelId = preset
             inArenaScreen = true
         }
@@ -253,6 +313,7 @@ fun AivoApp(
 
     // Intercept system back button & edge swipe-back to navigate backward inside the app
     val canHandleBack = showDarkwebBoot ||
+        activeSpaceWebViewId != null ||
         inArenaScreen ||
         (currentTab == TopDestination.CHATS && !isExpanded && inPhoneChatDetail) ||
         (currentTab == TopDestination.SETTINGS && (inMemoryManager || inAboutScreen)) ||
@@ -262,6 +323,10 @@ fun AivoApp(
     BackHandler(enabled = canHandleBack) {
         when {
             showDarkwebBoot -> onDismissDarkwebBoot()
+            activeSpaceWebViewId != null -> {
+                activeSpaceWebViewId = null
+                activeSpaceWebViewConvId = null
+            }
             inArenaScreen -> inArenaScreen = false
             currentTab == TopDestination.CHATS && !isExpanded && inPhoneChatDetail -> {
                 inPhoneChatDetail = false
@@ -346,7 +411,18 @@ fun AivoApp(
                     color = if (isUncensored) DarkwebBorder else MaterialTheme.colorScheme.outlineVariant
                 )
                 Box(modifier = Modifier.weight(1f).fillMaxHeight()) {
-                    if (inArenaScreen && !isUncensored) {
+                    val webSpaceId = activeSpaceWebViewId
+                    if (webSpaceId != null && !isUncensored) {
+                        SpaceWebViewScreen(
+                            spaceId = webSpaceId,
+                            conversationId = activeSpaceWebViewConvId,
+                            onBack = {
+                                activeSpaceWebViewId = null
+                                activeSpaceWebViewConvId = null
+                            },
+                            onConversationChanged = { activeSpaceWebViewConvId = it }
+                        )
+                    } else if (inArenaScreen && !isUncensored) {
                         ArenaScreen(
                             presetModelId = arenaPresetModelId,
                             isWideScreen = true,
@@ -363,6 +439,7 @@ fun AivoApp(
                                             ChatsScreen(
                                                 selectedConversationId = activeConversationId,
                                                 onOpenConversation = openChat,
+                                                onOpenSpaceWebView = openSpaceWebView,
                                                 onOpenGhostChat = openGhostChat,
                                                 appIcon = appIcon
                                             )
@@ -377,6 +454,7 @@ fun AivoApp(
                                                 onBack = {},
                                                 onOpenSettings = openSettings,
                                                 onOpenModels = openModels,
+                                                onOpenSpaceWebView = openSpaceWebView,
                                                 onConversationCreated = { activeConversationId = it },
                                                 isGhostSession = isGhostSession,
                                                 initialSharedText = pendingSharedText,
@@ -396,6 +474,7 @@ fun AivoApp(
                                         },
                                         onOpenSettings = openSettings,
                                         onOpenModels = openModels,
+                                        onOpenSpaceWebView = openSpaceWebView,
                                         onConversationCreated = { activeConversationId = it },
                                         isGhostSession = isGhostSession,
                                         initialSharedText = pendingSharedText,
@@ -407,6 +486,7 @@ fun AivoApp(
                                     ChatsScreen(
                                         selectedConversationId = activeConversationId,
                                         onOpenConversation = openChat,
+                                        onOpenSpaceWebView = openSpaceWebView,
                                         onOpenGhostChat = openGhostChat,
                                         appIcon = appIcon
                                     )
@@ -417,6 +497,7 @@ fun AivoApp(
                                     ChatsScreen(
                                         selectedConversationId = activeConversationId,
                                         onOpenConversation = openChat,
+                                        onOpenSpaceWebView = openSpaceWebView,
                                         onOpenGhostChat = openGhostChat,
                                         appIcon = appIcon
                                     )
@@ -425,7 +506,8 @@ fun AivoApp(
                                         activeConversationId = activeConversationId,
                                         onOpenSettings = openSettings,
                                         onOpenConversation = openChat,
-                                        onOpenArena = openArena
+                                        onOpenArena = openArena,
+                                        onOpenSpaceTarget = openSpaceTarget
                                     )
                                 }
                             }
@@ -437,6 +519,7 @@ fun AivoApp(
                                         onOpenMemories = { inMemoryManager = true },
                                         onOpenAbout = { inAboutScreen = true },
                                         onOpenUncensored = openUncensored,
+                                        onOpenSpacePreview = openSpacePreview,
                                         onPasswordChanged = { uncensoredUnlocked = false }
                                     )
                                 }
@@ -454,7 +537,18 @@ fun AivoApp(
                 }
             }
         } else {
-            if (inArenaScreen && !isUncensored) {
+            val webSpaceId = activeSpaceWebViewId
+            if (webSpaceId != null && !isUncensored) {
+                SpaceWebViewScreen(
+                    spaceId = webSpaceId,
+                    conversationId = activeSpaceWebViewConvId,
+                    onBack = {
+                        activeSpaceWebViewId = null
+                        activeSpaceWebViewConvId = null
+                    },
+                    onConversationChanged = { activeSpaceWebViewConvId = it }
+                )
+            } else if (inArenaScreen && !isUncensored) {
                 ArenaScreen(
                     presetModelId = arenaPresetModelId,
                     isWideScreen = false,
@@ -472,6 +566,7 @@ fun AivoApp(
                     },
                     onOpenSettings = openSettings,
                     onOpenModels = openModels,
+                    onOpenSpaceWebView = openSpaceWebView,
                     onConversationCreated = { activeConversationId = it },
                     isGhostSession = isGhostSession,
                     initialSharedText = pendingSharedText,
@@ -500,6 +595,9 @@ fun AivoApp(
                         appIcon = appIcon,
                         extraBottomPadding = measuredBottomPad,
                         onOpenConversation = openChat,
+                        onOpenSpaceWebView = openSpaceWebView,
+                        onOpenSpaceTarget = openSpaceTarget,
+                        onOpenSpacePreview = openSpacePreview,
                         onOpenGhostChat = openGhostChat,
                         onOpenArena = openArena,
                         onOpenSettings = openSettings,
@@ -597,6 +695,9 @@ fun AivoApp(
                             appIcon = appIcon,
                             extraBottomPadding = 0.dp,
                             onOpenConversation = openChat,
+                            onOpenSpaceWebView = openSpaceWebView,
+                            onOpenSpaceTarget = openSpaceTarget,
+                            onOpenSpacePreview = openSpacePreview,
                             onOpenGhostChat = openGhostChat,
                             onOpenArena = openArena,
                             onOpenSettings = openSettings,
@@ -637,6 +738,63 @@ fun AivoApp(
                 )
             }
         }
+
+        // Unified Hugging Face Space preview dialog (triggered by Share intent or Settings Add Provider)
+        spacesState.preview?.let { previewState ->
+            SpacePreviewDialog(
+                state = previewState,
+                onNameChange = spacesViewModel::updatePreviewName,
+                onDescriptionChange = spacesViewModel::updatePreviewDescription,
+                onForceWebViewChange = spacesViewModel::updatePreviewForceWebView,
+                onTokenChange = spacesViewModel::updatePreviewToken,
+                onRetry = { spacesViewModel.retryPreviewWithToken(previewState.optionalPerSpaceToken) },
+                onOpenExisting = { existing ->
+                    spacesViewModel.dismissPreview()
+                    spacesViewModel.openSpace(existing, openSpaceTarget)
+                },
+                onConfirmAdd = {
+                    spacesViewModel.confirmAddPreviewSpace { added ->
+                        spacesViewModel.openSpace(added, openSpaceTarget)
+                    }
+                },
+                onDismiss = spacesViewModel::dismissPreview
+            )
+        }
+
+        // Clear notice when a non-Space URL is shared to Aivo, with an option to open it in chat
+        nonSpaceShareDialog?.let { (url, fullText) ->
+            AlertDialog(
+                onDismissRequest = { nonSpaceShareDialog = null },
+                title = { Text(stringResource(R.string.spaces_share_non_space_title)) },
+                text = { Text(stringResource(R.string.spaces_share_non_space_body, url)) },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            nonSpaceShareDialog = null
+                            pendingSharedText = fullText
+                            pendingSharedUri = null
+                            pendingSharedMime = "text/plain"
+                            activeSpaceWebViewId = null
+                            activeSpaceWebViewConvId = null
+                            currentTab = TopDestination.CHATS
+                            activeConversationId = null
+                            isGhostSession = false
+                            inArenaScreen = false
+                            inMemoryManager = false
+                            inAboutScreen = false
+                            if (!isExpanded) inPhoneChatDetail = true
+                        }
+                    ) {
+                        Text(stringResource(R.string.spaces_share_open_in_chat))
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { nonSpaceShareDialog = null }) {
+                        Text(stringResource(R.string.action_cancel))
+                    }
+                }
+            )
+        }
     }
 }
 
@@ -649,6 +807,9 @@ private fun CompactTabContent(
     appIcon: AppIconVariant,
     extraBottomPadding: androidx.compose.ui.unit.Dp,
     onOpenConversation: (String) -> Unit,
+    onOpenSpaceWebView: (String, String?) -> Unit,
+    onOpenSpaceTarget: (SpaceOpenTarget) -> Unit,
+    onOpenSpacePreview: (String) -> Unit,
     onOpenGhostChat: () -> Unit,
     onOpenArena: (String?) -> Unit,
     onOpenSettings: () -> Unit,
@@ -664,6 +825,7 @@ private fun CompactTabContent(
             ChatsScreen(
                 selectedConversationId = activeConversationId,
                 onOpenConversation = onOpenConversation,
+                onOpenSpaceWebView = onOpenSpaceWebView,
                 onOpenGhostChat = onOpenGhostChat,
                 appIcon = appIcon,
                 extraBottomPadding = extraBottomPadding
@@ -674,6 +836,7 @@ private fun CompactTabContent(
                 ChatsScreen(
                     selectedConversationId = activeConversationId,
                     onOpenConversation = onOpenConversation,
+                    onOpenSpaceWebView = onOpenSpaceWebView,
                     onOpenGhostChat = onOpenGhostChat,
                     appIcon = appIcon,
                     extraBottomPadding = extraBottomPadding
@@ -684,6 +847,7 @@ private fun CompactTabContent(
                     onOpenSettings = onOpenSettings,
                     onOpenConversation = onOpenConversation,
                     onOpenArena = onOpenArena,
+                    onOpenSpaceTarget = onOpenSpaceTarget,
                     extraBottomPadding = extraBottomPadding
                 )
             }
@@ -693,6 +857,7 @@ private fun CompactTabContent(
                 onOpenMemories = onOpenMemories,
                 onOpenAbout = onOpenAbout,
                 onOpenUncensored = onOpenUncensored,
+                onOpenSpacePreview = onOpenSpacePreview,
                 onPasswordChanged = onLockUncensored,
                 extraBottomPadding = extraBottomPadding
             )

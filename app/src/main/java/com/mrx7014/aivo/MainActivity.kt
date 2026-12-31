@@ -203,6 +203,27 @@ class MainActivity : AppCompatActivity() {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(Intent.EXTRA_STREAM)
                 }
+                if (streamUri == null && !text.isNullOrBlank()) {
+                    val spaceLink = com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
+                        .extractSpaceLinkFromSharedText(text)
+                    if (spaceLink != null) {
+                        incomingActionFlow.value = IncomingLaunchAction(
+                            id = System.nanoTime(),
+                            sharedSpaceLink = spaceLink.canonicalPageUrl ?: spaceLink.directUrl
+                        )
+                        return
+                    }
+                    val firstUrl = com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
+                        .extractFirstUrl(text)
+                    if (firstUrl != null) {
+                        incomingActionFlow.value = IncomingLaunchAction(
+                            id = System.nanoTime(),
+                            sharedText = text,
+                            sharedNonSpaceUrl = firstUrl
+                        )
+                        return
+                    }
+                }
                 if (!text.isNullOrBlank() || streamUri != null) {
                     incomingActionFlow.value = IncomingLaunchAction(
                         id = System.nanoTime(),

@@ -12,6 +12,7 @@ import com.mrx7014.aivo.data.local.entity.MemoryEntity
 import com.mrx7014.aivo.data.local.entity.MessageEntity
 import com.mrx7014.aivo.data.local.entity.PersonaEntity
 import com.mrx7014.aivo.data.local.entity.ProviderEntity
+import com.mrx7014.aivo.data.local.entity.SpaceEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -98,6 +99,12 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations WHERE id = :id LIMIT 1")
     suspend fun getById(id: String): ConversationEntity?
 
+    @Query("SELECT * FROM conversations WHERE spaceId = :spaceId ORDER BY updatedAt DESC")
+    fun observeBySpaceId(spaceId: String): Flow<List<ConversationEntity>>
+
+    @Query("SELECT * FROM conversations WHERE spaceId = :spaceId ORDER BY updatedAt DESC LIMIT 1")
+    suspend fun getLatestForSpace(spaceId: String): ConversationEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(conversation: ConversationEntity)
 
@@ -113,12 +120,14 @@ interface ConversationDao {
     @Query("UPDATE conversations SET title = :title, updatedAt = :updatedAt WHERE id = :id")
     suspend fun rename(id: String, title: String, updatedAt: Long)
 
-    @Query("UPDATE conversations SET providerId = :providerId, modelId = :modelId, lastModelProviderName = :providerName, updatedAt = :updatedAt WHERE id = :id")
+    @Query("UPDATE conversations SET providerId = :providerId, modelId = :modelId, lastModelProviderName = :providerName, conversationType = :conversationType, spaceId = :spaceId, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updateModelSelection(
         id: String,
         providerId: String?,
         modelId: String?,
         providerName: String?,
+        conversationType: String = "API",
+        spaceId: String? = null,
         updatedAt: Long
     )
 
@@ -158,6 +167,9 @@ interface ConversationDao {
 
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun deleteById(id: String)
+
+    @Query("DELETE FROM conversations WHERE spaceId = :spaceId")
+    suspend fun deleteBySpaceId(spaceId: String)
 
     @Query("DELETE FROM conversations WHERE isUncensored = :isUncensored")
     suspend fun deleteAllByUncensored(isUncensored: Boolean): Int
@@ -265,5 +277,50 @@ interface MemoryDao {
     suspend fun update(memory: MemoryEntity)
 
     @Query("DELETE FROM memories WHERE id = :id")
+    suspend fun deleteById(id: String)
+}
+
+@Dao
+interface SpaceDao {
+    @Query("SELECT * FROM spaces ORDER BY pinned DESC, createdAt DESC")
+    fun observeAll(): Flow<List<SpaceEntity>>
+
+    @Query("SELECT * FROM spaces WHERE mode = 'OPENAI' AND userForcedWebView = 0 ORDER BY pinned DESC, name ASC")
+    fun observeOpenAiSpaces(): Flow<List<SpaceEntity>>
+
+    @Query("SELECT * FROM spaces ORDER BY pinned DESC, createdAt DESC")
+    suspend fun getAll(): List<SpaceEntity>
+
+    @Query("SELECT * FROM spaces WHERE id = :id LIMIT 1")
+    fun observeById(id: String): Flow<SpaceEntity?>
+
+    @Query("SELECT * FROM spaces WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): SpaceEntity?
+
+    @Query("SELECT * FROM spaces WHERE LOWER(repoId) = LOWER(:repoId) OR LOWER(directUrl) = LOWER(:directUrl) LIMIT 1")
+    suspend fun findByRepoIdOrDirectUrl(repoId: String, directUrl: String): SpaceEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(space: SpaceEntity)
+
+    @Query("UPDATE spaces SET pinned = :pinned WHERE id = :id")
+    suspend fun setPinned(id: String, pinned: Boolean)
+
+    @Query("UPDATE spaces SET name = :name, description = :description WHERE id = :id")
+    suspend fun updateDetails(id: String, name: String, description: String)
+
+    @Query("UPDATE spaces SET userForcedWebView = :forced WHERE id = :id")
+    suspend fun setUserForcedWebView(id: String, forced: Boolean)
+
+    @Query("UPDATE spaces SET lastUrl = :lastUrl, lastScrollY = :lastScrollY WHERE id = :id")
+    suspend fun updateWebViewState(id: String, lastUrl: String?, lastScrollY: Int)
+
+    @Query("UPDATE spaces SET hasShownPrivacyNotice = 1 WHERE id = :id")
+    suspend fun markPrivacyNoticeShown(id: String)
+
+    @Query("UPDATE spaces SET encryptedApiKey = :encryptedApiKey WHERE id = :id")
+    suspend fun updateEncryptedApiKey(id: String, encryptedApiKey: String)
+
+    @Query("DELETE FROM spaces WHERE id = :id")
     suspend fun deleteById(id: String)
 }

@@ -100,6 +100,7 @@ fun ProviderEditorDialog(
     defaultPriority: Int,
     quickSetupModelId: String? = null,
     quickSetupModelName: String? = null,
+    onOpenSpacePreview: ((String) -> Unit)? = null,
     onDismiss: () -> Unit,
     onTest: (
         preset: ProviderPreset,
@@ -122,6 +123,10 @@ fun ProviderEditorDialog(
 ) {
     val isQuickSetup = !quickSetupModelId.isNullOrBlank()
     val uriHandler = LocalUriHandler.current
+
+    var isSpacePresetSelected by remember { mutableStateOf(false) }
+    var spaceLinkInput by remember { mutableStateOf("") }
+    var spaceLinkError by remember { mutableStateOf(false) }
 
     var preset by remember { mutableStateOf(initial?.preset ?: initialPreset) }
     var name by remember { mutableStateOf(initial?.name ?: initialPreset.displayName) }
@@ -150,9 +155,13 @@ fun ProviderEditorDialog(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                ProviderLogoBadge(preset = preset, size = 26.dp)
+                ProviderLogoBadge(
+                    preset = if (isSpacePresetSelected) ProviderPreset.HUGGINGFACE else preset,
+                    size = 26.dp
+                )
                 Text(
                     text = when {
+                        isSpacePresetSelected -> stringResource(R.string.spaces_preset_name)
                         isQuickSetup -> stringResource(R.string.provider_quick_setup_title, preset.displayName)
                         initial == null -> stringResource(R.string.settings_add_provider)
                         else -> stringResource(R.string.settings_edit_provider)
@@ -205,8 +214,9 @@ fun ProviderEditorDialog(
                     ) {
                         ProviderPreset.entries.forEach { p ->
                             FilterChip(
-                                selected = preset == p,
+                                selected = !isSpacePresetSelected && preset == p,
                                 onClick = {
+                                    isSpacePresetSelected = false
                                     preset = p
                                     name = p.displayName
                                     baseUrl = p.defaultBaseUrl
@@ -219,200 +229,252 @@ fun ProviderEditorDialog(
                                 label = { Text(p.displayName, style = MaterialTheme.typography.labelSmall) }
                             )
                         }
-                    }
-                }
-
-                // API Key input + Get API key link right up front
-                OutlinedTextField(
-                    value = apiKeyInput,
-                    onValueChange = {
-                        apiKeyInput = it
-                        apiKeyTouched = true
-                        testResult = null
-                    },
-                    label = { Text(stringResource(R.string.settings_provider_api_key)) },
-                    placeholder = { Text(preset.apiKeyPlaceholder) },
-                    supportingText = if (initial?.hasApiKey == true && !apiKeyTouched) {
-                        { Text(stringResource(R.string.settings_provider_api_key_saved)) }
-                    } else null,
-                    leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null) },
-                    trailingIcon = {
-                        IconButton(onClick = { showKey = !showKey }) {
-                            Icon(
-                                imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = stringResource(
-                                    if (showKey) R.string.action_hide_secret else R.string.action_show_secret
-                                )
+                        if (onOpenSpacePreview != null) {
+                            FilterChip(
+                                selected = isSpacePresetSelected,
+                                onClick = {
+                                    isSpacePresetSelected = true
+                                    spaceLinkError = false
+                                    testResult = null
+                                },
+                                leadingIcon = { ProviderLogoBadge(preset = ProviderPreset.HUGGINGFACE, size = 16.dp) },
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.spaces_preset_name),
+                                        style = MaterialTheme.typography.labelSmall
+                                    )
+                                }
                             )
                         }
-                    },
-                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (preset.getApiKeyUrl.isNotBlank()) {
-                    TextButton(
-                        onClick = { runCatching { uriHandler.openUri(preset.getApiKeyUrl) } },
-                        modifier = Modifier.align(Alignment.Start)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.provider_get_api_key, preset.displayName))
                     }
                 }
 
-                if (isQuickSetup) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { showAdvancedFields = !showAdvancedFields }
-                            .padding(vertical = 4.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.provider_advanced_settings),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Icon(
-                            imageVector = if (showAdvancedFields) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                if (isSpacePresetSelected && onOpenSpacePreview != null) {
+                    // Task 2.2: Hugging Face (Spaces) preset shows ONLY a "Space link" field (no base URL or model ID)
+                    OutlinedTextField(
+                        value = spaceLinkInput,
+                        onValueChange = {
+                            spaceLinkInput = it
+                            spaceLinkError = false
+                        },
+                        label = { Text(stringResource(R.string.spaces_link_label)) },
+                        placeholder = { Text(stringResource(R.string.spaces_link_placeholder)) },
+                        isError = spaceLinkError,
+                        supportingText = if (spaceLinkError) {
+                            { Text(stringResource(R.string.spaces_link_invalid)) }
+                        } else null,
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                } else {
+                    // API Key input + Get API key link right up front
+                    OutlinedTextField(
+                        value = apiKeyInput,
+                        onValueChange = {
+                            apiKeyInput = it
+                            apiKeyTouched = true
+                            testResult = null
+                        },
+                        label = { Text(stringResource(R.string.settings_provider_api_key)) },
+                        placeholder = { Text(preset.apiKeyPlaceholder) },
+                        supportingText = if (initial?.hasApiKey == true && !apiKeyTouched) {
+                            { Text(stringResource(R.string.settings_provider_api_key_saved)) }
+                        } else null,
+                        leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null) },
+                        trailingIcon = {
+                            IconButton(onClick = { showKey = !showKey }) {
+                                Icon(
+                                    imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                    contentDescription = stringResource(
+                                        if (showKey) R.string.action_hide_secret else R.string.action_show_secret
+                                    )
+                                )
+                            }
+                        },
+                        visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (preset.getApiKeyUrl.isNotBlank()) {
+                        TextButton(
+                            onClick = { runCatching { uriHandler.openUri(preset.getApiKeyUrl) } },
+                            modifier = Modifier.align(Alignment.Start)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.provider_get_api_key, preset.displayName))
+                        }
                     }
-                }
 
-                AnimatedVisibility(visible = showAdvancedFields) {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = name,
-                            onValueChange = { name = it },
-                            label = { Text(stringResource(R.string.settings_provider_name)) },
-                            placeholder = { Text(stringResource(R.string.placeholder_provider_name)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        OutlinedTextField(
-                            value = baseUrl,
-                            onValueChange = {
-                                baseUrl = it
-                                testResult = null
-                            },
-                            label = { Text(stringResource(R.string.settings_provider_base_url)) },
-                            placeholder = { Text(preset.baseUrlPlaceholder) },
-                            supportingText = if (preset == ProviderPreset.HUGGINGFACE) {
-                                { Text(stringResource(R.string.hf_links_supported_hint)) }
-                            } else null,
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        OutlinedTextField(
-                            value = defaultModel,
-                            onValueChange = {
-                                defaultModel = it
-                                testResult = null
-                            },
-                            label = { Text(stringResource(R.string.settings_provider_default_model)) },
-                            placeholder = { Text(preset.modelPlaceholder) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        OutlinedTextField(
-                            value = priorityText,
-                            onValueChange = { priorityText = it.filter { c -> c.isDigit() } },
-                            label = { Text(stringResource(R.string.settings_provider_priority)) },
-                            placeholder = { Text(stringResource(R.string.placeholder_priority)) },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
+                    if (isQuickSetup) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showAdvancedFields = !showAdvancedFields }
+                                .padding(vertical = 4.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = stringResource(R.string.settings_provider_fallback_enabled),
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.weight(1f)
+                                text = stringResource(R.string.provider_advanced_settings),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
                             )
-                            Switch(
-                                checked = fallbackEnabled,
-                                onCheckedChange = { fallbackEnabled = it }
+                            Icon(
+                                imageVector = if (showAdvancedFields) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                     }
-                }
 
-                // Live Test button with detailed diagnostic output
-                OutlinedButton(
-                    onClick = {
-                        if (isTesting) return@OutlinedButton
-                        isTesting = true
-                        testResult = null
-                        onTest(preset, baseUrl, defaultModel, apiKeyInput, apiKeyTouched, name) { res ->
-                            isTesting = false
-                            testResult = res
-                            if (!res.resolvedBaseUrl.isNullOrBlank() &&
-                                (baseUrl.contains("huggingface.co/blog/", true) || baseUrl.contains("huggingface.co/spaces/", true))
+                    AnimatedVisibility(visible = showAdvancedFields) {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedTextField(
+                                value = name,
+                                onValueChange = { name = it },
+                                label = { Text(stringResource(R.string.settings_provider_name)) },
+                                placeholder = { Text(stringResource(R.string.placeholder_provider_name)) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = baseUrl,
+                                onValueChange = {
+                                    baseUrl = it
+                                    testResult = null
+                                },
+                                label = { Text(stringResource(R.string.settings_provider_base_url)) },
+                                placeholder = { Text(preset.baseUrlPlaceholder) },
+                                supportingText = if (preset == ProviderPreset.HUGGINGFACE) {
+                                    { Text(stringResource(R.string.hf_links_supported_hint)) }
+                                } else null,
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = defaultModel,
+                                onValueChange = {
+                                    defaultModel = it
+                                    testResult = null
+                                },
+                                label = { Text(stringResource(R.string.settings_provider_default_model)) },
+                                placeholder = { Text(preset.modelPlaceholder) },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            OutlinedTextField(
+                                value = priorityText,
+                                onValueChange = { priorityText = it.filter { c -> c.isDigit() } },
+                                label = { Text(stringResource(R.string.settings_provider_priority)) },
+                                placeholder = { Text(stringResource(R.string.placeholder_priority)) },
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                baseUrl = res.resolvedBaseUrl
-                            }
-                            if (defaultModel.isBlank() && !res.resolvedModelId.isNullOrBlank()) {
-                                defaultModel = res.resolvedModelId
+                                Text(
+                                    text = stringResource(R.string.settings_provider_fallback_enabled),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = fallbackEnabled,
+                                    onCheckedChange = { fallbackEnabled = it }
+                                )
                             }
                         }
-                    },
-                    enabled = !isTesting && baseUrl.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (isTesting) {
-                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_testing))
-                    } else {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_test))
                     }
-                }
 
-                testResult?.let { res ->
-                    EndpointTestOutputCard(result = res)
+                    // Live Test button with detailed diagnostic output
+                    OutlinedButton(
+                        onClick = {
+                            if (isTesting) return@OutlinedButton
+                            isTesting = true
+                            testResult = null
+                            onTest(preset, baseUrl, defaultModel, apiKeyInput, apiKeyTouched, name) { res ->
+                                isTesting = false
+                                testResult = res
+                                if (!res.resolvedBaseUrl.isNullOrBlank() &&
+                                    (baseUrl.contains("huggingface.co/blog/", true) || baseUrl.contains("huggingface.co/spaces/", true))
+                                ) {
+                                    baseUrl = res.resolvedBaseUrl
+                                }
+                                if (defaultModel.isBlank() && !res.resolvedModelId.isNullOrBlank()) {
+                                    defaultModel = res.resolvedModelId
+                                }
+                            }
+                        },
+                        enabled = !isTesting && baseUrl.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isTesting) {
+                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.action_testing))
+                        } else {
+                            Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.action_test))
+                        }
+                    }
+
+                    testResult?.let { res ->
+                        EndpointTestOutputCard(result = res)
+                    }
                 }
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    val keyToSave = if (apiKeyTouched) apiKeyInput else null
-                    onSave(
-                        name.ifBlank { preset.displayName },
-                        preset,
-                        baseUrl,
-                        keyToSave,
-                        defaultModel,
-                        fallbackEnabled,
-                        priorityText.toIntOrNull() ?: defaultPriority
+            if (isSpacePresetSelected && onOpenSpacePreview != null) {
+                Button(
+                    onClick = {
+                        val parsed = com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser.parseSpaceLink(spaceLinkInput)
+                        if (parsed != null) {
+                            onOpenSpacePreview(spaceLinkInput.trim())
+                        } else {
+                            spaceLinkError = true
+                        }
+                    },
+                    enabled = spaceLinkInput.isNotBlank()
+                ) {
+                    Text(stringResource(R.string.spaces_preview_btn))
+                }
+            } else {
+                Button(
+                    onClick = {
+                        val keyToSave = if (apiKeyTouched) apiKeyInput else null
+                        onSave(
+                            name.ifBlank { preset.displayName },
+                            preset,
+                            baseUrl,
+                            keyToSave,
+                            defaultModel,
+                            fallbackEnabled,
+                            priorityText.toIntOrNull() ?: defaultPriority
+                        )
+                    },
+                    enabled = !isTesting && baseUrl.isNotBlank()
+                ) {
+                    Text(
+                        stringResource(
+                            if (isQuickSetup) R.string.provider_save_and_chat else R.string.action_save
+                        )
                     )
-                },
-                enabled = !isTesting && baseUrl.isNotBlank()
-            ) {
-                Text(
-                    stringResource(
-                        if (isQuickSetup) R.string.provider_save_and_chat else R.string.action_save
-                    )
-                )
+                }
             }
         },
         dismissButton = {

@@ -5,8 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.mrx7014.aivo.core.preferences.AppPreferences
 import com.mrx7014.aivo.data.repository.ChatRepository
 import com.mrx7014.aivo.data.repository.ProviderRepository
+import com.mrx7014.aivo.data.repository.SpaceRepository
 import com.mrx7014.aivo.domain.model.ChatFolder
 import com.mrx7014.aivo.domain.model.Conversation
+import com.mrx7014.aivo.domain.model.SpaceConfig
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,7 @@ data class ChatsUiState(
     val pinned: List<Conversation> = emptyList(),
     val recent: List<Conversation> = emptyList(),
     val providerNamesById: Map<String, String> = emptyMap(),
+    val spacesById: Map<String, SpaceConfig> = emptyMap(),
     val exportedShareText: Pair<String, String>? = null
 )
 
@@ -36,6 +39,7 @@ data class ChatsUiState(
 class ChatsViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
     private val providerRepository: ProviderRepository,
+    private val spaceRepository: SpaceRepository,
     private val preferences: AppPreferences
 ) : ViewModel() {
 
@@ -61,6 +65,9 @@ class ChatsViewModel @Inject constructor(
     private val providerNamesFlow = providerRepository.observeProviders()
         .map { providers -> providers.associate { it.id to it.name } }
 
+    private val spacesByIdFlow = spaceRepository.observeSpaces()
+        .map { spaces -> spaces.associateBy { it.id } }
+
     private val filterBundleFlow = combine(
         searchQuery,
         foldersFlow,
@@ -73,8 +80,9 @@ class ChatsViewModel @Inject constructor(
         filterBundleFlow,
         conversationsFlow,
         providerNamesFlow,
+        spacesByIdFlow,
         pendingExport
-    ) { (query, folders, activeFolder), all, providerNames, export ->
+    ) { (query, folders, activeFolder), all, providerNames, spacesById, export ->
         val validFolder = activeFolder?.takeIf { id -> folders.any { it.id == id } }
         val filtered = if (validFolder == null) all else all.filter { it.folderId == validFolder }
         ChatsUiState(
@@ -84,6 +92,7 @@ class ChatsViewModel @Inject constructor(
             pinned = filtered.filter { it.isPinned },
             recent = filtered.filter { !it.isPinned },
             providerNamesById = providerNames,
+            spacesById = spacesById,
             exportedShareText = export
         )
     }.stateIn(

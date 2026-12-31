@@ -81,6 +81,8 @@ import com.mrx7014.aivo.ui.components.ModelDetailsBottomSheet
 import com.mrx7014.aivo.ui.components.ModelDetailsData
 import com.mrx7014.aivo.ui.components.ProviderEditorDialog
 import com.mrx7014.aivo.ui.components.ProviderLogoBadge
+import com.mrx7014.aivo.ui.screens.spaces.SpaceOpenTarget
+import com.mrx7014.aivo.ui.screens.spaces.SpacesSection
 import com.mrx7014.aivo.ui.screens.topmodels.TopModelsContent
 import com.mrx7014.aivo.ui.theme.DarkwebSurface
 import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
@@ -93,6 +95,7 @@ fun ModelsScreen(
     onOpenSettings: () -> Unit,
     onOpenConversation: (String) -> Unit = {},
     onOpenArena: (presetModelId: String?) -> Unit = {},
+    onOpenSpaceTarget: (SpaceOpenTarget) -> Unit = {},
     extraBottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
     viewModel: ModelsViewModel = hiltViewModel()
 ) {
@@ -116,7 +119,8 @@ fun ModelsScreen(
     val segments = listOf(
         ModelsTab.VERIFIED_FREE to R.string.models_segment_explore,
         ModelsTab.TOP_MODELS to R.string.models_segment_top,
-        ModelsTab.FAVORITES to R.string.models_segment_favorites
+        ModelsTab.FAVORITES to R.string.models_segment_favorites,
+        ModelsTab.SPACES to R.string.models_segment_spaces
     )
 
     Scaffold(
@@ -143,7 +147,7 @@ fun ModelsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // 3.1 Unified segmented switch: Explore / Top / Saved
+            // Unified segmented switch: Explore / Top / Saved / Spaces
             SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -168,7 +172,14 @@ fun ModelsScreen(
                 OutlinedTextField(
                     value = state.searchQuery,
                     onValueChange = viewModel::updateSearchQuery,
-                    placeholder = { Text(stringResource(R.string.models_search_hint)) },
+                    placeholder = {
+                        Text(
+                            stringResource(
+                                if (state.activeTab == ModelsTab.SPACES) R.string.spaces_filter_hint
+                                else R.string.models_search_hint
+                            )
+                        )
+                    },
                     leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
                     trailingIcon = if (state.searchQuery.isNotEmpty()) {
                         {
@@ -225,6 +236,14 @@ fun ModelsScreen(
                             activeConversationId = activeConversationId,
                             onReadyForChat = onOpenConversation
                         )
+                    }
+                )
+                ModelsTab.SPACES -> SpacesSection(
+                    filterQuery = state.searchQuery,
+                    extraBottomPadding = extraBottomPadding,
+                    onOpenSpaceTarget = onOpenSpaceTarget,
+                    onShowToast = { msg ->
+                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                     }
                 )
             }

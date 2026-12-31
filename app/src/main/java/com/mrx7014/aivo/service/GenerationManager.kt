@@ -10,6 +10,7 @@ import com.mrx7014.aivo.data.repository.ChatRepository
 import com.mrx7014.aivo.domain.model.ChatMessage
 import com.mrx7014.aivo.domain.model.MessageRole
 import com.mrx7014.aivo.domain.model.Persona
+import com.mrx7014.aivo.domain.model.SpaceErrorKind
 import com.mrx7014.aivo.tools.ToolRegistry
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -32,6 +33,14 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
+
+data class SpaceRuntimeFeedback(
+    val conversationId: String,
+    val spaceId: String,
+    val errorKind: SpaceErrorKind = SpaceErrorKind.NONE,
+    val message: String = "",
+    val sessionExpiredNotice: String? = null
+)
 
 data class ActiveGenerationState(
     val conversationId: String,
@@ -71,6 +80,14 @@ class GenerationManager @Inject constructor(
     private val _autoSpeakEvents = MutableSharedFlow<ChatMessage>(extraBufferCapacity = 4)
     val autoSpeakEvents: SharedFlow<ChatMessage> = _autoSpeakEvents.asSharedFlow()
 
+    private val _spaceFeedbackByConversation = MutableStateFlow<Map<String, SpaceRuntimeFeedback>>(emptyMap())
+    val spaceFeedbackByConversation: StateFlow<Map<String, SpaceRuntimeFeedback>> =
+        _spaceFeedbackByConversation.asStateFlow()
+
+    fun clearSpaceFeedback(conversationId: String) {
+        _spaceFeedbackByConversation.update { it - conversationId }
+    }
+
     fun isGenerating(conversationId: String): Boolean =
         activeJobs[conversationId]?.isActive == true
 
@@ -100,6 +117,7 @@ class GenerationManager @Inject constructor(
         providerId: String?,
         modelId: String?,
         persona: Persona?,
+        spaceId: String? = null,
         isGhost: Boolean = false,
         inMemoryHistory: List<ChatMessage>? = null,
         branchSlot: BranchSlot? = null,
@@ -107,6 +125,7 @@ class GenerationManager @Inject constructor(
     ) {
         if (activeJobs[conversationId]?.isActive == true) return
         skipPersistOnCancel.remove(conversationId)
+        clearSpaceFeedback(conversationId)
 
         val job = appScope.launch {
             val latestSettings = preferences.settingsFlow.first()
@@ -192,6 +211,49 @@ class GenerationManager @Inject constructor(
                             _activeStates.update { map ->
                                 val prev = map[conversationId] ?: return@update map
                                 map + (conversationId to prev.copy(queueStatusText = status))
+                            }
+                        },
+                        onPartialUpdate = handlePartial
+                    )
+                } else if (!spaceId.isNullOrBlank()) {
+                    chatRepository.streamSpaceReply(
+                        conversationId = conversationId,
+                        spaceId = spaceId,
+                        persistToDb = persistToDb,
+                        inMemoryHistory = inMemoryHistory,
+                        branchSlot = branchSlot,
+                        onQueueStatus = { status ->
+                            _activeStates.update { map ->
+                                val prev = map[conversationId] ?: return@update map
+                                map + (conversationId to prev.copy(queueStatusText = status))
+                            }
+                        },
+                        onSpaceError = { kind, message ->
+                            _spaceFeedbackByConversation.update { map ->
+                                val prev = map[conversationId]
+                                map + (
+                                    conversationId to SpaceRuntimeFeedback(
+                                        conversationId = conversationId,
+                                        spaceId = spaceId,
+                                        errorKind = kind,
+                                        message = message,
+                                        sessionExpiredNotice = prev?.sessionExpiredNotice
+                                    )
+                                )
+                            }
+                        },
+                        onSessionExpired = { notice ->
+                            _spaceFeedbackByConversation.update { map ->
+                                val prev = map[conversationId]
+                                map + (
+                                    conversationId to SpaceRuntimeFeedback(
+                                        conversationId = conversationId,
+                                        spaceId = spaceId,
+                                        errorKind = prev?.errorKind ?: SpaceErrorKind.NONE,
+                                        message = prev?.message.orEmpty(),
+                                        sessionExpiredNotice = notice
+                                    )
+                                )
                             }
                         },
                         onPartialUpdate = handlePartial

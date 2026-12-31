@@ -15,6 +15,7 @@ import com.mrx7014.aivo.data.local.dao.MemoryDao
 import com.mrx7014.aivo.data.local.dao.MessageDao
 import com.mrx7014.aivo.data.local.dao.PersonaDao
 import com.mrx7014.aivo.data.local.dao.ProviderDao
+import com.mrx7014.aivo.data.local.dao.SpaceDao
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -72,9 +73,9 @@ object AppModule {
                 AivoDatabase.MIGRATION_1_2,
                 AivoDatabase.MIGRATION_2_3,
                 AivoDatabase.MIGRATION_3_4,
-                AivoDatabase.MIGRATION_4_5
+                AivoDatabase.MIGRATION_4_5,
+                AivoDatabase.MIGRATION_5_6
             )
-            .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
 
     @Provides
@@ -97,4 +98,7 @@ object AppModule {
 
     @Provides
     fun provideMemoryDao(db: AivoDatabase): MemoryDao = db.memoryDao()
+
+    @Provides
+    fun provideSpaceDao(db: AivoDatabase): SpaceDao = db.spaceDao()
 }

@@ -139,6 +139,7 @@ fun SettingsScreen(
     onOpenAbout: (() -> Unit)? = null,
     onOpenUncensored: (() -> Unit)? = null,
     onPasswordChanged: (() -> Unit)? = null,
+    onOpenSpacePreview: ((String) -> Unit)? = null,
     extraBottomPadding: Dp = 0.dp,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
@@ -474,6 +475,13 @@ fun SettingsScreen(
                 )
                 showProviderDialog = false
                 prefillLanServer = null
+            },
+            onOpenSpacePreview = onOpenSpacePreview?.let { cb ->
+                { spaceLink ->
+                    showProviderDialog = false
+                    prefillLanServer = null
+                    cb(spaceLink)
+                }
             }
         )
     }

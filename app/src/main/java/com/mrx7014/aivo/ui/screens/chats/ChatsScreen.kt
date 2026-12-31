@@ -1,8 +1,10 @@
 package com.mrx7014.aivo.ui.screens.chats
 
 import android.content.Intent
+import android.text.format.DateUtils
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -71,6 +73,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
@@ -84,6 +87,9 @@ import com.mrx7014.aivo.R
 import com.mrx7014.aivo.core.preferences.AppIconVariant
 import com.mrx7014.aivo.domain.model.ChatFolder
 import com.mrx7014.aivo.domain.model.Conversation
+import com.mrx7014.aivo.domain.model.ConversationType
+import com.mrx7014.aivo.domain.model.SpaceConfig
+import com.mrx7014.aivo.domain.model.SpaceMode
 import com.mrx7014.aivo.ui.components.AivoIconPreview
 import com.mrx7014.aivo.ui.components.ChatListModelAvatar
 import com.mrx7014.aivo.ui.components.ChatListModelBadgeResolver
@@ -110,6 +116,7 @@ private val FOLDER_COLOR_PALETTE = listOf(
 fun ChatsScreen(
     selectedConversationId: String?,
     onOpenConversation: (String) -> Unit,
+    onOpenSpaceWebView: (spaceId: String, conversationId: String) -> Unit = { _, _ -> },
     onOpenGhostChat: () -> Unit = {},
     appIcon: AppIconVariant = AppIconVariant.DEFAULT,
     extraBottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
@@ -387,15 +394,25 @@ fun ChatsScreen(
                             )
                         }
                         items(state.pinned, key = { "pin_${it.id}" }) { conv ->
+                            val space = conv.spaceId?.let { state.spacesById[it] }
                             val resolvedProviderName = conv.lastModelProviderName?.takeIf { it.isNotBlank() }
                                 ?: conv.providerId?.let { state.providerNamesById[it] }
                             ConversationRow(
                                 conversation = conv,
+                                space = space,
                                 providerName = resolvedProviderName,
                                 folder = conv.folderId?.let { foldersById[it] },
                                 isSelected = conv.id == selectedConversationId,
                                 isUncensored = isUncensored,
-                                onClick = { onOpenConversation(conv.id) },
+                                onClick = {
+                                    if (conv.conversationType == ConversationType.SPACE && space != null &&
+                                        (space.effectiveMode == SpaceMode.WEBVIEW || space.effectiveMode == SpaceMode.PENDING)
+                                    ) {
+                                        onOpenSpaceWebView(space.id, conv.id)
+                                    } else {
+                                        onOpenConversation(conv.id)
+                                    }
+                                },
                                 onTogglePin = { viewModel.togglePin(conv) },
                                 onMoveToFolder = { movingConv = conv },
                                 onRename = { renamingConv = conv },
@@ -416,15 +433,25 @@ fun ChatsScreen(
                             )
                         }
                         items(state.recent, key = { it.id }) { conv ->
+                            val space = conv.spaceId?.let { state.spacesById[it] }
                             val resolvedProviderName = conv.lastModelProviderName?.takeIf { it.isNotBlank() }
                                 ?: conv.providerId?.let { state.providerNamesById[it] }
                             ConversationRow(
                                 conversation = conv,
+                                space = space,
                                 providerName = resolvedProviderName,
                                 folder = conv.folderId?.let { foldersById[it] },
                                 isSelected = conv.id == selectedConversationId,
                                 isUncensored = isUncensored,
-                                onClick = { onOpenConversation(conv.id) },
+                                onClick = {
+                                    if (conv.conversationType == ConversationType.SPACE && space != null &&
+                                        (space.effectiveMode == SpaceMode.WEBVIEW || space.effectiveMode == SpaceMode.PENDING)
+                                    ) {
+                                        onOpenSpaceWebView(space.id, conv.id)
+                                    } else {
+                                        onOpenConversation(conv.id)
+                                    }
+                                },
                                 onTogglePin = { viewModel.togglePin(conv) },
                                 onMoveToFolder = { movingConv = conv },
                                 onRename = { renamingConv = conv },
@@ -679,6 +706,7 @@ private fun FolderEditorDialog(
 @Composable
 private fun ConversationRow(
     conversation: Conversation,
+    space: SpaceConfig?,
     providerName: String?,
     folder: ChatFolder?,
     isSelected: Boolean,
@@ -693,8 +721,27 @@ private fun ConversationRow(
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val outerLayoutDirection = LocalLayoutDirection.current
-    val modelDisplayName = remember(conversation.modelId, providerName) {
-        ChatListModelBadgeResolver.resolve(conversation.modelId, providerName).displayName
+    val isSpaceChat = conversation.conversationType == ConversationType.SPACE || space != null
+    val subtitleText = remember(isSpaceChat, space?.name, conversation.modelId, providerName) {
+        if (isSpaceChat) {
+            space?.name?.takeIf { it.isNotBlank() }
+                ?: providerName?.takeIf { it.isNotBlank() }
+                ?: ""
+        } else {
+            ChatListModelBadgeResolver.resolve(conversation.modelId, providerName).displayName
+        }
+    }
+    val activityTimeText = remember(conversation.updatedAt) {
+        if (conversation.updatedAt > 0L) {
+            DateUtils.getRelativeTimeSpanString(
+                conversation.updatedAt,
+                System.currentTimeMillis(),
+                DateUtils.MINUTE_IN_MILLIS,
+                DateUtils.FORMAT_ABBREV_RELATIVE
+            ).toString()
+        } else {
+            ""
+        }
     }
 
     val containerColor = when {
@@ -717,7 +764,7 @@ private fun ConversationRow(
             .fillMaxWidth()
             .clickable(onClick = onClick)
     ) {
-        // Keep the 40dp circular model logo pinned to the physical left in both LTR and RTL,
+        // Keep the 40dp circular logo pinned to the physical left in both LTR and RTL,
         // while restoring the active LayoutDirection inside the text column so Arabic renders
         // and aligns naturally.
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
@@ -728,12 +775,28 @@ private fun ConversationRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                ChatListModelAvatar(
-                    modelId = conversation.modelId,
-                    providerName = providerName,
-                    isUncensored = isUncensored,
-                    size = 40.dp
-                )
+                if (isSpaceChat) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                    ) {
+                        Image(
+                            painter = painterResource(R.drawable.ic_brand_huggingface),
+                            contentDescription = null,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                } else {
+                    ChatListModelAvatar(
+                        modelId = conversation.modelId,
+                        providerName = providerName,
+                        isUncensored = isUncensored,
+                        size = 40.dp
+                    )
+                }
 
                 CompositionLocalProvider(LocalLayoutDirection provides outerLayoutDirection) {
                     Column(
@@ -761,7 +824,7 @@ private fun ConversationRow(
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                                modifier = Modifier.weight(1f)
                             )
                             if (folder != null) {
                                 Surface(
@@ -791,17 +854,36 @@ private fun ConversationRow(
                             }
                         }
 
-                        if (modelDisplayName.isNotBlank()) {
-                            Text(
-                                text = modelDisplayName,
-                                style = MaterialTheme.typography.bodySmall.copy(
-                                    textDirection = TextDirection.Content
-                                ),
-                                color = if (isUncensored) DarkwebTextMuted else MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+                        if (subtitleText.isNotBlank() || activityTimeText.isNotBlank()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (subtitleText.isNotBlank()) {
+                                    Text(
+                                        text = subtitleText,
+                                        style = MaterialTheme.typography.bodySmall.copy(
+                                            textDirection = TextDirection.Content
+                                        ),
+                                        color = if (isUncensored) DarkwebTextMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                } else {
+                                    Spacer(modifier = Modifier.weight(1f))
+                                }
+                                if (activityTimeText.isNotBlank()) {
+                                    Text(
+                                        text = activityTimeText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isUncensored) DarkwebTextMuted.copy(alpha = 0.8f) else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.85f),
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
+                            }
                         }
                     }
                 }

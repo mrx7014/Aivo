@@ -30,7 +30,8 @@ import javax.inject.Inject
 enum class ModelsTab {
     VERIFIED_FREE,
     TOP_MODELS,
-    FAVORITES
+    FAVORITES,
+    SPACES
 }
 
 data class MissingProviderPrompt(

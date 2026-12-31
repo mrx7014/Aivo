@@ -44,7 +44,9 @@ data class ConversationEntity(
     val createdAt: Long,
     val updatedAt: Long,
     val lastMessagePreview: String,
-    val lastModelProviderName: String? = null
+    val lastModelProviderName: String? = null,
+    val conversationType: String = "API",
+    val spaceId: String? = null
 )
 
 @Entity(
@@ -118,4 +120,37 @@ data class MemoryEntity(
     val isEnabled: Boolean,
     val createdAt: Long,
     val updatedAt: Long
+)
+
+@Entity(
+    tableName = "spaces",
+    indices = [
+        Index(value = ["repoId"]),
+        Index(value = ["directUrl"])
+    ]
+)
+data class SpaceEntity(
+    @PrimaryKey val id: String,
+    val repoId: String,
+    val directUrl: String,
+    val name: String,
+    val description: String,
+    val emoji: String = "",
+    val sdk: String = "",
+    val mode: String = "WEBVIEW",
+    val userForcedWebView: Boolean = false,
+    val gradioEndpoint: String? = null,
+    val gradioApiPrefix: String? = null,
+    val gradioInputSchemaJson: String? = null,
+    val openaiModelId: String? = null,
+    val encryptedApiKey: String = "",
+    val pinned: Boolean = false,
+    val supportsAttachments: Boolean = false,
+    val supportsThinking: Boolean = false,
+    val supportsSearch: Boolean = false,
+    val lastUrl: String? = null,
+    val lastScrollY: Int = 0,
+    val hasShownPrivacyNotice: Boolean = false,
+    val createdAt: Long,
+    val lastCheckedAt: Long? = null
 )

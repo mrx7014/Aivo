@@ -109,7 +109,9 @@ data class Conversation(
     val createdAt: Long,
     val updatedAt: Long,
     val lastMessagePreview: String = "",
-    val lastModelProviderName: String? = null
+    val lastModelProviderName: String? = null,
+    val conversationType: ConversationType = ConversationType.API,
+    val spaceId: String? = null
 )
 
 data class ChatMessage(

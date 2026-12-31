@@ -16,6 +16,8 @@ import com.mrx7014.aivo.data.local.entity.FolderEntity
 import com.mrx7014.aivo.data.local.entity.MessageEntity
 import com.mrx7014.aivo.data.remote.ChatStreamEvent
 import com.mrx7014.aivo.data.remote.EndpointTester
+import com.mrx7014.aivo.data.remote.GradioSpaceClient
+import com.mrx7014.aivo.data.remote.GradioStreamEvent
 import com.mrx7014.aivo.data.remote.OpenAiCompatibleClient
 import com.mrx7014.aivo.data.remote.ToolCallAccumulator
 import com.mrx7014.aivo.data.remote.dto.ChatCompletionRequestDto
@@ -30,6 +32,7 @@ import com.mrx7014.aivo.domain.model.AttachmentType
 import com.mrx7014.aivo.domain.model.ChatFolder
 import com.mrx7014.aivo.domain.model.ChatMessage
 import com.mrx7014.aivo.domain.model.Conversation
+import com.mrx7014.aivo.domain.model.ConversationType
 import com.mrx7014.aivo.domain.model.FallbackNotice
 import com.mrx7014.aivo.domain.model.HealthStatus
 import com.mrx7014.aivo.domain.model.MemoryEntry
@@ -38,6 +41,9 @@ import com.mrx7014.aivo.domain.model.MessageAttachment
 import com.mrx7014.aivo.domain.model.MessageRole
 import com.mrx7014.aivo.domain.model.Persona
 import com.mrx7014.aivo.domain.model.SearchSource
+import com.mrx7014.aivo.domain.model.SpaceConfig
+import com.mrx7014.aivo.domain.model.SpaceErrorKind
+import com.mrx7014.aivo.domain.model.SpaceMode
 import com.mrx7014.aivo.domain.model.SystemPromptBuilder
 import com.mrx7014.aivo.domain.model.TermuxProposal
 import com.mrx7014.aivo.domain.model.ToolCallRecord
@@ -98,7 +104,9 @@ class ChatRepository @Inject constructor(
     private val personaDao: PersonaDao,
     private val memoryDao: MemoryDao,
     private val providerRepository: ProviderRepository,
+    private val spaceRepository: SpaceRepository,
     private val apiClient: OpenAiCompatibleClient,
+    private val gradioSpaceClient: GradioSpaceClient,
     private val endpointTester: EndpointTester,
     private val webSearchTool: WebSearchTool,
     private val preferences: AppPreferences,
@@ -157,6 +165,9 @@ class ChatRepository @Inject constructor(
     fun observeConversation(id: String): Flow<Conversation?> =
         conversationDao.observeById(id).map { it?.toDomain() }
 
+    fun observeSpaceConversations(spaceId: String): Flow<List<Conversation>> =
+        conversationDao.observeBySpaceId(spaceId).map { list -> list.map { it.toDomain() } }
+
     /**
      * Groups versioned messages by `branchGroupId` so the UI displays the active branch
      * along with `branchIndex` and `branchTotal` for `< 2/3 >` version switching.
@@ -187,7 +198,9 @@ class ChatRepository @Inject constructor(
         personaId: String?,
         folderId: String? = null,
         isUncensored: Boolean = false,
-        providerName: String? = null
+        providerName: String? = null,
+        conversationType: ConversationType = ConversationType.API,
+        spaceId: String? = null
     ): Conversation {
         val now = System.currentTimeMillis()
         val resolvedProviderName = providerName?.takeIf { it.isNotBlank() }
@@ -204,10 +217,60 @@ class ChatRepository @Inject constructor(
             createdAt = now,
             updatedAt = now,
             lastMessagePreview = "",
-            lastModelProviderName = resolvedProviderName
+            lastModelProviderName = resolvedProviderName,
+            conversationType = conversationType.name,
+            spaceId = spaceId
         )
         conversationDao.upsert(entity)
         return entity.toDomain()
+    }
+
+    suspend fun createSpaceConversation(
+        space: SpaceConfig,
+        title: String? = null
+    ): Conversation = createConversation(
+        title = title?.trim()?.takeIf { it.isNotBlank() } ?: space.name,
+        providerId = null,
+        modelId = space.openaiModelId?.takeIf { it.isNotBlank() } ?: space.name,
+        personaId = null,
+        isUncensored = false,
+        providerName = space.name,
+        conversationType = ConversationType.SPACE,
+        spaceId = space.id
+    )
+
+    suspend fun getOrCreateSpaceConversation(space: SpaceConfig): Conversation {
+        val existing = conversationDao.getLatestForSpace(space.id)?.toDomain()
+        return existing ?: createSpaceConversation(space)
+    }
+
+    suspend fun saveWebViewCapturedTurn(
+        conversationId: String,
+        turnKey: String,
+        role: MessageRole,
+        content: String,
+        spaceName: String,
+        createdAt: Long = System.currentTimeMillis()
+    ) {
+        val cleanContent = content.trim()
+        if (cleanContent.isBlank()) return
+        val deterministicId = "wv_${conversationId.take(12)}_${turnKey.hashCode().toUInt().toString(16)}"
+        val existing = messageDao.getById(deterministicId)
+        if (existing != null && existing.content == cleanContent) return
+        val msg = ChatMessage(
+            id = deterministicId,
+            conversationId = conversationId,
+            role = role,
+            content = cleanContent,
+            providerName = spaceName,
+            modelId = spaceName,
+            branchGroupId = deterministicId,
+            branchIndex = 0,
+            isStreaming = false,
+            isError = false,
+            createdAt = existing?.createdAt ?: createdAt
+        )
+        saveMessage(msg)
     }
 
     suspend fun setPinned(conversationId: String, pinned: Boolean) {
@@ -220,15 +283,27 @@ class ChatRepository @Inject constructor(
         }
     }
 
-    suspend fun updateModelSelection(conversationId: String, providerId: String?, modelId: String?) {
-        val providerName = providerId?.let { id ->
-            providerRepository.getAllProviders().firstOrNull { it.id == id }?.name
+    suspend fun updateModelSelection(
+        conversationId: String,
+        providerId: String?,
+        modelId: String?,
+        spaceId: String? = null
+    ) {
+        val isSpace = !spaceId.isNullOrBlank()
+        val providerName = if (isSpace) {
+            spaceRepository.getSpace(spaceId!!)?.name
+        } else {
+            providerId?.let { id ->
+                providerRepository.getAllProviders().firstOrNull { it.id == id }?.name
+            }
         }
         conversationDao.updateModelSelection(
             id = conversationId,
-            providerId = providerId,
+            providerId = if (isSpace) null else providerId,
             modelId = modelId?.takeIf { it.isNotBlank() },
             providerName = providerName,
+            conversationType = if (isSpace) ConversationType.SPACE.name else ConversationType.API.name,
+            spaceId = spaceId,
             updatedAt = System.currentTimeMillis()
         )
     }
@@ -1277,7 +1352,296 @@ class ChatRepository @Inject constructor(
     }
 
     /**
-     * Streams a single prompt against a chosen provider + model for Side-by-Side Arena Compare.
+     * Streams a reply from a Hugging Face Space in a native chat mode (`OPENAI` or `GRADIO_NATIVE`).
+     *
+     * Security & UX invariants:
+     * - NEVER sends the user's saved Hugging Face API provider token; only uses an explicit
+     *   per-Space encrypted key when configured by the user for that Space.
+     * - NEVER silently switches modes mid-conversation or falls back to another provider;
+     *   emits structured [SpaceErrorKind] callbacks so the UI asks the user before switching.
+     */
+    suspend fun streamSpaceReply(
+        conversationId: String,
+        spaceId: String,
+        persistToDb: Boolean = true,
+        inMemoryHistory: List<ChatMessage>? = null,
+        branchSlot: BranchSlot? = null,
+        onQueueStatus: suspend (String?) -> Unit = {},
+        onSpaceError: suspend (SpaceErrorKind, String) -> Unit = { _, _ -> },
+        onSessionExpired: suspend (String) -> Unit = {},
+        onPartialUpdate: suspend (ChatMessage) -> Unit
+    ): ChatMessage {
+        val assistantMsgId = UUID.randomUUID().toString()
+        val createdAt = branchSlot?.createdAt ?: System.currentTimeMillis()
+        val resolvedBranchGroupId = branchSlot?.branchGroupId ?: assistantMsgId
+        val resolvedBranchIndex = branchSlot?.branchIndex ?: 0
+
+        val spaceWithSecret = spaceRepository.getSpaceWithSecret(spaceId)
+        if (spaceWithSecret == null) {
+            val errMsg = ChatMessage(
+                id = assistantMsgId,
+                conversationId = conversationId,
+                role = MessageRole.ASSISTANT,
+                content = "This Space was removed.",
+                branchGroupId = resolvedBranchGroupId,
+                branchIndex = resolvedBranchIndex,
+                isError = true,
+                createdAt = createdAt
+            )
+            if (persistToDb) saveMessage(errMsg)
+            return errMsg
+        }
+
+        val space = spaceWithSecret.config
+        val spaceKey = spaceWithSecret.apiKey
+        val secrets = listOf(spaceKey).filter { it.isNotBlank() }
+
+        val historyMessages = (inMemoryHistory ?: getMessages(conversationId))
+            .filter { it.role == MessageRole.USER || it.role == MessageRole.ASSISTANT }
+            .filter { !it.isError }
+        val latestUser = historyMessages.lastOrNull { it.role == MessageRole.USER }
+        val latestUserText = latestUser?.content.orEmpty()
+        val priorHistory = if (historyMessages.isNotEmpty() && historyMessages.last().role == MessageRole.USER) {
+            historyMessages.dropLast(1)
+        } else {
+            historyMessages
+        }
+
+        val collectedContent = StringBuilder()
+        val collectedReasoning = StringBuilder()
+        val streamStartMs = System.currentTimeMillis()
+        var lastLatencyMs: Long? = null
+        var reportedTokens: Int? = null
+        var finalError: String? = null
+
+        val effectiveMode = space.effectiveMode
+        when (effectiveMode) {
+            SpaceMode.OPENAI -> {
+                val modelId = space.openaiModelId?.takeIf { it.isNotBlank() } ?: space.name
+                val wireMessages = historyMessages.map { toWireMessage(it) }
+                val requestDto = ChatCompletionRequestDto(
+                    model = modelId,
+                    messages = wireMessages,
+                    stream = true
+                )
+                activityLog.record(
+                    type = ActivityEventType.REQUEST,
+                    title = "POST ${space.directUrl}/v1/chat/completions",
+                    detail = "Space=${space.repoId}, model=$modelId",
+                    conversationId = conversationId,
+                    knownSecrets = secrets
+                )
+
+                var failedEvent: ChatStreamEvent.Failed? = null
+                apiClient.streamChat(
+                    baseUrl = "${space.directUrl.trimEnd('/')}/v1",
+                    apiKey = spaceKey,
+                    requestDto = requestDto
+                ).collect { ev ->
+                    when (ev) {
+                        is ChatStreamEvent.Connected -> onQueueStatus(null)
+                        is ChatStreamEvent.QueueStatus -> {
+                            onQueueStatus(ev.position?.let { "Queued (#$it)" } ?: ev.state)
+                        }
+                        is ChatStreamEvent.ReasoningDelta -> {
+                            if (collectedReasoning.length < MAX_SPACE_REPLY_CHARS) {
+                                collectedReasoning.append(ev.text.take(MAX_SPACE_REPLY_CHARS - collectedReasoning.length))
+                            }
+                            onPartialUpdate(
+                                ChatMessage(
+                                    id = assistantMsgId,
+                                    conversationId = conversationId,
+                                    role = MessageRole.ASSISTANT,
+                                    content = collectedContent.toString(),
+                                    reasoning = collectedReasoning.toString(),
+                                    providerName = space.name,
+                                    modelId = modelId,
+                                    branchGroupId = resolvedBranchGroupId,
+                                    branchIndex = resolvedBranchIndex,
+                                    isStreaming = true,
+                                    createdAt = createdAt
+                                )
+                            )
+                        }
+                        is ChatStreamEvent.ContentDelta -> {
+                            onQueueStatus(null)
+                            if (collectedContent.length < MAX_SPACE_REPLY_CHARS) {
+                                collectedContent.append(ev.text.take(MAX_SPACE_REPLY_CHARS - collectedContent.length))
+                            }
+                            val elapsed = max(1L, System.currentTimeMillis() - streamStartMs)
+                            val estTokens = estimateTokens(collectedContent.toString()) + estimateTokens(collectedReasoning.toString())
+                            onPartialUpdate(
+                                ChatMessage(
+                                    id = assistantMsgId,
+                                    conversationId = conversationId,
+                                    role = MessageRole.ASSISTANT,
+                                    content = collectedContent.toString(),
+                                    reasoning = collectedReasoning.toString().ifBlank { null },
+                                    providerName = space.name,
+                                    modelId = modelId,
+                                    latencyMs = elapsed,
+                                    tokenCount = estTokens,
+                                    tokensPerSecond = computeTokensPerSecond(estTokens, elapsed),
+                                    branchGroupId = resolvedBranchGroupId,
+                                    branchIndex = resolvedBranchIndex,
+                                    isStreaming = true,
+                                    createdAt = createdAt
+                                )
+                            )
+                        }
+                        is ChatStreamEvent.Completed -> {
+                            lastLatencyMs = ev.totalLatencyMs
+                            reportedTokens = ev.usage?.completionTokens?.takeIf { it > 0 }
+                            onQueueStatus(null)
+                        }
+                        is ChatStreamEvent.Failed -> {
+                            failedEvent = ev
+                            lastLatencyMs = ev.latencyMs
+                            onQueueStatus(null)
+                        }
+                        else -> Unit
+                    }
+                }
+
+                if (failedEvent != null && collectedContent.isEmpty()) {
+                    val fe = failedEvent!!
+                    val kind = when {
+                        fe.httpStatus == 401 || fe.httpStatus == 403 -> SpaceErrorKind.AUTH_REQUIRED
+                        fe.httpStatus == 429 -> SpaceErrorKind.RATE_LIMITED
+                        fe.httpStatus in listOf(502, 503, 504) -> SpaceErrorKind.SLEEPING_OR_STARTING
+                        fe.httpStatus in listOf(400, 404, 405, 422) -> SpaceErrorKind.OPENAI_INCOMPATIBLE
+                        fe.httpStatus == null -> SpaceErrorKind.OFFLINE
+                        else -> SpaceErrorKind.OPENAI_INCOMPATIBLE
+                    }
+                    val detail = if (kind == SpaceErrorKind.OPENAI_INCOMPATIBLE) {
+                        "This Space's OpenAI /v1 chat endpoint rejected the request (${fe.httpStatus?.let { "HTTP $it: " }.orEmpty()}${fe.message}). You can re-detect its mode or switch to WebView."
+                    } else {
+                        fe.message
+                    }
+                    finalError = detail
+                    onSpaceError(kind, detail)
+                } else if (collectedContent.isEmpty() && failedEvent == null) {
+                    val detail = "This Space returned an empty or incompatible OpenAI chat response. You can re-detect its mode or switch to WebView."
+                    finalError = detail
+                    onSpaceError(SpaceErrorKind.OPENAI_INCOMPATIBLE, detail)
+                }
+            }
+
+            SpaceMode.GRADIO_NATIVE -> {
+                val spec = space.gradioSpec
+                if (spec == null) {
+                    val detail = "Gradio chat endpoint schema is unavailable. Re-detect mode or switch to WebView."
+                    finalError = detail
+                    onSpaceError(SpaceErrorKind.UNKNOWN, detail)
+                } else {
+                    val sessionHash = "aivo_${conversationId.replace("-", "").take(16)}"
+                    activityLog.record(
+                        type = ActivityEventType.REQUEST,
+                        title = "Gradio ${spec.endpointName} (${space.name})",
+                        detail = "Space=${space.repoId}, session=$sessionHash",
+                        conversationId = conversationId,
+                        knownSecrets = secrets
+                    )
+                    gradioSpaceClient.streamChat(
+                        directUrl = space.directUrl,
+                        spec = spec,
+                        sessionHash = sessionHash,
+                        prompt = latestUserText,
+                        priorHistory = priorHistory,
+                        attachments = latestUser?.attachments.orEmpty(),
+                        spaceApiKey = spaceKey
+                    ).collect { ev ->
+                        when (ev) {
+                            is GradioStreamEvent.Connected -> onQueueStatus(null)
+                            is GradioStreamEvent.QueueStatus -> onQueueStatus(ev.label)
+                            is GradioStreamEvent.SessionExpiredNotice -> onSessionExpired(ev.reason)
+                            is GradioStreamEvent.ContentDelta -> {
+                                onQueueStatus(null)
+                                if (collectedContent.length < MAX_SPACE_REPLY_CHARS) {
+                                    collectedContent.append(ev.delta.take(MAX_SPACE_REPLY_CHARS - collectedContent.length))
+                                }
+                                val elapsed = max(1L, System.currentTimeMillis() - streamStartMs)
+                                val estTokens = estimateTokens(collectedContent.toString())
+                                onPartialUpdate(
+                                    ChatMessage(
+                                        id = assistantMsgId,
+                                        conversationId = conversationId,
+                                        role = MessageRole.ASSISTANT,
+                                        content = collectedContent.toString(),
+                                        providerName = space.name,
+                                        modelId = space.name,
+                                        latencyMs = elapsed,
+                                        tokenCount = estTokens,
+                                        tokensPerSecond = computeTokensPerSecond(estTokens, elapsed),
+                                        branchGroupId = resolvedBranchGroupId,
+                                        branchIndex = resolvedBranchIndex,
+                                        isStreaming = true,
+                                        createdAt = createdAt
+                                    )
+                                )
+                            }
+                            is GradioStreamEvent.Completed -> {
+                                lastLatencyMs = ev.totalLatencyMs
+                                onQueueStatus(null)
+                            }
+                            is GradioStreamEvent.Failed -> {
+                                lastLatencyMs = ev.latencyMs
+                                finalError = ev.message
+                                onQueueStatus(null)
+                                onSpaceError(ev.errorKind, ev.message)
+                            }
+                        }
+                    }
+                }
+            }
+
+            SpaceMode.PENDING -> {
+                val detail = "This Space was sleeping or starting when last checked. Tap Re-detect or Retry to check again."
+                finalError = detail
+                onSpaceError(SpaceErrorKind.SLEEPING_OR_STARTING, detail)
+            }
+
+            SpaceMode.WEBVIEW -> {
+                val detail = "This Space is configured for WebView mode."
+                finalError = detail
+                onSpaceError(SpaceErrorKind.UNKNOWN, detail)
+            }
+        }
+
+        val totalElapsedMs = lastLatencyMs ?: max(1L, System.currentTimeMillis() - streamStartMs)
+        val isFinalError = finalError != null && collectedContent.isEmpty()
+        val finalText = if (collectedContent.isNotEmpty()) collectedContent.toString() else finalError.orEmpty()
+        val finalTokenCount = if (isFinalError) {
+            null
+        } else {
+            reportedTokens
+                ?: (estimateTokens(collectedContent.toString()) + estimateTokens(collectedReasoning.toString()))
+                    .takeIf { it > 0 }
+        }
+        val finalMessage = ChatMessage(
+            id = assistantMsgId,
+            conversationId = conversationId,
+            role = MessageRole.ASSISTANT,
+            content = finalText,
+            reasoning = collectedReasoning.toString().ifBlank { null },
+            providerName = space.name,
+            modelId = space.openaiModelId?.takeIf { it.isNotBlank() } ?: space.name,
+            latencyMs = lastLatencyMs,
+            tokenCount = finalTokenCount,
+            tokensPerSecond = finalTokenCount?.let { computeTokensPerSecond(it, totalElapsedMs) },
+            branchGroupId = resolvedBranchGroupId,
+            branchIndex = resolvedBranchIndex,
+            isStreaming = false,
+            isError = isFinalError,
+            createdAt = createdAt
+        )
+        if (persistToDb) saveMessage(finalMessage)
+        return finalMessage
+    }
+
+    /**
+     * Streams a single prompt against a chosen provider + model (or an `OPENAI` Space when
+     * `providerId` starts with `space:`) for Side-by-Side Arena Compare.
      * Does not touch Room until the user explicitly chooses "Continue in Chat with Winner".
      */
     suspend fun streamArenaReply(
@@ -1286,14 +1650,46 @@ class ChatRepository @Inject constructor(
         prompt: String,
         onPartial: suspend (ArenaStreamResult) -> Unit
     ): ArenaStreamResult {
-        val provider = providerRepository.getProviderWithSecret(providerId)
-            ?: return ArenaStreamResult(
-                providerName = "Provider",
-                modelId = modelId,
-                content = "Provider not found. Add an API key in Settings.",
-                isError = true
-            )
-        val cfg = provider.config
+        val baseUrl: String
+        val apiKey: String
+        val displayProviderName: String
+        val effectiveModelId: String
+
+        if (providerId.startsWith(SPACE_PROVIDER_PREFIX)) {
+            val spaceId = providerId.removePrefix(SPACE_PROVIDER_PREFIX)
+            val spaceWithSecret = spaceRepository.getSpaceWithSecret(spaceId)
+                ?: return ArenaStreamResult(
+                    providerName = "Space",
+                    modelId = modelId,
+                    content = "Space not found.",
+                    isError = true
+                )
+            if (spaceWithSecret.config.effectiveMode != SpaceMode.OPENAI) {
+                return ArenaStreamResult(
+                    providerName = spaceWithSecret.config.name,
+                    modelId = modelId,
+                    content = "Only OpenAI-compatible Spaces can be compared in Arena.",
+                    isError = true
+                )
+            }
+            baseUrl = "${spaceWithSecret.config.directUrl.trimEnd('/')}/v1"
+            apiKey = spaceWithSecret.apiKey
+            displayProviderName = spaceWithSecret.config.name
+            effectiveModelId = modelId.ifBlank { spaceWithSecret.config.openaiModelId ?: spaceWithSecret.config.name }
+        } else {
+            val provider = providerRepository.getProviderWithSecret(providerId)
+                ?: return ArenaStreamResult(
+                    providerName = "Provider",
+                    modelId = modelId,
+                    content = "Provider not found. Add an API key in Settings.",
+                    isError = true
+                )
+            baseUrl = provider.config.normalizedBaseUrl()
+            apiKey = provider.apiKey
+            displayProviderName = provider.config.name
+            effectiveModelId = modelId.ifBlank { provider.config.defaultModel }
+        }
+
         val startMs = System.currentTimeMillis()
         val contentBuf = StringBuilder()
         val reasoningBuf = StringBuilder()
@@ -1302,14 +1698,14 @@ class ChatRepository @Inject constructor(
         var errorMsg: String? = null
 
         val dto = ChatCompletionRequestDto(
-            model = modelId.ifBlank { cfg.defaultModel },
+            model = effectiveModelId,
             messages = listOf(ChatMessageDto(role = "user", content = JsonPrimitive(prompt))),
             stream = true
         )
 
         apiClient.streamChat(
-            baseUrl = cfg.normalizedBaseUrl(),
-            apiKey = provider.apiKey,
+            baseUrl = baseUrl,
+            apiKey = apiKey,
             requestDto = dto
         ).collect { ev ->
             when (ev) {
@@ -1319,7 +1715,7 @@ class ChatRepository @Inject constructor(
                     val est = estimateTokens(contentBuf.toString()) + estimateTokens(reasoningBuf.toString())
                     onPartial(
                         ArenaStreamResult(
-                            providerName = cfg.name,
+                            providerName = displayProviderName,
                             modelId = dto.model,
                             content = contentBuf.toString(),
                             reasoning = reasoningBuf.toString(),
@@ -1335,7 +1731,7 @@ class ChatRepository @Inject constructor(
                     val est = estimateTokens(contentBuf.toString()) + estimateTokens(reasoningBuf.toString())
                     onPartial(
                         ArenaStreamResult(
-                            providerName = cfg.name,
+                            providerName = displayProviderName,
                             modelId = dto.model,
                             content = contentBuf.toString(),
                             reasoning = reasoningBuf.toString().ifBlank { null },
@@ -1364,7 +1760,7 @@ class ChatRepository @Inject constructor(
                 .takeIf { it > 0 }
             )
         return ArenaStreamResult(
-            providerName = cfg.name,
+            providerName = displayProviderName,
             modelId = dto.model,
             content = if (isErr) errorMsg.orEmpty() else contentBuf.toString(),
             reasoning = reasoningBuf.toString().ifBlank { null },
@@ -1390,12 +1786,17 @@ class ChatRepository @Inject constructor(
         tokensPerSecond: Float?
     ): Conversation {
         val now = System.currentTimeMillis()
+        val isSpace = winnerProviderId.startsWith(SPACE_PROVIDER_PREFIX)
+        val resolvedSpaceId = if (isSpace) winnerProviderId.removePrefix(SPACE_PROVIDER_PREFIX) else null
         val conv = createConversation(
             title = prompt.replace("\n", " ").trim().take(48).ifBlank { "Arena Winner" },
-            providerId = winnerProviderId,
+            providerId = if (isSpace) null else winnerProviderId,
             modelId = winnerModelId,
             personaId = null,
-            isUncensored = false
+            isUncensored = false,
+            providerName = winnerProviderName,
+            conversationType = if (isSpace) ConversationType.SPACE else ConversationType.API,
+            spaceId = resolvedSpaceId
         )
         val userMsg = ChatMessage(
             id = UUID.randomUUID().toString(),
@@ -1623,8 +2024,16 @@ class ChatRepository @Inject constructor(
         createdAt = createdAt,
         updatedAt = updatedAt,
         lastMessagePreview = lastMessagePreview,
-        lastModelProviderName = lastModelProviderName
+        lastModelProviderName = lastModelProviderName,
+        conversationType = runCatching { ConversationType.valueOf(conversationType) }
+            .getOrDefault(ConversationType.API),
+        spaceId = spaceId
     )
+
+    companion object {
+        const val SPACE_PROVIDER_PREFIX = "space:"
+        private const val MAX_SPACE_REPLY_CHARS = 256_000
+    }
 
     private fun MessageEntity.toDomain(branchTotal: Int = 1): ChatMessage = ChatMessage(
         id = id,

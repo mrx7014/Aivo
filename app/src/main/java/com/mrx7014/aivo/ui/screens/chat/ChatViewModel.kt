@@ -17,6 +17,7 @@ import com.mrx7014.aivo.data.repository.MemoryRepository
 import com.mrx7014.aivo.data.repository.ModelRepository
 import com.mrx7014.aivo.data.repository.PersonaRepository
 import com.mrx7014.aivo.data.repository.ProviderRepository
+import com.mrx7014.aivo.data.repository.SpaceRepository
 import com.mrx7014.aivo.domain.model.ActivityEvent
 import com.mrx7014.aivo.domain.model.ChatMessage
 import com.mrx7014.aivo.domain.model.Conversation
@@ -26,9 +27,11 @@ import com.mrx7014.aivo.domain.model.Persona
 import com.mrx7014.aivo.domain.model.ProposalStatus
 import com.mrx7014.aivo.domain.model.ProviderConfig
 import com.mrx7014.aivo.domain.model.ProviderPreset
+import com.mrx7014.aivo.domain.model.SpaceConfig
 import com.mrx7014.aivo.domain.model.TermuxProposal
 import com.mrx7014.aivo.service.ActiveGenerationState
 import com.mrx7014.aivo.service.GenerationManager
+import com.mrx7014.aivo.service.SpaceRuntimeFeedback
 import com.mrx7014.aivo.tools.TermuxLaunchResult
 import com.mrx7014.aivo.tools.TermuxRunner
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -65,6 +68,9 @@ data class ChatUiState(
     val isGhostMode: Boolean = false,
     val promptTemplates: List<PromptTemplate> = emptyList(),
     val providers: List<ProviderConfig> = emptyList(),
+    val openAiSpaces: List<SpaceConfig> = emptyList(),
+    val activeSpace: SpaceConfig? = null,
+    val spaceFeedback: SpaceRuntimeFeedback? = null,
     val selectedProvider: ProviderConfig? = null,
     val selectedModelId: String = "",
     val selectedModelSupportsVision: Boolean = false,
@@ -92,7 +98,9 @@ data class ChatUiState(
 private data class ChatConfigBundle(
     val providers: List<ProviderConfig>,
     val personas: List<Persona>,
-    val settings: UserSettings
+    val settings: UserSettings,
+    val allSpaces: List<SpaceConfig>,
+    val openAiSpaces: List<SpaceConfig>
 )
 
 private data class ChatEphemeralState(
@@ -106,7 +114,9 @@ private data class ChatEphemeralState(
 private data class GenerationSessionBundle(
     val isGhost: Boolean,
     val ghostMessages: List<ChatMessage>,
-    val activeStates: Map<String, ActiveGenerationState>
+    val activeStates: Map<String, ActiveGenerationState>,
+    val spaceFeedbackByConv: Map<String, SpaceRuntimeFeedback>,
+    val pendingSpaceId: String?
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -117,6 +127,7 @@ class ChatViewModel @Inject constructor(
     private val personaRepository: PersonaRepository,
     private val modelRepository: ModelRepository,
     private val memoryRepository: MemoryRepository,
+    private val spaceRepository: SpaceRepository,
     private val attachmentProcessor: AttachmentProcessor,
     private val generationManager: GenerationManager,
     private val activityLogStore: ActivityLogStore,
@@ -129,6 +140,7 @@ class ChatViewModel @Inject constructor(
 
     private val conversationIdFlow = MutableStateFlow<String?>(null)
     private val isGhostModeFlow = MutableStateFlow(false)
+    private val pendingSpaceIdFlow = MutableStateFlow<String?>(null)
     private val ephemeralFlow = MutableStateFlow(ChatEphemeralState())
 
     init {
@@ -160,17 +172,21 @@ class ChatViewModel @Inject constructor(
     private val generationBundleFlow = combine(
         isGhostModeFlow,
         generationManager.ghostMessages,
-        generationManager.activeStates
-    ) { isGhost, ghostMsgs, activeStates ->
-        GenerationSessionBundle(isGhost, ghostMsgs, activeStates)
+        generationManager.activeStates,
+        generationManager.spaceFeedbackByConversation,
+        pendingSpaceIdFlow
+    ) { isGhost, ghostMsgs, activeStates, spaceFeedbacks, pendingSpaceId ->
+        GenerationSessionBundle(isGhost, ghostMsgs, activeStates, spaceFeedbacks, pendingSpaceId)
     }
 
     private val configBundleFlow = combine(
         providerRepository.observeProviders(),
         personaRepository.observePersonas(),
-        preferences.settingsFlow
-    ) { providers, personas, settings ->
-        ChatConfigBundle(providers, personas, settings)
+        preferences.settingsFlow,
+        spaceRepository.observeSpaces(),
+        spaceRepository.observeOpenAiSpaces()
+    ) { providers, personas, settings, allSpaces, openAiSpaces ->
+        ChatConfigBundle(providers, personas, settings, allSpaces, openAiSpaces)
     }
 
     val uiState: StateFlow<ChatUiState> = combine(
@@ -184,24 +200,43 @@ class ChatViewModel @Inject constructor(
         val personas = config.personas
         val settings = config.settings
         val isGhost = genBundle.isGhost
+        val spacesById = config.allSpaces.associateBy { it.id }
+
+        val activeSpace = if (settings.uncensoredMode) {
+            null
+        } else {
+            val resolvedSpaceId = if (isGhost) {
+                genBundle.pendingSpaceId
+            } else {
+                conv?.spaceId ?: genBundle.pendingSpaceId
+            }
+            resolvedSpaceId?.let { spacesById[it] }
+        }
 
         val selectedProvider = providers.firstOrNull { it.id == (conv?.providerId ?: settings.activeProviderId) }
             ?: providers.firstOrNull()
-        val selectedModel = conv?.modelId?.takeIf { it.isNotBlank() }
-            ?: selectedProvider?.defaultModel?.takeIf { it.isNotBlank() }
-            ?: selectedProvider?.preset?.suggestedDefaultModel.orEmpty()
+        val selectedModel = if (activeSpace != null) {
+            activeSpace.openaiModelId?.takeIf { it.isNotBlank() } ?: activeSpace.name
+        } else {
+            conv?.modelId?.takeIf { it.isNotBlank() }
+                ?: selectedProvider?.defaultModel?.takeIf { it.isNotBlank() }
+                ?: selectedProvider?.preset?.suggestedDefaultModel.orEmpty()
+        }
         val selectedPersona = personas.firstOrNull { it.id == (conv?.personaId ?: settings.activePersonaId) }
             ?: personas.firstOrNull { it.isDefault }
             ?: personas.firstOrNull()
 
-        val supportsVision = settings.uncensoredMode || (
-            selectedProvider != null &&
+        val supportsVision = when {
+            settings.uncensoredMode -> true
+            activeSpace != null -> activeSpace.supportsAttachments
+            else -> selectedProvider != null &&
                 modelRepository.isModelKnownVisionCapable(selectedProvider.preset, selectedModel)
-            )
+        }
 
         val baseMessages = if (isGhost) genBundle.ghostMessages else persisted
         val activeConvKey = if (isGhost) GenerationManager.GHOST_CONVERSATION_ID else conv?.id
         val activeGen = activeConvKey?.let { genBundle.activeStates[it] }
+        val activeFeedback = activeConvKey?.let { genBundle.spaceFeedbackByConv[it] }
         val streaming = activeGen?.streamingMessage
         val mergedMessages = if (streaming != null) {
             baseMessages.filter { it.id != streaming.id } + streaming
@@ -215,6 +250,9 @@ class ChatViewModel @Inject constructor(
             isGhostMode = isGhost,
             promptTemplates = settings.promptTemplates,
             providers = providers,
+            openAiSpaces = config.openAiSpaces,
+            activeSpace = activeSpace,
+            spaceFeedback = activeFeedback,
             selectedProvider = selectedProvider,
             selectedModelId = selectedModel,
             selectedModelSupportsVision = supportsVision,
@@ -278,6 +316,7 @@ class ChatViewModel @Inject constructor(
             isGhostModeFlow.value = false
         }
         if (conversationIdFlow.value != conversationId) {
+            pendingSpaceIdFlow.value = null
             conversationIdFlow.value = conversationId
         }
     }
@@ -328,11 +367,93 @@ class ChatViewModel @Inject constructor(
 
     fun selectProviderAndModel(providerId: String, modelId: String) {
         viewModelScope.launch {
+            pendingSpaceIdFlow.value = null
             preferences.setActiveProviderId(providerId)
             val convId = conversationIdFlow.value
-            if (convId != null && !isGhostModeFlow.value) {
+            val currentConv = convId?.let { chatRepository.getConversation(it) }
+            if (convId != null && !isGhostModeFlow.value && currentConv?.spaceId == null) {
                 chatRepository.updateModelSelection(convId, providerId, modelId)
             }
+        }
+    }
+
+    fun selectOpenAiSpace(space: SpaceConfig, onConversationCreated: ((String) -> Unit)? = null) {
+        viewModelScope.launch {
+            if (isGhostModeFlow.value || conversationIdFlow.value == null) {
+                pendingSpaceIdFlow.value = space.id
+            } else {
+                val created = chatRepository.createSpaceConversation(space)
+                pendingSpaceIdFlow.value = null
+                conversationIdFlow.value = created.id
+                onConversationCreated?.invoke(created.id)
+            }
+        }
+    }
+
+    fun switchActiveSpaceToWebView(onOpenSpaceWebView: (spaceId: String, conversationId: String) -> Unit) {
+        val space = uiState.value.activeSpace ?: return
+        viewModelScope.launch {
+            spaceRepository.setUserForcedWebView(space.id, true)
+            dismissSpaceFeedback()
+            val convId = conversationIdFlow.value ?: chatRepository.getOrCreateSpaceConversation(space).id
+            onOpenSpaceWebView(space.id, convId)
+        }
+    }
+
+    fun redetectActiveSpaceMode(onModeSwitchedToWebView: (spaceId: String, conversationId: String) -> Unit) {
+        val space = uiState.value.activeSpace ?: return
+        viewModelScope.launch {
+            val result = spaceRepository.redetectMode(space.id)
+            dismissSpaceFeedback()
+            result.onSuccess { detected ->
+                if (detected.mode == com.mrx7014.aivo.domain.model.SpaceMode.WEBVIEW ||
+                    detected.mode == com.mrx7014.aivo.domain.model.SpaceMode.PENDING
+                ) {
+                    val convId = conversationIdFlow.value ?: chatRepository.getOrCreateSpaceConversation(space).id
+                    onModeSwitchedToWebView(space.id, convId)
+                }
+            }
+        }
+    }
+
+    fun savePerSpaceToken(spaceId: String, rawToken: String) {
+        viewModelScope.launch {
+            spaceRepository.setPerSpaceApiKey(spaceId, rawToken)
+            dismissSpaceFeedback()
+        }
+    }
+
+    fun dismissSpaceFeedback() {
+        val activeKey = if (isGhostModeFlow.value) {
+            GenerationManager.GHOST_CONVERSATION_ID
+        } else {
+            conversationIdFlow.value
+        } ?: return
+        generationManager.clearSpaceFeedback(activeKey)
+    }
+
+    fun retrySpaceLastTurn() {
+        val lastMsg = uiState.value.messages.lastOrNull() ?: return
+        dismissSpaceFeedback()
+        if (lastMsg.role == MessageRole.ASSISTANT) {
+            if (lastMsg.isInterrupted) {
+                retryInterruptedMessage(lastMsg)
+            } else {
+                regenerateMessage(lastMsg)
+            }
+        } else {
+            val convId = if (isGhostModeFlow.value) GenerationManager.GHOST_CONVERSATION_ID else lastMsg.conversationId
+            val space = uiState.value.activeSpace ?: return
+            if (generationManager.isGenerating(convId)) return
+            generationManager.startGeneration(
+                conversationId = convId,
+                providerId = null,
+                modelId = space.openaiModelId ?: space.name,
+                persona = uiState.value.selectedPersona,
+                spaceId = space.id,
+                isGhost = isGhostModeFlow.value,
+                inMemoryHistory = if (isGhostModeFlow.value) generationManager.ghostMessages.value else null
+            )
         }
     }
 
@@ -549,11 +670,16 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             withContext(NonCancellable) {
                 val state = uiState.value
-                val providerId = if (state.uncensoredMode) null else state.selectedProvider?.id
-                val modelId = if (state.uncensoredMode) {
-                    state.activeUncensoredModel.name
-                } else {
-                    state.selectedModelId.ifBlank { null }
+                val activeSpace = if (state.uncensoredMode) null else state.activeSpace
+                val spaceId = activeSpace?.id
+                if (activeSpace != null && !activeSpace.hasShownPrivacyNotice) {
+                    spaceRepository.markPrivacyNoticeShown(activeSpace.id)
+                }
+                val providerId = if (state.uncensoredMode || activeSpace != null) null else state.selectedProvider?.id
+                val modelId = when {
+                    state.uncensoredMode -> state.activeUncensoredModel.name
+                    activeSpace != null -> activeSpace.openaiModelId?.takeIf { it.isNotBlank() } ?: activeSpace.name
+                    else -> state.selectedModelId.ifBlank { null }
                 }
                 val persona = state.selectedPersona
 
@@ -573,6 +699,7 @@ class ChatViewModel @Inject constructor(
                         providerId = providerId,
                         modelId = modelId,
                         persona = persona,
+                        spaceId = spaceId,
                         isGhost = true,
                         inMemoryHistory = updatedHistory
                     )
@@ -584,13 +711,21 @@ class ChatViewModel @Inject constructor(
                         userPrompt = trimmed,
                         attachmentName = attachments.firstOrNull()?.displayName
                     )
-                    val created = chatRepository.createConversation(
-                        title = title,
-                        providerId = providerId,
-                        modelId = modelId,
-                        personaId = persona?.id ?: preferences.settingsFlow.first().activePersonaId,
-                        isUncensored = state.uncensoredMode
-                    )
+                    val created = if (activeSpace != null) {
+                        pendingSpaceIdFlow.value = null
+                        chatRepository.createSpaceConversation(
+                            space = activeSpace,
+                            title = title
+                        )
+                    } else {
+                        chatRepository.createConversation(
+                            title = title,
+                            providerId = providerId,
+                            modelId = modelId,
+                            personaId = persona?.id ?: preferences.settingsFlow.first().activePersonaId,
+                            isUncensored = state.uncensoredMode
+                        )
+                    }
                     conversationIdFlow.value = created.id
                     onConversationCreated?.invoke(created.id)
                     created.id
@@ -619,6 +754,7 @@ class ChatViewModel @Inject constructor(
                     providerId = providerId,
                     modelId = modelId,
                     persona = persona,
+                    spaceId = spaceId ?: existing?.spaceId,
                     isGhost = false
                 )
             }
@@ -633,7 +769,8 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             withContext(NonCancellable) {
                 val state = uiState.value
-                val providerId = if (state.uncensoredMode) null else state.selectedProvider?.id
+                val spaceId = if (state.uncensoredMode) null else state.activeSpace?.id
+                val providerId = if (state.uncensoredMode || spaceId != null) null else state.selectedProvider?.id
                 val modelId = if (state.uncensoredMode) {
                     state.activeUncensoredModel.name
                 } else {
@@ -649,6 +786,7 @@ class ChatViewModel @Inject constructor(
                         providerId = providerId,
                         modelId = modelId,
                         persona = state.selectedPersona,
+                        spaceId = spaceId,
                         isGhost = true,
                         inMemoryHistory = updatedHistory
                     )
@@ -663,6 +801,7 @@ class ChatViewModel @Inject constructor(
                     providerId = providerId,
                     modelId = modelId,
                     persona = state.selectedPersona,
+                    spaceId = spaceId,
                     isGhost = false
                 )
             }
@@ -680,7 +819,8 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             withContext(NonCancellable) {
                 val state = uiState.value
-                val providerId = if (state.uncensoredMode) null else state.selectedProvider?.id
+                val spaceId = if (state.uncensoredMode) null else state.activeSpace?.id
+                val providerId = if (state.uncensoredMode || spaceId != null) null else state.selectedProvider?.id
                 val modelId = if (state.uncensoredMode) {
                     state.activeUncensoredModel.name
                 } else {
@@ -695,6 +835,7 @@ class ChatViewModel @Inject constructor(
                         providerId = providerId,
                         modelId = modelId,
                         persona = state.selectedPersona,
+                        spaceId = spaceId,
                         isGhost = true,
                         inMemoryHistory = priorHistory
                     )
@@ -710,6 +851,7 @@ class ChatViewModel @Inject constructor(
                     providerId = providerId,
                     modelId = modelId,
                     persona = state.selectedPersona,
+                    spaceId = spaceId,
                     isGhost = false,
                     inMemoryHistory = historyBefore,
                     branchSlot = branchSlot
@@ -729,7 +871,8 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             withContext(NonCancellable) {
                 val state = uiState.value
-                val providerId = if (state.uncensoredMode) null else state.selectedProvider?.id
+                val spaceId = if (state.uncensoredMode) null else state.activeSpace?.id
+                val providerId = if (state.uncensoredMode || spaceId != null) null else state.selectedProvider?.id
                 val modelId = if (state.uncensoredMode) {
                     state.activeUncensoredModel.name
                 } else {
@@ -744,6 +887,7 @@ class ChatViewModel @Inject constructor(
                         providerId = providerId,
                         modelId = modelId,
                         persona = state.selectedPersona,
+                        spaceId = spaceId,
                         isGhost = true,
                         inMemoryHistory = priorHistory
                     )
@@ -759,6 +903,7 @@ class ChatViewModel @Inject constructor(
                     providerId = providerId,
                     modelId = modelId,
                     persona = state.selectedPersona,
+                    spaceId = spaceId,
                     isGhost = false,
                     inMemoryHistory = historyBefore
                 )

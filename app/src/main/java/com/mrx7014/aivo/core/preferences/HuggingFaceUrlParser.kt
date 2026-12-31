@@ -343,4 +343,169 @@ object HuggingFaceUrlParser {
                 }
             }
             .ifBlank { "Custom Model" }
+
+    private val BARE_OWNER_SPACE_REGEX = Regex("""^([A-Za-z0-9][A-Za-z0-9._-]{0,95})/([A-Za-z0-9][A-Za-z0-9._-]{0,95})$""")
+    private val URL_IN_TEXT_REGEX = Regex("""https?://[^\s<>()\[\]"']+""", RegexOption.IGNORE_CASE)
+    private val TRAILING_URL_PUNCTUATION = charArrayOf('.', ',', ';', ':', '!', '?', ')', ']', '}', '"', '\'')
+
+    /**
+     * Strictly parses a Hugging Face Space reference.
+     *
+     * Accepted formats ONLY:
+     * 1. `https://huggingface.co/spaces/{owner}/{name}` (also `www.huggingface.co`, `hf.co`)
+     * 2. `https://{subdomain}.hf.space[/...]`
+     * 3. `{owner}/{name}` (bare Hugging Face owner/space slug)
+     *
+     * Rejects non-HTTPS schemes (`http://`, `file://`, `javascript:`), non-Hugging Face hosts,
+     * and non-Space Hugging Face URLs (`/models`, `/datasets`, `/blog`, etc.).
+     */
+    fun parseSpaceLink(rawInput: String): ParsedSpaceLink? {
+        val trimmed = rawInput.trim().trimEnd(*TRAILING_URL_PUNCTUATION)
+        if (trimmed.isBlank()) return null
+
+        // Format 3: bare `{owner}/{name}` (must not look like a URL or domain/path)
+        if (!trimmed.contains("://") && !trimmed.contains(' ') && trimmed.count { it == '/' } == 1) {
+            val match = BARE_OWNER_SPACE_REGEX.matchEntire(trimmed)
+            if (match != null) {
+                val owner = match.groupValues[1]
+                val name = match.groupValues[2]
+                // Reject domain-like prefixes such as `example.com/foo` or `huggingface.co/spaces`
+                if (!looksLikeDomain(owner) && !owner.equals("spaces", ignoreCase = true)) {
+                    val subdomain = "${sanitizeSubdomain(owner)}-${sanitizeSubdomain(name)}"
+                    if (subdomain.length < 3 || subdomain.startsWith('-') || subdomain.endsWith('-')) return null
+                    return ParsedSpaceLink(
+                        repoId = "$owner/$name",
+                        subdomain = subdomain,
+                        canonicalPageUrl = "https://huggingface.co/spaces/$owner/$name",
+                        directUrl = "https://$subdomain.hf.space",
+                        suggestedName = prettifySlug(name)
+                    )
+                }
+            }
+            return null
+        }
+
+        // Only explicit HTTPS URLs are accepted for full URL inputs
+        if (!trimmed.startsWith("https://", ignoreCase = true)) return null
+
+        val uri = runCatching { URI(trimmed) }.getOrNull() ?: return null
+        if (!uri.scheme.equals("https", ignoreCase = true)) return null
+        val host = uri.host?.lowercase(Locale.US)?.takeIf { it.isNotBlank() } ?: return null
+        if (uri.userInfo != null) return null
+
+        val pathSegments = (uri.path ?: "")
+            .split('/')
+            .filter { it.isNotBlank() }
+
+        val isHfHost = host == "huggingface.co" || host == "www.huggingface.co" || host == "hf.co"
+        if (isHfHost) {
+            if (pathSegments.size < 3 || !pathSegments[0].equals("spaces", ignoreCase = true)) {
+                return null
+            }
+            val owner = pathSegments[1]
+            val name = pathSegments[2]
+            if (!isValidSlug(owner) || !isValidSlug(name)) return null
+            val subdomain = "${sanitizeSubdomain(owner)}-${sanitizeSubdomain(name)}"
+            if (subdomain.isBlank()) return null
+            return ParsedSpaceLink(
+                repoId = "$owner/$name",
+                subdomain = subdomain,
+                canonicalPageUrl = "https://huggingface.co/spaces/$owner/$name",
+                directUrl = "https://$subdomain.hf.space",
+                suggestedName = prettifySlug(name)
+            )
+        }
+
+        if (host.endsWith(".hf.space")) {
+            val subdomain = host.removeSuffix(".hf.space")
+            if (subdomain.isBlank() || subdomain.contains('.') || !subdomain.matches(Regex("^[a-z0-9][a-z0-9-]{0,126}[a-z0-9]$"))) {
+                return null
+            }
+            return ParsedSpaceLink(
+                repoId = null,
+                subdomain = subdomain,
+                canonicalPageUrl = null,
+                directUrl = "https://$subdomain.hf.space",
+                suggestedName = prettifySlug(subdomain)
+            )
+        }
+
+        return null
+    }
+
+    /**
+     * Extracts and validates a Hugging Face Space link from browser-shared text
+     * (e.g. `"Check out this Space! https://huggingface.co/spaces/abidlabs/en2fr"`).
+     */
+    fun extractSpaceLinkFromSharedText(sharedText: String): ParsedSpaceLink? {
+        val trimmed = sharedText.trim()
+        if (trimmed.isBlank()) return null
+
+        // First scan any embedded URLs (prefer valid HTTPS Space links)
+        for (match in URL_IN_TEXT_REGEX.findAll(trimmed)) {
+            val candidate = match.value.trimEnd(*TRAILING_URL_PUNCTUATION)
+            val parsed = parseSpaceLink(candidate)
+            if (parsed != null) return parsed
+        }
+
+        // Fall back to direct parsing if the entire shared text is a bare `owner/name`
+        return parseSpaceLink(trimmed)
+    }
+
+    /**
+     * Extracts the first HTTP(S) URL from shared text (used to distinguish non-Space URL shares
+     * from plain-text shares).
+     */
+    fun extractFirstUrl(text: String): String? =
+        URL_IN_TEXT_REGEX.find(text)?.value?.trimEnd(*TRAILING_URL_PUNCTUATION)
+
+    /**
+     * Returns true iff [targetUrl] is permitted to stay inside the Space WebView
+     * (exact Space host or `huggingface.co`). Everything else must open in a Custom Tab.
+     */
+    fun isAllowedSpaceNavigationUrl(targetUrl: String, spaceDirectUrl: String): Boolean {
+        val targetUri = runCatching { URI(targetUrl) }.getOrNull() ?: return false
+        val spaceUri = runCatching { URI(spaceDirectUrl) }.getOrNull() ?: return false
+        val scheme = targetUri.scheme?.lowercase(Locale.US) ?: return false
+        if (scheme == "about" && targetUrl.equals("about:blank", ignoreCase = true)) return true
+        if (scheme != "https") return false
+        val targetHost = targetUri.host?.lowercase(Locale.US) ?: return false
+        val spaceHost = spaceUri.host?.lowercase(Locale.US) ?: return false
+        return targetHost == spaceHost ||
+            targetHost == "huggingface.co" ||
+            targetHost == "www.huggingface.co" ||
+            targetHost == "hf.co"
+    }
+
+    fun extractHttpsOrigin(url: String): String? {
+        val uri = runCatching { URI(url) }.getOrNull() ?: return null
+        if (!uri.scheme.equals("https", ignoreCase = true)) return null
+        val host = uri.host?.lowercase(Locale.US)?.takeIf { it.isNotBlank() } ?: return null
+        val port = if (uri.port > 0 && uri.port != 443) ":${uri.port}" else ""
+        return "https://$host$port"
+    }
+
+    private fun isValidSlug(segment: String): Boolean =
+        segment.isNotBlank() &&
+            segment != "." &&
+            segment != ".." &&
+            segment.matches(Regex("^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$"))
+
+    private fun looksLikeDomain(segment: String): Boolean {
+        val lower = segment.lowercase(Locale.US)
+        if (!lower.contains('.')) return false
+        val tld = lower.substringAfterLast('.')
+        return tld in setOf(
+            "com", "org", "net", "io", "ai", "co", "dev", "app", "space", "edu", "gov",
+            "uk", "de", "fr", "jp", "cn", "ru", "eg", "me", "gg", "xyz", "info", "biz"
+        )
+    }
 }
+
+data class ParsedSpaceLink(
+    val repoId: String?,
+    val subdomain: String,
+    val canonicalPageUrl: String?,
+    val directUrl: String,
+    val suggestedName: String
+)

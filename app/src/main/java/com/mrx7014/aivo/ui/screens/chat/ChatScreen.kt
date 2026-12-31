@@ -22,6 +22,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.scrollBy
@@ -149,6 +150,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -177,6 +179,7 @@ import com.mrx7014.aivo.domain.model.MessageRole
 import com.mrx7014.aivo.domain.model.ProposalStatus
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.domain.model.SearchSource
+import com.mrx7014.aivo.domain.model.SpaceErrorKind
 import com.mrx7014.aivo.domain.model.TermuxProposal
 import com.mrx7014.aivo.domain.model.ToolCallRecord
 import com.mrx7014.aivo.tools.DuckDuckGoSearchProvider
@@ -188,6 +191,8 @@ import com.mrx7014.aivo.ui.components.MarkdownText
 import com.mrx7014.aivo.ui.components.ProviderEditorDialog
 import com.mrx7014.aivo.ui.components.ProviderLogoBadge
 import com.mrx7014.aivo.ui.components.VoiceListeningOverlay
+import com.mrx7014.aivo.ui.screens.spaces.SpaceModeBadge
+import com.mrx7014.aivo.ui.screens.spaces.SpacePerSpaceKeyDialog
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebBorder
 import com.mrx7014.aivo.ui.theme.DarkwebCrimson
@@ -211,6 +216,7 @@ fun ChatScreen(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenModels: () -> Unit = {},
+    onOpenSpaceWebView: (spaceId: String, conversationId: String) -> Unit = { _, _ -> },
     onConversationCreated: ((String) -> Unit)? = null,
     isGhostSession: Boolean = false,
     initialSharedText: String? = null,
@@ -244,6 +250,7 @@ fun ChatScreen(
     var infoSheetMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedSetupPreset by remember { mutableStateOf(ProviderPreset.OPENROUTER) }
     var quickSetupDialogPreset by remember { mutableStateOf<ProviderPreset?>(null) }
+    var showSpaceKeyDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(initialSharedText, initialSharedUri) {
         if (!initialSharedText.isNullOrBlank() || initialSharedUri != null) {
@@ -429,7 +436,9 @@ fun ChatScreen(
 
     val hasPendingImage = state.pendingAttachments.any { it.type == AttachmentType.IMAGE }
     val isUncensored = state.uncensoredMode || LocalUncensoredMode.current
-    val canSend = state.providers.isNotEmpty() || isUncensored
+    val activeSpace = if (isUncensored) null else state.activeSpace
+    val canSend = state.providers.isNotEmpty() || activeSpace != null || isUncensored
+    val canOpenPicker = state.providers.isNotEmpty() || state.openAiSpaces.isNotEmpty()
 
     val slashQuery = if (inputText.startsWith("/") && !inputText.contains("\n") && !state.isStreaming) {
         inputText.trim().lowercase()
@@ -512,47 +521,91 @@ fun ChatScreen(
                             }
                         } else {
                             Column(
-                                modifier = Modifier.clickable(enabled = state.providers.isNotEmpty()) {
+                                modifier = Modifier.clickable(enabled = canOpenPicker) {
                                     providerMenuExpanded = true
                                 }
                             ) {
-                                Text(
-                                    text = if (state.isGhostMode) {
-                                        stringResource(R.string.ghost_mode_title)
-                                    } else {
-                                        state.conversation?.title ?: stringResource(R.string.app_name)
-                                    },
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                val shortModelName = remember(state.selectedModelId, state.selectedProvider?.name) {
-                                    when {
-                                        state.selectedModelId.isNotBlank() -> FriendlyModelName.format(state.selectedModelId)
-                                        state.selectedProvider != null -> state.selectedProvider?.name.orEmpty()
-                                        else -> ""
-                                    }
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = shortModelName.ifBlank { stringResource(R.string.chat_no_provider_title) },
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f, fill = false)
-                                    )
-                                    if (state.providers.isNotEmpty()) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.KeyboardArrowDown,
-                                            contentDescription = stringResource(R.string.chat_switch_model_cd),
-                                            tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(16.dp)
+                                if (activeSpace != null) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Image(
+                                            painter = painterResource(R.drawable.ic_brand_huggingface),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(20.dp)
                                         )
+                                        Text(
+                                            text = activeSpace.name,
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                textDirection = TextDirection.Content
+                                            ),
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        SpaceModeBadge(mode = activeSpace.effectiveMode)
+                                        Text(
+                                            text = stringResource(R.string.spaces_label),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        if (canOpenPicker) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                                contentDescription = stringResource(R.string.chat_switch_model_cd),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Text(
+                                        text = if (state.isGhostMode) {
+                                            stringResource(R.string.ghost_mode_title)
+                                        } else {
+                                            state.conversation?.title ?: stringResource(R.string.app_name)
+                                        },
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    val shortModelName = remember(state.selectedModelId, state.selectedProvider?.name) {
+                                        when {
+                                            state.selectedModelId.isNotBlank() -> FriendlyModelName.format(state.selectedModelId)
+                                            state.selectedProvider != null -> state.selectedProvider?.name.orEmpty()
+                                            else -> ""
+                                        }
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = shortModelName.ifBlank { stringResource(R.string.chat_no_provider_title) },
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (canOpenPicker) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                                contentDescription = stringResource(R.string.chat_switch_model_cd),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
                                 DropdownMenu(
@@ -585,6 +638,50 @@ fun ChatScreen(
                                                 )
                                             }
                                         )
+                                    }
+                                    if (state.openAiSpaces.isNotEmpty()) {
+                                        if (state.providers.isNotEmpty()) {
+                                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                                        }
+                                        Text(
+                                            text = stringResource(R.string.spaces_group_header),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
+                                        )
+                                        state.openAiSpaces.forEach { space ->
+                                            DropdownMenuItem(
+                                                leadingIcon = {
+                                                    Image(
+                                                        painter = painterResource(R.drawable.ic_brand_huggingface),
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(22.dp)
+                                                    )
+                                                },
+                                                text = {
+                                                    Column {
+                                                        Text(
+                                                            text = space.name,
+                                                            style = MaterialTheme.typography.labelLarge,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        Text(
+                                                            text = space.openaiModelId?.takeIf { it.isNotBlank() } ?: space.repoId,
+                                                            style = MaterialTheme.typography.bodySmall,
+                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                },
+                                                onClick = {
+                                                    providerMenuExpanded = false
+                                                    viewModel.selectOpenAiSpace(space, onConversationCreated)
+                                                }
+                                            )
+                                        }
                                     }
                                     DropdownMenuItem(
                                         leadingIcon = {
@@ -701,6 +798,124 @@ fun ChatScreen(
                                 color = if (isUncensored) Color.White else MaterialTheme.colorScheme.onTertiaryContainer,
                                 modifier = Modifier.weight(1f)
                             )
+                        }
+                    }
+                }
+                // 2.7 First-message privacy disclosure for native Hugging Face Space chats
+                AnimatedVisibility(
+                    visible = activeSpace != null && (!activeSpace.hasShownPrivacyNotice || state.messages.isEmpty())
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.spaces_privacy_banner),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+                // 2.1 / 2.5 Space runtime banners (incompatibility, auth token, sleeping/quota, expired Gradio session)
+                val spaceFb = if (activeSpace != null) state.spaceFeedback else null
+                AnimatedVisibility(visible = spaceFb != null) {
+                    spaceFb?.let { fb ->
+                        val isErrorBanner = fb.errorKind != SpaceErrorKind.NONE
+                        Surface(
+                            color = if (isErrorBanner) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.tertiaryContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Warning,
+                                        contentDescription = null,
+                                        tint = if (isErrorBanner) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    val bannerMsg = when {
+                                        fb.errorKind == SpaceErrorKind.OPENAI_INCOMPATIBLE ->
+                                            stringResource(R.string.spaces_openai_incompatible_banner)
+                                        fb.sessionExpiredNotice != null && !isErrorBanner ->
+                                            stringResource(R.string.spaces_session_expired_banner)
+                                        fb.message.isNotBlank() -> fb.message
+                                        else -> stringResource(R.string.spaces_webview_error)
+                                    }
+                                    Text(
+                                        text = bannerMsg,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (isErrorBanner) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    IconButton(
+                                        onClick = viewModel::dismissSpaceFeedback,
+                                        modifier = Modifier.size(32.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.action_dismiss),
+                                            tint = if (isErrorBanner) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onTertiaryContainer,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                                if (isErrorBanner) {
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        if (fb.errorKind == SpaceErrorKind.AUTH_REQUIRED) {
+                                            FilledTonalButton(onClick = { showSpaceKeyDialog = true }) {
+                                                Text(stringResource(R.string.spaces_add_token_action))
+                                            }
+                                        }
+                                        if (fb.errorKind == SpaceErrorKind.OPENAI_INCOMPATIBLE) {
+                                            FilledTonalButton(
+                                                onClick = { viewModel.switchActiveSpaceToWebView(onOpenSpaceWebView) }
+                                            ) {
+                                                Text(stringResource(R.string.spaces_switch_to_webview))
+                                            }
+                                            OutlinedButton(
+                                                onClick = { viewModel.redetectActiveSpaceMode(onOpenSpaceWebView) }
+                                            ) {
+                                                Text(stringResource(R.string.spaces_action_redetect))
+                                            }
+                                        } else {
+                                            FilledTonalButton(onClick = viewModel::retrySpaceLastTurn) {
+                                                Text(stringResource(R.string.action_retry))
+                                            }
+                                            OutlinedButton(
+                                                onClick = { viewModel.switchActiveSpaceToWebView(onOpenSpaceWebView) }
+                                            ) {
+                                                Text(stringResource(R.string.spaces_switch_to_webview))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1010,6 +1225,10 @@ fun ChatScreen(
                             onStop = viewModel::stopStreaming
                         )
 
+                        val showAttachControl = activeSpace == null || activeSpace.supportsAttachments
+                        val showSearchControl = activeSpace == null || activeSpace.supportsSearch
+                        val showThinkingControl = activeSpace == null || activeSpace.supportsThinking
+
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1017,61 +1236,63 @@ fun ChatScreen(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box {
-                                if (isUncensored) {
-                                    Surface(
-                                        shape = RoundedCornerShape(8.dp),
-                                        color = DarkwebSurfaceLow,
-                                        border = BorderStroke(1.dp, DarkwebBorder),
-                                        modifier = Modifier.size(48.dp)
-                                    ) {
+                            if (showAttachControl) {
+                                Box {
+                                    if (isUncensored) {
+                                        Surface(
+                                            shape = RoundedCornerShape(8.dp),
+                                            color = DarkwebSurfaceLow,
+                                            border = BorderStroke(1.dp, DarkwebBorder),
+                                            modifier = Modifier.size(48.dp)
+                                        ) {
+                                            IconButton(
+                                                onClick = { attachMenuExpanded = true },
+                                                enabled = !state.isStreaming && canSend
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.AttachFile,
+                                                    contentDescription = stringResource(R.string.chat_attach_file),
+                                                    tint = DarkwebTextMuted,
+                                                    modifier = Modifier.size(19.dp)
+                                                )
+                                            }
+                                        }
+                                    } else {
                                         IconButton(
                                             onClick = { attachMenuExpanded = true },
-                                            enabled = !state.isStreaming && canSend
+                                            enabled = !state.isStreaming && canSend,
+                                            modifier = Modifier.size(48.dp)
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Rounded.AttachFile,
                                                 contentDescription = stringResource(R.string.chat_attach_file),
-                                                tint = DarkwebTextMuted,
-                                                modifier = Modifier.size(19.dp)
+                                                modifier = Modifier.size(20.dp)
                                             )
                                         }
                                     }
-                                } else {
-                                    IconButton(
-                                        onClick = { attachMenuExpanded = true },
-                                        enabled = !state.isStreaming && canSend,
-                                        modifier = Modifier.size(48.dp)
+                                    DropdownMenu(
+                                        expanded = attachMenuExpanded,
+                                        onDismissRequest = { attachMenuExpanded = false }
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AttachFile,
-                                            contentDescription = stringResource(R.string.chat_attach_file),
-                                            modifier = Modifier.size(20.dp)
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.chat_attach_photos)) },
+                                            leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
+                                            onClick = {
+                                                attachMenuExpanded = false
+                                                imagePickerLauncher.launch(
+                                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                                )
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.chat_attach_files)) },
+                                            leadingIcon = { Icon(Icons.AutoMirrored.Rounded.InsertDriveFile, contentDescription = null) },
+                                            onClick = {
+                                                attachMenuExpanded = false
+                                                filePickerLauncher.launch(arrayOf("*/*"))
+                                            }
                                         )
                                     }
-                                }
-                                DropdownMenu(
-                                    expanded = attachMenuExpanded,
-                                    onDismissRequest = { attachMenuExpanded = false }
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.chat_attach_photos)) },
-                                        leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
-                                        onClick = {
-                                            attachMenuExpanded = false
-                                            imagePickerLauncher.launch(
-                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                            )
-                                        }
-                                    )
-                                    DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.chat_attach_files)) },
-                                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.InsertDriveFile, contentDescription = null) },
-                                        onClick = {
-                                            attachMenuExpanded = false
-                                            filePickerLauncher.launch(arrayOf("*/*"))
-                                        }
-                                    )
                                 }
                             }
 
@@ -1136,30 +1357,34 @@ fun ChatScreen(
                                 }
                             }
 
-                            ChatModeToggleChip(
-                                icon = Icons.Rounded.Public,
-                                label = stringResource(R.string.chat_toggle_search),
-                                selected = state.chatWebSearchEnabled,
-                                isUncensored = isUncensored,
-                                enabled = !state.isStreaming,
-                                onClick = viewModel::toggleChatWebSearch
-                            )
+                            if (showSearchControl) {
+                                ChatModeToggleChip(
+                                    icon = Icons.Rounded.Public,
+                                    label = stringResource(R.string.chat_toggle_search),
+                                    selected = state.chatWebSearchEnabled,
+                                    isUncensored = isUncensored,
+                                    enabled = !state.isStreaming,
+                                    onClick = viewModel::toggleChatWebSearch
+                                )
+                            }
 
-                            ChatModeToggleChip(
-                                icon = Icons.Rounded.Psychology,
-                                label = stringResource(R.string.chat_toggle_thinking),
-                                selected = state.chatThinkingEnabled,
-                                isUncensored = isUncensored,
-                                enabled = !state.isStreaming,
-                                onClick = viewModel::toggleChatThinking
-                            )
+                            if (showThinkingControl) {
+                                ChatModeToggleChip(
+                                    icon = Icons.Rounded.Psychology,
+                                    label = stringResource(R.string.chat_toggle_thinking),
+                                    selected = state.chatThinkingEnabled,
+                                    isUncensored = isUncensored,
+                                    enabled = !state.isStreaming,
+                                    onClick = viewModel::toggleChatThinking
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     ) { innerPadding ->
-        if (!isUncensored && state.providers.isEmpty()) {
+        if (!isUncensored && state.providers.isEmpty() && activeSpace == null) {
             val quickPresets = listOf(
                 ProviderPreset.OPENROUTER,
                 ProviderPreset.GROQ,
@@ -1332,6 +1557,44 @@ fun ChatScreen(
                                     ),
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = DarkwebTextPrimary,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
+                    } else if (activeSpace != null) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                modifier = Modifier.size(64.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Image(
+                                        painter = painterResource(R.drawable.ic_brand_huggingface),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(36.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = activeSpace.name,
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    textDirection = TextDirection.Content
+                                ),
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            SpaceModeBadge(mode = activeSpace.effectiveMode)
+                            if (activeSpace.description.isNotBlank() && activeSpace.description != activeSpace.name) {
+                                Text(
+                                    text = activeSpace.description,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        textDirection = TextDirection.Content
+                                    ),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     textAlign = TextAlign.Center
                                 )
                             }
@@ -1584,6 +1847,18 @@ fun ChatScreen(
                     fallbackEnabled = fallbackEnabled,
                     priority = priority
                 )
+            }
+        )
+    }
+
+    if (showSpaceKeyDialog && activeSpace != null) {
+        SpacePerSpaceKeyDialog(
+            spaceName = activeSpace.name,
+            hasExistingKey = activeSpace.hasApiKey,
+            onDismiss = { showSpaceKeyDialog = false },
+            onSave = { token ->
+                viewModel.savePerSpaceToken(activeSpace.id, token)
+                showSpaceKeyDialog = false
             }
         )
     }
