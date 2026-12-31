@@ -84,4 +84,15 @@ class SseStreamParserTest {
         assertEquals("processing", parsed.state)
         assertEquals(2, parsed.position)
     }
+
+    @Test
+    fun parsesOpenRouterUrlCitationAnnotationsAndTopLevelCitations() {
+        val line = """data: {"choices":[{"delta":{"content":"Answer","annotations":[{"type":"url_citation","url_citation":{"url":"https://openrouter.ai/docs","title":"OpenRouter Docs"}}]}}],"citations":["https://openrouter.ai/docs/","https://kotlinlang.org"]}"""
+        val parsed = SseStreamParser.parseLine(line) as SseParsedEvent.Delta
+        assertEquals("Answer", parsed.content)
+        assertEquals(2, parsed.urlCitations.size)
+        assertEquals("OpenRouter Docs", parsed.urlCitations[0].title)
+        assertEquals("https://openrouter.ai/docs", parsed.urlCitations[0].url)
+        assertEquals("https://kotlinlang.org", parsed.urlCitations[1].url)
+    }
 }

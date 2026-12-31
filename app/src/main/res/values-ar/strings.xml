@@ -531,6 +531,9 @@
     <string name="search_challenge_fallback_btn">استخدام DuckDuckGo</string>
     <string name="chat_sources_label">المصادر</string>
     <string name="chat_sources_via_ddg">عبر DuckDuckGo</string>
+    <string name="chat_sources_via_wikipedia">عبر ويكيبيديا</string>
+    <string name="chat_sources_via_news">عبر الأخبار</string>
+    <string name="chat_sources_via_web">عبر بحث الويب</string>
 
     <string name="settings_cat_providers">المزوّدون والنماذج</string>
     <string name="settings_cat_providers_empty">أضف مزوّد ذكاء اصطناعي لبدء الدردشة</string>
@@ -725,7 +728,7 @@
     <!-- Task 4: Native Google Search Grounding for Gemini -->
     <string name="gemini_grounding_active_note">بحث Google المدمج لـ Gemini مفعّل · قد تُحتسب رسوم البحث على مفتاح Gemini API الخاص بك.</string>
     <string name="gemini_grounding_failed_title">تعذر استخدام بحث Google المدمج لـ Gemini</string>
-    <string name="gemini_grounding_retry_webview">إعادة المحاولة عبر بحث WebView</string>
+    <string name="gemini_grounding_retry_webview">إعادة المحاولة عبر بحث DuckDuckGo</string>
     <string name="gemini_grounding_billing_settings_title">بحث Google المدمج (Grounding) لـ Gemini</string>
-    <string name="gemini_grounding_billing_settings_body">عند تفعيل البحث مع نموذج متصل مباشرةً بـ Google Gemini API، يستخدم Aivo أداة Grounding with Google Search المدمجة بدلاً من بحث WebView. قد تُحتسب عمليات البحث على مفتاح Gemini API وفق تسعير Google. لا يتم حفظ روابط البحث أو اقتراحات بحث Google على الجهاز، وتُحفظ نصوص الردود المدعومة بالبحث في سجل المحادثة لمدة أقصاها سنتان فقط.</string>
+    <string name="gemini_grounding_billing_settings_body">عند تفعيل البحث مع نموذج متصل مباشرةً بـ Google Gemini API، يستخدم Aivo أداة Grounding with Google Search المدمجة. أما النماذج الأخرى (مثل OpenRouter) فتستخدم بحث DuckDuckGo مع بدائل تلقائية من ويكيبيديا والأخبار بدون كابتشا Google. قد تُحتسب عمليات بحث Gemini على مفتاح API الخاص بك وفق تسعير Google، ولا يتم حفظ روابط البحث أو اقتراحات بحث Google على الجهاز، وتُحفظ نصوص الردود المدعومة بالبحث في سجل المحادثة لمدة أقصاها سنتان فقط.</string>
 </resources>

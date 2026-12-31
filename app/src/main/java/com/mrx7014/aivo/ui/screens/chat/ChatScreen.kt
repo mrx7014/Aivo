@@ -184,6 +184,9 @@ import com.mrx7014.aivo.domain.model.SpaceErrorKind
 import com.mrx7014.aivo.domain.model.TermuxProposal
 import com.mrx7014.aivo.domain.model.ToolCallRecord
 import com.mrx7014.aivo.tools.DuckDuckGoSearchProvider
+import com.mrx7014.aivo.tools.NewsRssSearchProvider
+import com.mrx7014.aivo.tools.WebSearchTool
+import com.mrx7014.aivo.tools.WikipediaSearchProvider
 import com.mrx7014.aivo.tools.TermuxCommandPolicy
 import com.mrx7014.aivo.tools.TermuxLaunchResult
 import com.mrx7014.aivo.ui.components.ActivityBottomSheet
@@ -2992,8 +2995,15 @@ private fun SearchSourcesStrip(
     isUncensored: Boolean
 ) {
     val uriHandler = LocalUriHandler.current
-    val viaDuckDuckGo = remember(sources) {
-        sources.any { it.providerTag.equals(DuckDuckGoSearchProvider.VIA_DUCKDUCKGO, ignoreCase = true) }
+    val providerBadgeRes = remember(sources) {
+        val tag = sources.firstNotNullOfOrNull { it.providerTag.takeIf { t -> t.isNotBlank() } }
+        when {
+            tag.equals(DuckDuckGoSearchProvider.VIA_DUCKDUCKGO, ignoreCase = true) -> R.string.chat_sources_via_ddg
+            tag.equals(WikipediaSearchProvider.VIA_WIKIPEDIA, ignoreCase = true) -> R.string.chat_sources_via_wikipedia
+            tag.equals(NewsRssSearchProvider.VIA_NEWS, ignoreCase = true) -> R.string.chat_sources_via_news
+            tag.equals(WebSearchTool.VIA_WEB_SEARCH, ignoreCase = true) -> R.string.chat_sources_via_web
+            else -> null
+        }
     }
     Column(
         modifier = Modifier
@@ -3017,13 +3027,13 @@ private fun SearchSourcesStrip(
                 fontWeight = FontWeight.SemiBold,
                 color = if (isUncensored) DarkwebTextPrimary else MaterialTheme.colorScheme.onSurfaceVariant
             )
-            if (viaDuckDuckGo) {
+            if (providerBadgeRes != null) {
                 Surface(
                     shape = RoundedCornerShape(6.dp),
                     color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.secondaryContainer
                 ) {
                     Text(
-                        text = stringResource(R.string.chat_sources_via_ddg),
+                        text = stringResource(providerBadgeRes),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)

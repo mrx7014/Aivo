@@ -1,6 +1,8 @@
 package com.mrx7014.aivo.data.remote
 
+import com.mrx7014.aivo.domain.model.SearchSource
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
@@ -27,6 +29,7 @@ sealed interface SseParsedEvent {
         val content: String? = null,
         val reasoning: String? = null,
         val toolCallDeltas: List<ParsedToolCallDelta> = emptyList(),
+        val urlCitations: List<SearchSource> = emptyList(),
         val finishReason: String? = null,
         val usage: ParsedUsage? = null
     ) : SseParsedEvent
@@ -216,13 +219,60 @@ object SseStreamParser {
             )
         }
 
+        val citations = parseCitations(root, container)
+
         return SseParsedEvent.Delta(
             content = content,
             reasoning = reasoning,
             toolCallDeltas = toolDeltas,
+            urlCitations = citations,
             finishReason = finishReason,
             usage = usage
         )
+    }
+
+    private fun parseCitations(root: JsonObject, container: JsonObject): List<SearchSource> {
+        val out = mutableListOf<SearchSource>()
+        val seen = LinkedHashSet<String>()
+
+        fun addUrl(url: String?, title: String?) {
+            val cleanUrl = url?.trim().orEmpty()
+            if (!cleanUrl.startsWith("http://", ignoreCase = true) && !cleanUrl.startsWith("https://", ignoreCase = true)) {
+                return
+            }
+            if (!seen.add(cleanUrl.trimEnd('/').lowercase())) return
+            out.add(
+                SearchSource(
+                    title = title?.trim().takeIf { !it.isNullOrBlank() } ?: cleanUrl,
+                    url = cleanUrl
+                )
+            )
+        }
+
+        // OpenRouter standardized format: delta/message.annotations[{type:"url_citation", url_citation:{url, title}}]
+        (container["annotations"] as? JsonArray)?.forEach { el ->
+            val obj = el as? JsonObject ?: return@forEach
+            val nested = obj["url_citation"] as? JsonObject
+            if (nested != null) {
+                addUrl(
+                    url = nested["url"]?.jsonPrimitive?.contentOrNull,
+                    title = nested["title"]?.jsonPrimitive?.contentOrNull
+                )
+            } else if (obj["type"]?.jsonPrimitive?.contentOrNull == "url_citation") {
+                addUrl(
+                    url = obj["url"]?.jsonPrimitive?.contentOrNull,
+                    title = obj["title"]?.jsonPrimitive?.contentOrNull
+                )
+            }
+        }
+
+        // Perplexity / compatible format: top-level citations: ["https://..."]
+        (root["citations"] as? JsonArray)?.forEach { el ->
+            val prim = el as? JsonPrimitive ?: return@forEach
+            addUrl(url = prim.contentOrNull, title = null)
+        }
+
+        return out
     }
 
     fun parseErrorMessage(body: String, httpCode: Int): String {

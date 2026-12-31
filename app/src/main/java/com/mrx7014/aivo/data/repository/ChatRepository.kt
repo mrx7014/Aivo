@@ -508,7 +508,7 @@ class ChatRepository @Inject constructor(
         if (enableWebSearch && latestUserText.isNotBlank()) {
             activityLog.record(
                 type = ActivityEventType.TOOL_CALL,
-                title = "Live Web Search (Google)",
+                title = "Live Web Search (DuckDuckGo)",
                 detail = "query=${latestUserText.take(180)}",
                 conversationId = conversationId
             )
@@ -689,6 +689,9 @@ class ChatRepository @Inject constructor(
                             }
                             is ChatStreamEvent.ToolCallsReady -> {
                                 pendingToolCalls = event.toolCalls
+                            }
+                            is ChatStreamEvent.Citations -> {
+                                collectedSearchSources.addAll(event.sources)
                             }
                             is ChatStreamEvent.Completed -> {
                                 lastLatencyMs = event.totalLatencyMs
@@ -1225,6 +1228,9 @@ class ChatRepository @Inject constructor(
                         )
                     }
                     is ChatStreamEvent.ToolCallsReady -> Unit
+                    is ChatStreamEvent.Citations -> {
+                        collectedSearchSources.addAll(event.sources)
+                    }
                     is ChatStreamEvent.Completed -> {
                         onQueueStatus(null)
                         lastLatencyMs = event.totalLatencyMs

@@ -531,6 +531,9 @@
     <string name="search_challenge_fallback_btn">Use DuckDuckGo</string>
     <string name="chat_sources_label">Sources</string>
     <string name="chat_sources_via_ddg">via DuckDuckGo</string>
+    <string name="chat_sources_via_wikipedia">via Wikipedia</string>
+    <string name="chat_sources_via_news">via News</string>
+    <string name="chat_sources_via_web">via Web Search</string>
 
     <string name="settings_cat_providers">Providers &amp; models</string>
     <string name="settings_cat_providers_empty">Add an AI provider to start chatting</string>
@@ -725,7 +728,7 @@
     <!-- Task 4: Native Google Search Grounding for Gemini -->
     <string name="gemini_grounding_active_note">Google Search Grounding active · Searches may be billed to your Gemini API key.</string>
     <string name="gemini_grounding_failed_title">Gemini Google Search grounding unavailable</string>
-    <string name="gemini_grounding_retry_webview">Retry with WebView search</string>
+    <string name="gemini_grounding_retry_webview">Retry with DuckDuckGo search</string>
     <string name="gemini_grounding_billing_settings_title">Gemini Grounding with Google Search</string>
-    <string name="gemini_grounding_billing_settings_body">When Search is enabled on a direct Google Gemini API model, Aivo uses Gemini\'s built-in Google Search grounding tool instead of WebView search. Grounded searches may be billed to your Gemini API key per Google\'s pricing. Grounding links and Search Suggestions are never stored on disk, and grounded reply text is retained in chat history for up to 2 years.</string>
+    <string name="gemini_grounding_billing_settings_body">When Search is enabled on a direct Google Gemini API model, Aivo uses Gemini\'s built-in Google Search grounding tool. Other models (such as OpenRouter) use DuckDuckGo search with automatic Wikipedia and News fallbacks. Grounded Gemini searches may be billed to your Gemini API key per Google\'s pricing. Grounding links and Search Suggestions are never stored on disk, and grounded reply text is retained in chat history for up to 2 years.</string>
 </resources>

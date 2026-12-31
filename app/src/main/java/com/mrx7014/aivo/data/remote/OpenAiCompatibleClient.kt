@@ -7,6 +7,7 @@ import com.mrx7014.aivo.data.remote.dto.ModelsListResponseDto
 import com.mrx7014.aivo.data.remote.dto.RemoteModelDto
 import com.mrx7014.aivo.data.remote.dto.UncensoredChatRequestDto
 import com.mrx7014.aivo.domain.model.HealthStatus
+import com.mrx7014.aivo.domain.model.SearchSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -47,6 +48,7 @@ sealed interface ChatStreamEvent {
     data class ContentDelta(val text: String) : ChatStreamEvent
     data class ReasoningDelta(val text: String) : ChatStreamEvent
     data class ToolCallsReady(val toolCalls: List<ToolCallAccumulator.AccumulatedToolCall>) : ChatStreamEvent
+    data class Citations(val sources: List<SearchSource>) : ChatStreamEvent
     data class Completed(
         val totalLatencyMs: Long,
         val finishReason: String?,
@@ -596,6 +598,9 @@ class OpenAiCompatibleClient @Inject constructor(
                                         if (split.visible.isNotEmpty()) trySend(ChatStreamEvent.ContentDelta(split.visible))
                                     }
                                     parsed.toolCallDeltas.forEach { toolAccumulator.append(it) }
+                                    if (parsed.urlCitations.isNotEmpty()) {
+                                        trySend(ChatStreamEvent.Citations(parsed.urlCitations))
+                                    }
                                     lastFinishReason = parsed.finishReason
                                     lastUsage = parsed.usage
                                 }
@@ -647,6 +652,9 @@ class OpenAiCompatibleClient @Inject constructor(
                                             if (split.visible.isNotEmpty()) trySend(ChatStreamEvent.ContentDelta(split.visible))
                                         }
                                         parsed.toolCallDeltas.forEach { toolAccumulator.append(it) }
+                                        if (parsed.urlCitations.isNotEmpty()) {
+                                            trySend(ChatStreamEvent.Citations(parsed.urlCitations))
+                                        }
                                         if (parsed.finishReason != null) lastFinishReason = parsed.finishReason
                                         if (parsed.usage != null) lastUsage = parsed.usage
                                     }
