@@ -4,6 +4,7 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.mrx7014.aivo.data.local.dao.ArenaVoteDao
 import com.mrx7014.aivo.data.local.dao.ConversationDao
 import com.mrx7014.aivo.data.local.dao.FavoriteModelDao
 import com.mrx7014.aivo.data.local.dao.FolderDao
@@ -12,6 +13,7 @@ import com.mrx7014.aivo.data.local.dao.MessageDao
 import com.mrx7014.aivo.data.local.dao.PersonaDao
 import com.mrx7014.aivo.data.local.dao.ProviderDao
 import com.mrx7014.aivo.data.local.dao.SpaceDao
+import com.mrx7014.aivo.data.local.entity.ArenaVoteEntity
 import com.mrx7014.aivo.data.local.entity.ConversationEntity
 import com.mrx7014.aivo.data.local.entity.FavoriteModelEntity
 import com.mrx7014.aivo.data.local.entity.FolderEntity
@@ -30,9 +32,10 @@ import com.mrx7014.aivo.data.local.entity.SpaceEntity
         FavoriteModelEntity::class,
         PersonaEntity::class,
         MemoryEntity::class,
-        SpaceEntity::class
+        SpaceEntity::class,
+        ArenaVoteEntity::class
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
 abstract class AivoDatabase : RoomDatabase() {
@@ -44,6 +47,7 @@ abstract class AivoDatabase : RoomDatabase() {
     abstract fun personaDao(): PersonaDao
     abstract fun memoryDao(): MemoryDao
     abstract fun spaceDao(): SpaceDao
+    abstract fun arenaVoteDao(): ArenaVoteDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -161,6 +165,33 @@ abstract class AivoDatabase : RoomDatabase() {
                 db.execSQL("CREATE INDEX IF NOT EXISTS `index_spaces_directUrl` ON `spaces` (`directUrl`)")
                 db.execSQL("ALTER TABLE conversations ADD COLUMN conversationType TEXT NOT NULL DEFAULT 'API'")
                 db.execSQL("ALTER TABLE conversations ADD COLUMN spaceId TEXT")
+            }
+        }
+
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `arena_votes` (
+                        `roundKey` TEXT NOT NULL,
+                        `leftProviderId` TEXT NOT NULL,
+                        `leftProviderName` TEXT NOT NULL,
+                        `leftModelId` TEXT NOT NULL,
+                        `rightProviderId` TEXT NOT NULL,
+                        `rightProviderName` TEXT NOT NULL,
+                        `rightModelId` TEXT NOT NULL,
+                        `choice` TEXT NOT NULL,
+                        `leftLatencyMs` INTEGER,
+                        `rightLatencyMs` INTEGER,
+                        `leftTokensPerSecond` REAL,
+                        `rightTokensPerSecond` REAL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`roundKey`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_arena_votes_createdAt` ON `arena_votes` (`createdAt`)")
             }
         }
     }

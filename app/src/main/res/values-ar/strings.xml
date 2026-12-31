@@ -698,4 +698,27 @@
     <string name="spaces_edit_dialog_title">تعديل المساحة</string>
     <string name="spaces_status_refreshed">تم تحديث معلومات المساحة</string>
     <string name="spaces_status_redetected">تم تحديث الوضع: %1$s</string>
+
+    <!-- Task 3: Arena Personal Ranking -->
+    <string name="arena_tab_compare">مقارنة</string>
+    <string name="arena_tab_my_ranking">ترتيبي</string>
+    <string name="arena_vote_question">أي رد كان أفضل؟</string>
+    <string name="arena_vote_subtitle">تقييمك الشخصي للجودة — منفصل تماماً عن السرعة.</string>
+    <string name="arena_vote_tie">تعادل</string>
+    <string name="arena_vote_both_bad">كلاهما سيئ</string>
+    <string name="arena_vote_skip">تخطي</string>
+    <string name="arena_vote_recorded_hint">تم حفظ صوتك — يمكنك النقر على خيار آخر لتغييره في أي وقت.</string>
+    <string name="arena_compare_full_replies">مقارنة الردين بالكامل</string>
+    <string name="arena_full_reply_sheet_title">مقارنة الردين بالكامل</string>
+    <string name="arena_ranking_empty_title">لا يوجد ترتيب شخصي بعد</string>
+    <string name="arena_ranking_empty_subtitle">قارن بين نموذجين وصوّت للرد الأفضل. تُحفظ أصواتك محلياً على جهازك لبناء ترتيب Elo خاص بك.</string>
+    <string name="arena_ranking_votes_summary">إجمالي %1$d صوت · محفوظ محلياً على الجهاز</string>
+    <string name="arena_ranking_elo_label">تقييم %1$d</string>
+    <string name="arena_ranking_not_enough_data">بيانات غير كافية</string>
+    <string name="arena_ranking_record_line">%1$d فوز · %2$d خسارة · %3$d تعادل · %4$d مقارنات</string>
+    <string name="arena_ranking_both_bad_suffix"> · %1$d كلاهما سيئ</string>
+    <string name="arena_ranking_speed_separate">السرعة (منفصلة): %1$s</string>
+    <string name="arena_ranking_reset_btn">إعادة ضبط الترتيب</string>
+    <string name="arena_ranking_reset_title">إعادة ضبط ترتيبك الشخصي؟</string>
+    <string name="arena_ranking_reset_body">سيؤدي هذا إلى حذف جميع أصوات الساحة المحفوظة (%1$d) نهائياً من هذا الجهاز ولا يمكن التراجع عنه.</string>
 </resources>

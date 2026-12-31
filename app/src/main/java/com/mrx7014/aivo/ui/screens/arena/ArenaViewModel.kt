@@ -3,11 +3,15 @@ package com.mrx7014.aivo.ui.screens.arena
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mrx7014.aivo.data.VerifiedFreeModels
+import com.mrx7014.aivo.data.local.dao.ArenaVoteDao
+import com.mrx7014.aivo.data.local.entity.ArenaVoteEntity
 import com.mrx7014.aivo.data.repository.ArenaStreamResult
 import com.mrx7014.aivo.data.repository.ChatRepository
 import com.mrx7014.aivo.data.repository.ProviderRepository
+import com.mrx7014.aivo.data.repository.SpaceRepository
 import com.mrx7014.aivo.domain.model.ProviderConfig
 import com.mrx7014.aivo.domain.model.ProviderPreset
+import com.mrx7014.aivo.domain.model.SpaceConfig
 import com.mrx7014.aivo.ui.components.FriendlyModelName
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -16,8 +20,10 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
 data class ArenaModelOption(
@@ -31,6 +37,7 @@ data class ArenaSideState(
     val providerName: String = "",
     val providerPreset: ProviderPreset = ProviderPreset.OPENROUTER,
     val modelId: String = "",
+    val isSpace: Boolean = false,
     val content: String = "",
     val reasoning: String? = null,
     val latencyMs: Long = 0L,
@@ -42,18 +49,36 @@ data class ArenaSideState(
 
 data class ArenaUiState(
     val providers: List<ProviderConfig> = emptyList(),
+    val openAiSpaces: List<SpaceConfig> = emptyList(),
     val left: ArenaSideState = ArenaSideState(),
     val right: ArenaSideState = ArenaSideState(),
     val promptInput: String = "",
     val lastPrompt: String = "",
     val isRunning: Boolean = false,
+    val wasStopped: Boolean = false,
     val runId: Int = 0,
-    val speedVerdict: ArenaSpeedVerdict = ArenaSpeedVerdict()
-)
+    val roundKey: String = "",
+    val roundCreatedAt: Long = 0L,
+    val currentRoundVote: ArenaVoteChoice? = null,
+    val currentRoundSkipped: Boolean = false,
+    val speedVerdict: ArenaSpeedVerdict = ArenaSpeedVerdict(),
+    val totalVotesCount: Int = 0,
+    val rankedModels: List<ArenaRankedModel> = emptyList()
+) {
+    val hasAnyBackend: Boolean
+        get() = providers.isNotEmpty() || openAiSpaces.isNotEmpty()
+
+    val canVoteCurrentRound: Boolean
+        get() = !isRunning && !wasStopped && runId > 0 && roundKey.isNotBlank() &&
+            !left.isError && !right.isError &&
+            left.content.isNotBlank() && right.content.isNotBlank()
+}
 
 @HiltViewModel
 class ArenaViewModel @Inject constructor(
     private val providerRepository: ProviderRepository,
+    private val spaceRepository: SpaceRepository,
+    private val arenaVoteDao: ArenaVoteDao,
     private val chatRepository: ChatRepository
 ) : ViewModel() {
 
@@ -64,56 +89,103 @@ class ArenaViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            providerRepository.observeProviders().collect { enabled ->
+            combine(
+                providerRepository.observeProviders(),
+                spaceRepository.observeOpenAiSpaces()
+            ) { enabledProviders, openAiSpaces ->
+                enabledProviders to openAiSpaces
+            }.collect { (enabled, spaces) ->
                 _uiState.update { current ->
-                    val leftInit = if (current.left.providerId.isBlank() && enabled.isNotEmpty()) {
-                        val p = enabled.first()
-                        val modelId = current.left.modelId.ifBlank {
-                            p.defaultModel.ifBlank { p.preset.suggestedDefaultModel }
+                    val leftInit = if (current.left.providerId.isBlank()) {
+                        when {
+                            enabled.isNotEmpty() -> {
+                                val p = enabled.first()
+                                val modelId = current.left.modelId.ifBlank {
+                                    p.defaultModel.ifBlank { p.preset.suggestedDefaultModel }
+                                }
+                                current.left.copy(
+                                    providerId = p.id,
+                                    providerName = p.name,
+                                    providerPreset = p.preset,
+                                    modelId = modelId,
+                                    isSpace = false
+                                )
+                            }
+                            spaces.isNotEmpty() -> spaceToSideState(spaces.first(), current.left)
+                            else -> current.left
                         }
-                        current.left.copy(
-                            providerId = p.id,
-                            providerName = p.name,
-                            providerPreset = p.preset,
-                            modelId = modelId
-                        )
                     } else {
                         current.left
                     }
 
-                    val rightInit = if (current.right.providerId.isBlank() && enabled.isNotEmpty()) {
-                        val p = enabled.getOrElse(1) { enabled.first() }
-                        val defaultCandidate = p.defaultModel.ifBlank { p.preset.suggestedDefaultModel }
-                        // Always default to TWO DIFFERENT models when possible
-                        val distinctModel = if (
-                            current.right.modelId.isNotBlank() &&
-                            !current.right.modelId.equals(leftInit.modelId, ignoreCase = true)
-                        ) {
-                            current.right.modelId
-                        } else if (!defaultCandidate.equals(leftInit.modelId, ignoreCase = true) && defaultCandidate.isNotBlank()) {
-                            defaultCandidate
-                        } else {
-                            pickDistinctModelForProvider(p, excludeModelId = leftInit.modelId)
+                    val rightInit = if (current.right.providerId.isBlank()) {
+                        when {
+                            enabled.isNotEmpty() -> {
+                                val p = enabled.getOrElse(1) { enabled.first() }
+                                val defaultCandidate = p.defaultModel.ifBlank { p.preset.suggestedDefaultModel }
+                                // Always default to TWO DIFFERENT models when possible
+                                val distinctModel = if (
+                                    current.right.modelId.isNotBlank() &&
+                                    !current.right.modelId.equals(leftInit.modelId, ignoreCase = true)
+                                ) {
+                                    current.right.modelId
+                                } else if (!defaultCandidate.equals(leftInit.modelId, ignoreCase = true) && defaultCandidate.isNotBlank()) {
+                                    defaultCandidate
+                                } else {
+                                    pickDistinctModelForProvider(p, excludeModelId = leftInit.modelId)
+                                }
+                                current.right.copy(
+                                    providerId = p.id,
+                                    providerName = p.name,
+                                    providerPreset = p.preset,
+                                    modelId = distinctModel,
+                                    isSpace = false
+                                )
+                            }
+                            spaces.isNotEmpty() -> {
+                                val s = spaces.getOrElse(1) { spaces.first() }
+                                spaceToSideState(s, current.right)
+                            }
+                            else -> current.right
                         }
-                        current.right.copy(
-                            providerId = p.id,
-                            providerName = p.name,
-                            providerPreset = p.preset,
-                            modelId = distinctModel
-                        )
                     } else {
                         current.right
                     }
 
                     current.copy(
                         providers = enabled,
+                        openAiSpaces = spaces,
                         left = leftInit,
                         right = rightInit
                     )
                 }
             }
         }
+
+        viewModelScope.launch {
+            arenaVoteDao.observeAllOrdered().collect { entities ->
+                val records = entities.mapNotNull { it.toRecord() }
+                val ranking = ArenaRankingEngine.computeRanking(records)
+                _uiState.update { current ->
+                    val currentVote = records.firstOrNull { it.roundKey == current.roundKey }?.choice
+                    current.copy(
+                        totalVotesCount = records.size,
+                        rankedModels = ranking,
+                        currentRoundVote = currentVote
+                    )
+                }
+            }
+        }
     }
+
+    private fun spaceToSideState(space: SpaceConfig, base: ArenaSideState): ArenaSideState =
+        base.copy(
+            providerId = "${ChatRepository.SPACE_PROVIDER_PREFIX}${space.id}",
+            providerName = space.name,
+            providerPreset = ProviderPreset.HUGGINGFACE,
+            modelId = space.openaiModelId?.takeIf { it.isNotBlank() } ?: space.name,
+            isSpace = true
+        )
 
     fun modelOptionsForProvider(provider: ProviderConfig?): List<ArenaModelOption> {
         if (provider == null) return emptyList()
@@ -146,7 +218,6 @@ class ArenaViewModel @Inject constructor(
         val matchingVerified = VerifiedFreeModels.ALL.filter { it.providerPreset == provider.preset }
         matchingVerified.forEach { m -> addOption(m.id, m.displayName, m.providerPreset) }
 
-        // For OpenRouter or Custom, also offer other popular models so picker is always rich
         if (provider.preset == ProviderPreset.OPENROUTER || provider.preset == ProviderPreset.CUSTOM) {
             VerifiedFreeModels.ALL.forEach { m -> addOption(m.id, m.displayName, m.providerPreset) }
         }
@@ -172,7 +243,8 @@ class ArenaViewModel @Inject constructor(
                     providerId = matchingProvider.id,
                     providerName = matchingProvider.name,
                     providerPreset = matchingProvider.preset,
-                    modelId = modelId
+                    modelId = modelId,
+                    isSpace = false
                 )
             } else {
                 current.left.copy(modelId = modelId)
@@ -202,10 +274,15 @@ class ArenaViewModel @Inject constructor(
                     providerId = provider.id,
                     providerName = provider.name,
                     providerPreset = provider.preset,
-                    modelId = modelId
+                    modelId = modelId,
+                    isSpace = false
                 )
             )
         }
+    }
+
+    fun selectLeftSpace(space: SpaceConfig) {
+        _uiState.update { it.copy(left = spaceToSideState(space, it.left)) }
     }
 
     fun updateLeftModelId(modelId: String) {
@@ -224,10 +301,15 @@ class ArenaViewModel @Inject constructor(
                     providerId = provider.id,
                     providerName = provider.name,
                     providerPreset = provider.preset,
-                    modelId = resolved
+                    modelId = resolved,
+                    isSpace = false
                 )
             )
         }
+    }
+
+    fun selectRightSpace(space: SpaceConfig) {
+        _uiState.update { it.copy(right = spaceToSideState(space, it.right)) }
     }
 
     fun updateRightModelId(modelId: String) {
@@ -241,11 +323,18 @@ class ArenaViewModel @Inject constructor(
 
         compareJob?.cancel()
         val nextRunId = state.runId + 1
+        val newRoundKey = UUID.randomUUID().toString()
+        val now = System.currentTimeMillis()
         _uiState.update {
             it.copy(
                 lastPrompt = prompt,
                 isRunning = true,
+                wasStopped = false,
                 runId = nextRunId,
+                roundKey = newRoundKey,
+                roundCreatedAt = now,
+                currentRoundVote = null,
+                currentRoundSkipped = false,
                 speedVerdict = ArenaSpeedVerdict(),
                 left = it.left.copy(
                     content = "",
@@ -310,10 +399,63 @@ class ArenaViewModel @Inject constructor(
         _uiState.update {
             it.copy(
                 isRunning = false,
+                wasStopped = true,
                 speedVerdict = ArenaSpeedVerdict(),
                 left = it.left.copy(isStreaming = false),
                 right = it.right.copy(isStreaming = false)
             )
+        }
+    }
+
+    /**
+     * Records or updates the user's quality vote for the current completed round.
+     * Strictly one vote per round (`roundKey` primary key); tapping a different choice updates it.
+     */
+    fun castVote(choice: ArenaVoteChoice) {
+        val state = _uiState.value
+        if (!state.canVoteCurrentRound) return
+
+        val now = System.currentTimeMillis()
+        val createdAt = state.roundCreatedAt.takeIf { it > 0L } ?: now
+        val entity = ArenaVoteEntity(
+            roundKey = state.roundKey,
+            leftProviderId = state.left.providerId,
+            leftProviderName = state.left.providerName,
+            leftModelId = state.left.modelId,
+            rightProviderId = state.right.providerId,
+            rightProviderName = state.right.providerName,
+            rightModelId = state.right.modelId,
+            choice = choice.name,
+            leftLatencyMs = state.left.latencyMs.takeIf { it > 0L },
+            rightLatencyMs = state.right.latencyMs.takeIf { it > 0L },
+            leftTokensPerSecond = state.left.tokensPerSecond,
+            rightTokensPerSecond = state.right.tokensPerSecond,
+            createdAt = createdAt,
+            updatedAt = now
+        )
+        _uiState.update { it.copy(currentRoundVote = choice, currentRoundSkipped = false) }
+        viewModelScope.launch {
+            arenaVoteDao.upsert(entity)
+        }
+    }
+
+    /**
+     * Skips voting for the current round. Skips are never persisted and do not affect Elo.
+     */
+    fun skipVote() {
+        val roundKey = _uiState.value.roundKey
+        _uiState.update { it.copy(currentRoundVote = null, currentRoundSkipped = true) }
+        if (roundKey.isNotBlank()) {
+            viewModelScope.launch {
+                arenaVoteDao.deleteByRoundKey(roundKey)
+            }
+        }
+    }
+
+    fun resetRanking() {
+        viewModelScope.launch {
+            arenaVoteDao.deleteAll()
+            _uiState.update { it.copy(currentRoundVote = null) }
         }
     }
 
@@ -356,5 +498,25 @@ class ArenaViewModel @Inject constructor(
             if (isLeft) current.copy(left = updater(current.left))
             else current.copy(right = updater(current.right))
         }
+    }
+
+    private fun ArenaVoteEntity.toRecord(): ArenaVoteRecord? {
+        val parsedChoice = runCatching { ArenaVoteChoice.valueOf(choice) }.getOrNull() ?: return null
+        return ArenaVoteRecord(
+            roundKey = roundKey,
+            leftProviderId = leftProviderId,
+            leftProviderName = leftProviderName,
+            leftModelId = leftModelId,
+            rightProviderId = rightProviderId,
+            rightProviderName = rightProviderName,
+            rightModelId = rightModelId,
+            choice = parsedChoice,
+            leftLatencyMs = leftLatencyMs,
+            rightLatencyMs = rightLatencyMs,
+            leftTokensPerSecond = leftTokensPerSecond,
+            rightTokensPerSecond = rightTokensPerSecond,
+            createdAt = createdAt,
+            updatedAt = updatedAt
+        )
     }
 }

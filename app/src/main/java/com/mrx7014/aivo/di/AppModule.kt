@@ -8,6 +8,7 @@ import androidx.room.Room
 import com.mrx7014.aivo.core.crypto.AndroidKeystoreCipher
 import com.mrx7014.aivo.core.crypto.SecretCipher
 import com.mrx7014.aivo.data.local.AivoDatabase
+import com.mrx7014.aivo.data.local.dao.ArenaVoteDao
 import com.mrx7014.aivo.data.local.dao.ConversationDao
 import com.mrx7014.aivo.data.local.dao.FavoriteModelDao
 import com.mrx7014.aivo.data.local.dao.FolderDao
@@ -74,7 +75,8 @@ object AppModule {
                 AivoDatabase.MIGRATION_2_3,
                 AivoDatabase.MIGRATION_3_4,
                 AivoDatabase.MIGRATION_4_5,
-                AivoDatabase.MIGRATION_5_6
+                AivoDatabase.MIGRATION_5_6,
+                AivoDatabase.MIGRATION_6_7
             )
             .build()
 
@@ -101,4 +103,7 @@ object AppModule {
 
     @Provides
     fun provideSpaceDao(db: AivoDatabase): SpaceDao = db.spaceDao()
+
+    @Provides
+    fun provideArenaVoteDao(db: AivoDatabase): ArenaVoteDao = db.arenaVoteDao()
 }

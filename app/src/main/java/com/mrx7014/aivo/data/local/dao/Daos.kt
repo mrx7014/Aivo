@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Update
+import com.mrx7014.aivo.data.local.entity.ArenaVoteEntity
 import com.mrx7014.aivo.data.local.entity.ConversationEntity
 import com.mrx7014.aivo.data.local.entity.FavoriteModelEntity
 import com.mrx7014.aivo.data.local.entity.FolderEntity
@@ -323,4 +324,22 @@ interface SpaceDao {
 
     @Query("DELETE FROM spaces WHERE id = :id")
     suspend fun deleteById(id: String)
+}
+
+@Dao
+interface ArenaVoteDao {
+    @Query("SELECT * FROM arena_votes ORDER BY createdAt ASC, roundKey ASC")
+    fun observeAllOrdered(): Flow<List<ArenaVoteEntity>>
+
+    @Query("SELECT * FROM arena_votes ORDER BY createdAt ASC, roundKey ASC")
+    suspend fun getAllOrdered(): List<ArenaVoteEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsert(vote: ArenaVoteEntity)
+
+    @Query("DELETE FROM arena_votes WHERE roundKey = :roundKey")
+    suspend fun deleteByRoundKey(roundKey: String)
+
+    @Query("DELETE FROM arena_votes")
+    suspend fun deleteAll()
 }

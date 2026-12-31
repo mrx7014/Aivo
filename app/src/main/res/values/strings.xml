@@ -698,4 +698,27 @@
     <string name="spaces_edit_dialog_title">Edit Space</string>
     <string name="spaces_status_refreshed">Space info updated</string>
     <string name="spaces_status_redetected">Mode updated: %1$s</string>
+
+    <!-- Task 3: Arena Personal Ranking -->
+    <string name="arena_tab_compare">Compare</string>
+    <string name="arena_tab_my_ranking">My ranking</string>
+    <string name="arena_vote_question">Which reply is better?</string>
+    <string name="arena_vote_subtitle">Your private quality rating — separate from speed.</string>
+    <string name="arena_vote_tie">Tie</string>
+    <string name="arena_vote_both_bad">Both bad</string>
+    <string name="arena_vote_skip">Skip</string>
+    <string name="arena_vote_recorded_hint">Vote saved — tap another choice anytime to change it.</string>
+    <string name="arena_compare_full_replies">Compare full replies</string>
+    <string name="arena_full_reply_sheet_title">Compare full replies</string>
+    <string name="arena_ranking_empty_title">No personal rankings yet</string>
+    <string name="arena_ranking_empty_subtitle">Compare two models and vote on which reply you prefer. Votes stay on this device and build your own Elo ranking.</string>
+    <string name="arena_ranking_votes_summary">%1$d total votes · Stored locally on device</string>
+    <string name="arena_ranking_elo_label">Elo %1$d</string>
+    <string name="arena_ranking_not_enough_data">Not enough data</string>
+    <string name="arena_ranking_record_line">%1$dW · %2$dL · %3$dT · %4$d comparisons</string>
+    <string name="arena_ranking_both_bad_suffix"> · %1$d both bad</string>
+    <string name="arena_ranking_speed_separate">Speed (separate): %1$s</string>
+    <string name="arena_ranking_reset_btn">Reset ranking</string>
+    <string name="arena_ranking_reset_title">Reset personal ranking?</string>
+    <string name="arena_ranking_reset_body">This permanently deletes all %1$d saved Arena votes on this device. This cannot be undone.</string>
 </resources>

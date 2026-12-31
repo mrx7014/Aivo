@@ -2,11 +2,13 @@ package com.mrx7014.aivo.core.backup
 
 import com.mrx7014.aivo.core.preferences.AppPreferences
 import com.mrx7014.aivo.core.preferences.PromptTemplate
+import com.mrx7014.aivo.data.local.dao.ArenaVoteDao
 import com.mrx7014.aivo.data.local.dao.ConversationDao
 import com.mrx7014.aivo.data.local.dao.FolderDao
 import com.mrx7014.aivo.data.local.dao.MemoryDao
 import com.mrx7014.aivo.data.local.dao.MessageDao
 import com.mrx7014.aivo.data.local.dao.SpaceDao
+import com.mrx7014.aivo.data.local.entity.ArenaVoteEntity
 import com.mrx7014.aivo.data.local.entity.ConversationEntity
 import com.mrx7014.aivo.data.local.entity.FolderEntity
 import com.mrx7014.aivo.data.local.entity.MemoryEntity
@@ -59,6 +61,24 @@ data class BackupSpaceDto(
     val supportsSearch: Boolean = false,
     val createdAt: Long,
     val lastCheckedAt: Long? = null
+)
+
+@Serializable
+data class BackupArenaVoteDto(
+    val roundKey: String,
+    val leftProviderId: String,
+    val leftProviderName: String,
+    val leftModelId: String,
+    val rightProviderId: String,
+    val rightProviderName: String,
+    val rightModelId: String,
+    val choice: String,
+    val leftLatencyMs: Long? = null,
+    val rightLatencyMs: Long? = null,
+    val leftTokensPerSecond: Float? = null,
+    val rightTokensPerSecond: Float? = null,
+    val createdAt: Long,
+    val updatedAt: Long
 )
 
 @Serializable
@@ -117,10 +137,11 @@ data class BackupMemoryDto(
 
 @Serializable
 data class AivoBackupPayload(
-    val formatVersion: Int = 2,
+    val formatVersion: Int = 3,
     val exportedAt: Long = System.currentTimeMillis(),
     val folders: List<BackupFolderDto> = emptyList(),
     val spaces: List<BackupSpaceDto> = emptyList(),
+    val arenaVotes: List<BackupArenaVoteDto> = emptyList(),
     val conversations: List<BackupConversationDto> = emptyList(),
     val messages: List<BackupMessageDto> = emptyList(),
     val memories: List<BackupMemoryDto> = emptyList(),
@@ -133,7 +154,8 @@ data class BackupImportSummary(
     val messagesCount: Int,
     val memoriesCount: Int,
     val templatesCount: Int,
-    val spacesCount: Int = 0
+    val spacesCount: Int = 0,
+    val arenaVotesCount: Int = 0
 )
 
 /**
@@ -211,6 +233,7 @@ class EncryptedBackupManager @Inject constructor(
     private val messageDao: MessageDao,
     private val memoryDao: MemoryDao,
     private val spaceDao: SpaceDao,
+    private val arenaVoteDao: ArenaVoteDao,
     private val preferences: AppPreferences,
     private val json: Json
 ) {
@@ -241,6 +264,24 @@ class EncryptedBackupManager @Inject constructor(
                     supportsSearch = s.supportsSearch,
                     createdAt = s.createdAt,
                     lastCheckedAt = s.lastCheckedAt
+                )
+            }
+            val arenaVotes = arenaVoteDao.getAllOrdered().map { v ->
+                BackupArenaVoteDto(
+                    roundKey = v.roundKey,
+                    leftProviderId = v.leftProviderId,
+                    leftProviderName = v.leftProviderName,
+                    leftModelId = v.leftModelId,
+                    rightProviderId = v.rightProviderId,
+                    rightProviderName = v.rightProviderName,
+                    rightModelId = v.rightModelId,
+                    choice = v.choice,
+                    leftLatencyMs = v.leftLatencyMs,
+                    rightLatencyMs = v.rightLatencyMs,
+                    leftTokensPerSecond = v.leftTokensPerSecond,
+                    rightTokensPerSecond = v.rightTokensPerSecond,
+                    createdAt = v.createdAt,
+                    updatedAt = v.updatedAt
                 )
             }
             val conversations = conversationDao.getAll().map {
@@ -294,6 +335,7 @@ class EncryptedBackupManager @Inject constructor(
             val payload = AivoBackupPayload(
                 folders = folders,
                 spaces = spaces,
+                arenaVotes = arenaVotes,
                 conversations = conversations,
                 messages = messages,
                 memories = memories,
@@ -350,6 +392,26 @@ class EncryptedBackupManager @Inject constructor(
                         hasShownPrivacyNotice = existing?.hasShownPrivacyNotice ?: false,
                         createdAt = s.createdAt,
                         lastCheckedAt = s.lastCheckedAt
+                    )
+                )
+            }
+            payload.arenaVotes.forEach { v ->
+                arenaVoteDao.upsert(
+                    ArenaVoteEntity(
+                        roundKey = v.roundKey,
+                        leftProviderId = v.leftProviderId,
+                        leftProviderName = v.leftProviderName,
+                        leftModelId = v.leftModelId,
+                        rightProviderId = v.rightProviderId,
+                        rightProviderName = v.rightProviderName,
+                        rightModelId = v.rightModelId,
+                        choice = v.choice,
+                        leftLatencyMs = v.leftLatencyMs,
+                        rightLatencyMs = v.rightLatencyMs,
+                        leftTokensPerSecond = v.leftTokensPerSecond,
+                        rightTokensPerSecond = v.rightTokensPerSecond,
+                        createdAt = v.createdAt,
+                        updatedAt = v.updatedAt
                     )
                 )
             }
@@ -423,7 +485,8 @@ class EncryptedBackupManager @Inject constructor(
                 messagesCount = payload.messages.size,
                 memoriesCount = payload.memories.size,
                 templatesCount = payload.customPromptTemplates.size,
-                spacesCount = payload.spaces.size
+                spacesCount = payload.spaces.size,
+                arenaVotesCount = payload.arenaVotes.size
             )
         }
     }

@@ -154,3 +154,24 @@ data class SpaceEntity(
     val createdAt: Long,
     val lastCheckedAt: Long? = null
 )
+
+@Entity(
+    tableName = "arena_votes",
+    indices = [Index(value = ["createdAt"])]
+)
+data class ArenaVoteEntity(
+    @PrimaryKey val roundKey: String,
+    val leftProviderId: String,
+    val leftProviderName: String,
+    val leftModelId: String,
+    val rightProviderId: String,
+    val rightProviderName: String,
+    val rightModelId: String,
+    val choice: String,
+    val leftLatencyMs: Long? = null,
+    val rightLatencyMs: Long? = null,
+    val leftTokensPerSecond: Float? = null,
+    val rightTokensPerSecond: Float? = null,
+    val createdAt: Long,
+    val updatedAt: Long
+)
