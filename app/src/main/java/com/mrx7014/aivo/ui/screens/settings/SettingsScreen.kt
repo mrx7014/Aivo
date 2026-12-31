@@ -1,9 +1,9 @@
 package com.mrx7014.aivo.ui.screens.settings
 
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -26,38 +26,36 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.HealthAndSafety
-import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Lan
-import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.CircularWavyProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -81,18 +79,19 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
@@ -106,15 +105,15 @@ import com.mrx7014.aivo.BuildConfig
 import com.mrx7014.aivo.R
 import com.mrx7014.aivo.core.preferences.AppColorPalette
 import com.mrx7014.aivo.core.preferences.AppIconVariant
-import com.mrx7014.aivo.core.preferences.SearchApiProvider
 import com.mrx7014.aivo.core.preferences.ThemeMode
+import com.mrx7014.aivo.core.voice.VoiceController
 import com.mrx7014.aivo.data.remote.DiscoveredLocalServer
-import com.mrx7014.aivo.data.remote.EndpointTestResult
 import com.mrx7014.aivo.domain.model.HealthStatus
 import com.mrx7014.aivo.domain.model.ProviderConfig
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.ui.components.AivoIconPreview
-import com.mrx7014.aivo.ui.components.EndpointTestOutputCard
+import com.mrx7014.aivo.ui.components.FriendlyModelName
+import com.mrx7014.aivo.ui.components.ProviderEditorDialog
 import com.mrx7014.aivo.ui.components.ProviderLogoBadge
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebCrimson
@@ -124,6 +123,14 @@ import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 import com.mrx7014.aivo.ui.theme.paletteSwatchColors
 import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private enum class SettingsSubScreen {
+    PROVIDERS,
+    APPEARANCE,
+    VOICE,
+    MEMORY_PRIVACY,
+    UNCENSORED_LOCK
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -139,6 +146,19 @@ fun SettingsScreen(
     val isUncensored = LocalUncensoredMode.current
     val context = LocalContext.current
     val resources = LocalResources.current
+
+    var currentSubScreen by rememberSaveable { mutableStateOf<SettingsSubScreen?>(null) }
+
+    // If entering Aivo Dark while inside Providers sub-screen, return cleanly to Settings home
+    LaunchedEffect(isUncensored) {
+        if (isUncensored && currentSubScreen == SettingsSubScreen.PROVIDERS) {
+            currentSubScreen = null
+        }
+    }
+
+    BackHandler(enabled = currentSubScreen != null) {
+        currentSubScreen = null
+    }
 
     var editingProvider by remember { mutableStateOf<ProviderConfig?>(null) }
     var prefillLanServer by remember { mutableStateOf<DiscoveredLocalServer?>(null) }
@@ -185,18 +205,13 @@ fun SettingsScreen(
         }
     }
 
-    val termuxInstalled = remember(context) {
-        try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                context.packageManager.getPackageInfo("com.termux", PackageManager.PackageInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION")
-                context.packageManager.getPackageInfo("com.termux", 0)
-            }
-            true
-        } catch (_: Exception) {
-            false
-        }
+    val subScreenTitle = when (currentSubScreen) {
+        SettingsSubScreen.PROVIDERS -> stringResource(R.string.settings_cat_providers)
+        SettingsSubScreen.APPEARANCE -> stringResource(R.string.settings_cat_appearance)
+        SettingsSubScreen.VOICE -> stringResource(R.string.settings_cat_voice)
+        SettingsSubScreen.MEMORY_PRIVACY -> stringResource(R.string.settings_cat_memory_privacy)
+        SettingsSubScreen.UNCENSORED_LOCK -> stringResource(R.string.settings_cat_uncensored_lock)
+        null -> stringResource(R.string.settings_title)
     }
 
     Scaffold(
@@ -210,6 +225,16 @@ fun SettingsScreen(
                 } else {
                     TopAppBarDefaults.topAppBarColors()
                 },
+                navigationIcon = {
+                    if (currentSubScreen != null) {
+                        IconButton(onClick = { currentSubScreen = null }) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = stringResource(R.string.action_back)
+                            )
+                        }
+                    }
+                },
                 title = {
                     if (isUncensored) {
                         Column {
@@ -222,733 +247,108 @@ fun SettingsScreen(
                                 color = DarkwebCrimson
                             )
                             Text(
-                                text = stringResource(R.string.settings_title),
+                                text = subScreenTitle,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = DarkwebCrimsonBright.copy(alpha = 0.85f)
                             )
                         }
                     } else {
-                        Text(stringResource(R.string.settings_title))
-                    }
-                },
-                actions = {
-                    if (!isUncensored) {
-                        FilledTonalButton(
-                            onClick = {
-                                editingProvider = null
-                                prefillLanServer = null
-                                presetForNewProvider = ProviderPreset.OPENROUTER
-                                showProviderDialog = true
-                            },
-                            modifier = Modifier.padding(end = 12.dp)
-                        ) {
-                            Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.settings_add_provider))
-                        }
+                        Text(subScreenTitle)
                     }
                 }
             )
         }
     ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 24.dp + extraBottomPadding),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            if (isUncensored) {
-                item {
-                    Card(
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.2.dp, DarkwebCrimson.copy(alpha = 0.75f)),
-                        colors = CardDefaults.cardColors(
-                            containerColor = DarkwebSurface.copy(alpha = 0.92f)
-                        )
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(4.dp),
-                                    color = DarkwebBlood,
-                                    border = BorderStroke(1.dp, DarkwebCrimson)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.xortron_status_active),
-                                        style = MaterialTheme.typography.labelSmall.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold
-                                        ),
-                                        color = DarkwebCrimsonBright,
-                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = stringResource(R.string.settings_xortron_locked_banner),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            if (onOpenUncensored != null) {
-                                OutlinedButton(
-                                    onClick = onOpenUncensored,
-                                    shape = RoundedCornerShape(6.dp),
-                                    border = BorderStroke(1.dp, DarkwebCrimson),
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.settings_manage_in_uncensored),
-                                        color = DarkwebCrimsonBright
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+        val listContentPadding = PaddingValues(
+            start = 16.dp,
+            top = 12.dp,
+            end = 16.dp,
+            bottom = 24.dp + extraBottomPadding
+        )
 
-            if (!isUncensored) {
-                item {
-                    SectionHeader(title = stringResource(R.string.settings_section_providers))
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = stringResource(R.string.settings_keystore_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        ProviderPreset.entries.forEach { preset ->
-                            AssistChip(
-                                onClick = {
-                                    editingProvider = null
-                                    prefillLanServer = null
-                                    presetForNewProvider = preset
-                                    showProviderDialog = true
-                                },
-                                leadingIcon = {
-                                    ProviderLogoBadge(
-                                        preset = preset,
-                                        size = 18.dp
-                                    )
-                                },
-                                label = { Text(preset.displayName) }
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(10.dp))
+        when (currentSubScreen) {
+            null -> SettingsHomeList(
+                state = state,
+                isUncensored = isUncensored,
+                innerPadding = innerPadding,
+                contentPadding = listContentPadding,
+                onOpenSubScreen = { currentSubScreen = it },
+                onOpenAbout = onOpenAbout,
+                onOpenUncensored = onOpenUncensored
+            )
 
-                    // Local Network Auto-Discovery (Ollama / LM Studio / llama.cpp / vLLM)
-                    OutlinedButton(
-                        onClick = viewModel::scanLocalNetwork,
-                        enabled = !state.isScanningLan,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        if (state.isScanningLan) {
-                            CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.lan_scan_scanning))
-                        } else {
-                            Icon(Icons.Rounded.Lan, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(stringResource(R.string.lan_scan_button))
-                        }
-                    }
+            SettingsSubScreen.PROVIDERS -> ProvidersSubScreen(
+                state = state,
+                innerPadding = innerPadding,
+                contentPadding = listContentPadding,
+                onAddProvider = {
+                    editingProvider = null
+                    prefillLanServer = null
+                    presetForNewProvider = ProviderPreset.OPENROUTER
+                    showProviderDialog = true
+                },
+                onScanLan = viewModel::scanLocalNetwork,
+                onAddLanServer = { srv ->
+                    editingProvider = null
+                    prefillLanServer = srv
+                    presetForNewProvider = ProviderPreset.CUSTOM
+                    showProviderDialog = true
+                },
+                onEditProvider = { provider ->
+                    editingProvider = provider
+                    prefillLanServer = null
+                    presetForNewProvider = provider.preset
+                    showProviderDialog = true
+                },
+                onSetActive = viewModel::setActiveProvider,
+                onTestProvider = viewModel::checkProviderHealth,
+                onDeleteProvider = viewModel::deleteProvider
+            )
 
-                    if (state.discoveredServers.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Card(
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f))
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.lan_scan_found_title, state.discoveredServers.size),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                state.discoveredServers.forEach { srv ->
-                                    Surface(
-                                        shape = RoundedCornerShape(14.dp),
-                                        color = MaterialTheme.colorScheme.surface,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    text = srv.displayName,
-                                                    style = MaterialTheme.typography.titleSmall,
-                                                    fontWeight = FontWeight.SemiBold
-                                                )
-                                                Text(
-                                                    text = srv.baseUrl + (srv.models.firstOrNull()?.let { " · $it" }.orEmpty()),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    editingProvider = null
-                                                    prefillLanServer = srv
-                                                    presetForNewProvider = ProviderPreset.CUSTOM
-                                                    showProviderDialog = true
-                                                },
-                                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                                            ) {
-                                                Text(stringResource(R.string.lan_scan_add_action))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    } else if (state.hasScannedLan && !state.isScanningLan) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = stringResource(R.string.lan_scan_none_found),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
+            SettingsSubScreen.APPEARANCE -> AppearanceSubScreen(
+                state = state,
+                isUncensored = isUncensored,
+                innerPadding = innerPadding,
+                contentPadding = listContentPadding,
+                onThemeModeChange = viewModel::setThemeMode,
+                onDynamicColorChange = viewModel::setDynamicColor,
+                onPaletteChange = viewModel::setColorPalette,
+                onFloatingNavChange = viewModel::setFloatingNavBar,
+                onLanguageChange = viewModel::setAppLanguage,
+                onFontScaleChange = viewModel::setFontScale,
+                onApplyDpiScale = viewModel::setDpiScale,
+                onSelectAppIcon = { variant -> viewModel.setAppIcon(context, variant) }
+            )
 
-                if (state.providers.isEmpty()) {
-                    item {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
-                            ),
-                            shape = RoundedCornerShape(24.dp)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(20.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.chat_no_provider_title),
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = stringResource(R.string.chat_no_provider_subtitle),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    items(state.providers, key = { it.id }) { provider ->
-                        ProviderCard(
-                            provider = provider,
-                            isActive = provider.id == state.settings.activeProviderId,
-                            isChecking = provider.id in state.checkingProviderIds,
-                            onSetActive = { viewModel.setActiveProvider(provider.id) },
-                            onCheckHealth = { viewModel.checkProviderHealth(provider.id) },
-                            onEdit = {
-                                editingProvider = provider
-                                prefillLanServer = null
-                                presetForNewProvider = provider.preset
-                                showProviderDialog = true
-                            },
-                            onDelete = { viewModel.deleteProvider(provider.id) }
-                        )
-                    }
-                }
-            }
+            SettingsSubScreen.VOICE -> VoiceSubScreen(
+                state = state,
+                isUncensored = isUncensored,
+                innerPadding = innerPadding,
+                contentPadding = listContentPadding,
+                onVoiceLanguageChange = viewModel::setVoiceLanguage,
+                onVoiceEngineChange = viewModel::setVoiceEngineComponent,
+                onAutoSpeakChange = viewModel::setAutoSpeakReplies
+            )
 
-            item { HorizontalDivider() }
+            SettingsSubScreen.MEMORY_PRIVACY -> MemoryPrivacySubScreen(
+                isUncensored = isUncensored,
+                innerPadding = innerPadding,
+                contentPadding = listContentPadding,
+                onOpenMemories = onOpenMemories,
+                onExportBackup = { showBackupExportDialog = true },
+                onImportBackup = { importBackupLauncher.launch(arrayOf("*/*")) }
+            )
 
-            // Appearance & Language (in Uncensored Mode, custom themes/palettes stay locked)
-            item {
-                SectionHeader(
-                    title = stringResource(
-                        if (isUncensored) R.string.settings_language
-                        else R.string.settings_section_appearance
-                    )
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Card(
-                    shape = if (isUncensored) RoundedCornerShape(6.dp) else RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        if (!isUncensored) {
-                            Text(
-                                text = stringResource(R.string.settings_theme_mode),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf(
-                                    ThemeMode.SYSTEM to R.string.settings_theme_system,
-                                    ThemeMode.LIGHT to R.string.settings_theme_light,
-                                    ThemeMode.DARK to R.string.settings_theme_dark,
-                                    ThemeMode.AMOLED to R.string.settings_theme_amoled
-                                ).forEach { (mode, labelRes) ->
-                                    FilterChip(
-                                        selected = state.settings.themeMode == mode,
-                                        onClick = { viewModel.setThemeMode(mode) },
-                                        label = { Text(stringResource(labelRes)) }
-                                    )
-                                }
-                            }
-
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.settings_dynamic_color),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    Switch(
-                                        checked = state.settings.dynamicColor,
-                                        onCheckedChange = { viewModel.setDynamicColor(it) }
-                                    )
-                                }
-                            }
-
-                            Text(
-                                text = stringResource(R.string.settings_color_palette),
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                val paletteLabels = mapOf(
-                                    AppColorPalette.TEAL to R.string.palette_teal,
-                                    AppColorPalette.VIOLET to R.string.palette_violet,
-                                    AppColorPalette.CORAL to R.string.palette_coral,
-                                    AppColorPalette.AMBER to R.string.palette_amber,
-                                    AppColorPalette.EMERALD to R.string.palette_emerald,
-                                    AppColorPalette.COBALT to R.string.palette_cobalt
-                                )
-                                AppColorPalette.entries.forEach { palette ->
-                                    val selected = !state.settings.dynamicColor && state.settings.colorPalette == palette
-                                    val (primarySwatch, secondarySwatch) = paletteSwatchColors(palette)
-                                    Surface(
-                                        shape = RoundedCornerShape(16.dp),
-                                        color = if (selected) {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceContainerHigh
-                                        },
-                                        border = if (selected) {
-                                            BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
-                                        } else {
-                                            null
-                                        },
-                                        modifier = Modifier.clickable { viewModel.setColorPalette(palette) }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(22.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        Brush.linearGradient(
-                                                            listOf(primarySwatch, secondarySwatch)
-                                                        )
-                                                    ),
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                if (selected) {
-                                                    Icon(
-                                                        imageVector = Icons.Rounded.Check,
-                                                        contentDescription = null,
-                                                        tint = Color.White,
-                                                        modifier = Modifier.size(14.dp)
-                                                    )
-                                                }
-                                            }
-                                            Text(
-                                                text = stringResource(paletteLabels[palette] ?: R.string.palette_teal),
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = if (selected) {
-                                                    MaterialTheme.colorScheme.onPrimaryContainer
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurface
-                                                }
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-
-                            HorizontalDivider()
-                        }
-
-                        // Floating Navigation Bar toggle
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.settings_floating_nav),
-                                    style = MaterialTheme.typography.bodyLarge
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_floating_nav_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Switch(
-                                checked = state.settings.floatingNavBar,
-                                onCheckedChange = viewModel::setFloatingNavBar
-                            )
-                        }
-
-                        HorizontalDivider()
-
-                        Text(
-                            text = stringResource(R.string.settings_language),
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            listOf(
-                                "system" to R.string.settings_language_system,
-                                "en" to R.string.settings_language_en,
-                                "ar" to R.string.settings_language_ar
-                            ).forEach { (tag, labelRes) ->
-                                FilterChip(
-                                    selected = state.settings.appLanguage == tag,
-                                    onClick = { viewModel.setAppLanguage(tag) },
-                                    label = { Text(stringResource(labelRes)) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Display & Scaling: Font Size & DPI (with Apply button)
-            item {
-                SectionHeader(title = stringResource(R.string.settings_section_display))
-                Spacer(modifier = Modifier.height(10.dp))
-                DisplayScalingCard(
-                    currentFontScale = state.settings.fontScale,
-                    currentDpiScale = state.settings.dpiScale,
-                    isUncensored = isUncensored,
-                    onFontScaleChange = viewModel::setFontScale,
-                    onApplyDpiScale = viewModel::setDpiScale
-                )
-            }
-
-            // App Icon Picker (Default Material You + 5 custom shapes)
-            item {
-                SectionHeader(title = stringResource(R.string.settings_section_app_icon))
-                Spacer(modifier = Modifier.height(10.dp))
-                AppIconPickerCard(
-                    selectedIcon = state.settings.appIcon,
-                    isUncensored = isUncensored,
-                    onSelectIcon = { variant -> viewModel.setAppIcon(context, variant) }
-                )
-            }
-
-            // Voice settings
-            item {
-                SectionHeader(title = stringResource(R.string.settings_section_voice))
-                Spacer(modifier = Modifier.height(10.dp))
-                Card(
-                    shape = if (isUncensored) RoundedCornerShape(6.dp) else RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.settings_voice_language),
-                            style = MaterialTheme.typography.titleSmall
-                        )
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            listOf(
-                                "auto" to R.string.settings_voice_auto,
-                                "en-US" to R.string.settings_language_en,
-                                "ar-EG" to R.string.settings_language_ar
-                            ).forEach { (code, labelRes) ->
-                                FilterChip(
-                                    selected = state.settings.voiceLanguage == code,
-                                    onClick = { viewModel.setVoiceLanguage(code) },
-                                    label = { Text(stringResource(labelRes)) }
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_voice_auto_speak),
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = state.settings.autoSpeakReplies,
-                                onCheckedChange = { viewModel.setAutoSpeakReplies(it) }
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Search API & Termux status (normal mode only)
-            if (!isUncensored) {
-                item {
-                    SectionHeader(title = stringResource(R.string.settings_section_tools))
-                    Spacer(modifier = Modifier.height(10.dp))
-                    SearchApiConfigCard(
-                        currentProvider = state.settings.searchApiProvider,
-                        currentCustomUrl = state.settings.searchCustomUrl,
-                        hasSavedKey = state.settings.hasSearchApiKey,
-                        onSave = { p, url, key -> viewModel.saveSearchConfig(p, url, key) }
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Card(
-                        shape = RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Terminal,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text(
-                                    text = stringResource(R.string.settings_termux_status),
-                                    style = MaterialTheme.typography.titleSmall
-                                )
-                                Text(
-                                    text = stringResource(
-                                        if (termuxInstalled) R.string.settings_termux_installed
-                                        else R.string.settings_termux_not_installed
-                                    ),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Memory, Privacy & Encrypted Backup (.aivo-backup)
-            item {
-                SectionHeader(title = stringResource(R.string.settings_section_memory))
-                Spacer(modifier = Modifier.height(10.dp))
-                Card(
-                    shape = if (isUncensored) RoundedCornerShape(6.dp) else RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        if (onOpenMemories != null) {
-                            FilledTonalButton(
-                                onClick = onOpenMemories,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(Icons.Rounded.Psychology, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.settings_manage_memories))
-                            }
-                        }
-                        HorizontalDivider()
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Backup,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Column {
-                                Text(
-                                    text = stringResource(R.string.backup_section_title),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = stringResource(R.string.backup_section_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            FilledTonalButton(
-                                onClick = { showBackupExportDialog = true },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.backup_export_btn))
-                            }
-                            OutlinedButton(
-                                onClick = { importBackupLauncher.launch(arrayOf("*/*")) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.backup_import_btn))
-                            }
-                        }
-                        HorizontalDivider()
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.Top
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Shield,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = stringResource(R.string.settings_privacy_note),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Standout Uncensored Password protection card
-            item {
-                UncensoredPasswordCard(
-                    hasPassword = state.settings.hasUncensoredPassword,
-                    isUncensored = isUncensored,
-                    onClick = { showUncensoredPasswordDialog = true }
-                )
-            }
-
-            // About Aivo (at bottom of Settings)
-            if (onOpenAbout != null) {
-                item {
-                    SectionHeader(title = stringResource(R.string.settings_section_about))
-                    Spacer(modifier = Modifier.height(10.dp))
-                    Card(
-                        shape = if (isUncensored) RoundedCornerShape(6.dp) else RoundedCornerShape(24.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(onClick = onOpenAbout)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp)
-                        ) {
-                            AivoIconPreview(
-                                variant = if (isUncensored) AppIconVariant.XORTRON_CREST else state.settings.appIcon,
-                                size = 42.dp,
-                                cornerRadius = if (isUncensored) 6.dp else 12.dp
-                            )
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.settings_about_title),
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
-                                    Text(
-                                        text = "v${BuildConfig.VERSION_NAME}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary
-                                    )
-                                }
-                                Text(
-                                    text = stringResource(R.string.settings_about_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            item { Spacer(modifier = Modifier.height(16.dp)) }
+            SettingsSubScreen.UNCENSORED_LOCK -> UncensoredLockSubScreen(
+                state = state,
+                isUncensored = isUncensored,
+                innerPadding = innerPadding,
+                contentPadding = listContentPadding,
+                onOpenPasswordDialog = { showUncensoredPasswordDialog = true },
+                onToggleBiometric = viewModel::setUncensoredBiometricEnabled,
+                onToggleAutoLock = viewModel::setUncensoredAutoLockOnBackground,
+                onOpenUncensored = onOpenUncensored
+            )
         }
     }
 
@@ -1080,6 +480,1112 @@ fun SettingsScreen(
 }
 
 @Composable
+private fun SettingsHomeList(
+    state: SettingsUiState,
+    isUncensored: Boolean,
+    innerPadding: PaddingValues,
+    contentPadding: PaddingValues,
+    onOpenSubScreen: (SettingsSubScreen) -> Unit,
+    onOpenAbout: (() -> Unit)?,
+    onOpenUncensored: (() -> Unit)?
+) {
+    val activeProvider = state.providers.firstOrNull { it.id == state.settings.activeProviderId }
+        ?: state.providers.firstOrNull()
+    val providersSubtitle = if (state.providers.isEmpty()) {
+        stringResource(R.string.settings_cat_providers_empty)
+    } else {
+        stringResource(
+            R.string.settings_cat_providers_summary,
+            state.providers.size,
+            activeProvider?.name.orEmpty()
+        )
+    }
+    val themeName = when (state.settings.themeMode) {
+        ThemeMode.SYSTEM -> stringResource(R.string.settings_theme_system)
+        ThemeMode.LIGHT -> stringResource(R.string.settings_theme_light)
+        ThemeMode.DARK -> stringResource(R.string.settings_theme_dark)
+        ThemeMode.AMOLED -> stringResource(R.string.settings_theme_amoled)
+    }
+    val appearanceSubtitle = "$themeName · ${(state.settings.fontScale * 100f).roundToInt()}%"
+    val voiceLangLabel = when (state.settings.voiceLanguage) {
+        "ar-EG", "ar" -> stringResource(R.string.settings_language_ar)
+        "en-US", "en" -> stringResource(R.string.settings_language_en)
+        else -> stringResource(R.string.settings_voice_auto)
+    }
+    val lockSubtitle = stringResource(
+        if (state.settings.hasUncensoredPassword) R.string.settings_cat_lock_protected
+        else R.string.settings_cat_lock_unprotected
+    )
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        if (isUncensored) {
+            item {
+                AivoDarkSettingsBanner(onOpenUncensored = onOpenUncensored)
+            }
+        }
+
+        if (!isUncensored) {
+            item {
+                SettingsCategoryRow(
+                    icon = Icons.Rounded.Hub,
+                    title = stringResource(R.string.settings_cat_providers),
+                    subtitle = providersSubtitle,
+                    isUncensored = false,
+                    onClick = { onOpenSubScreen(SettingsSubScreen.PROVIDERS) }
+                )
+            }
+        }
+
+        item {
+            SettingsCategoryRow(
+                icon = Icons.Rounded.Palette,
+                title = stringResource(R.string.settings_cat_appearance),
+                subtitle = appearanceSubtitle,
+                isUncensored = isUncensored,
+                onClick = { onOpenSubScreen(SettingsSubScreen.APPEARANCE) }
+            )
+        }
+
+        item {
+            SettingsCategoryRow(
+                icon = Icons.Rounded.Mic,
+                title = stringResource(R.string.settings_cat_voice),
+                subtitle = voiceLangLabel,
+                isUncensored = isUncensored,
+                onClick = { onOpenSubScreen(SettingsSubScreen.VOICE) }
+            )
+        }
+
+        item {
+            SettingsCategoryRow(
+                icon = Icons.Rounded.Shield,
+                title = stringResource(R.string.settings_cat_memory_privacy),
+                subtitle = stringResource(R.string.settings_cat_memory_privacy_subtitle),
+                isUncensored = isUncensored,
+                onClick = { onOpenSubScreen(SettingsSubScreen.MEMORY_PRIVACY) }
+            )
+        }
+
+        item {
+            SettingsCategoryRow(
+                icon = Icons.Rounded.Lock,
+                title = stringResource(R.string.settings_cat_uncensored_lock),
+                subtitle = lockSubtitle,
+                isUncensored = isUncensored,
+                onClick = { onOpenSubScreen(SettingsSubScreen.UNCENSORED_LOCK) }
+            )
+        }
+
+        if (onOpenAbout != null) {
+            item {
+                Card(
+                    shape = if (isUncensored) RoundedCornerShape(8.dp) else RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClick = onOpenAbout)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        AivoIconPreview(
+                            variant = if (isUncensored) AppIconVariant.XORTRON_CREST else state.settings.appIcon,
+                            size = 40.dp,
+                            cornerRadius = if (isUncensored) 6.dp else 12.dp
+                        )
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_about_title),
+                                    style = MaterialTheme.typography.titleMedium
+                                )
+                                Text(
+                                    text = "v${BuildConfig.VERSION_NAME}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Text(
+                                text = stringResource(R.string.settings_about_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCategoryRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    isUncensored: Boolean,
+    onClick: () -> Unit
+) {
+    Card(
+        shape = if (isUncensored) RoundedCornerShape(8.dp) else RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onClick)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(if (isUncensored) 6.dp else 14.dp),
+                color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(40.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProvidersSubScreen(
+    state: SettingsUiState,
+    innerPadding: PaddingValues,
+    contentPadding: PaddingValues,
+    onAddProvider: () -> Unit,
+    onScanLan: () -> Unit,
+    onAddLanServer: (DiscoveredLocalServer) -> Unit,
+    onEditProvider: (ProviderConfig) -> Unit,
+    onSetActive: (String) -> Unit,
+    onTestProvider: (String) -> Unit,
+    onDeleteProvider: (String) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (state.providers.isEmpty()) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    shape = RoundedCornerShape(20.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(20.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chat_no_provider_title),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = stringResource(R.string.chat_no_provider_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        } else {
+            item {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        state.providers.forEachIndexed { index, provider ->
+                            CompactProviderRow(
+                                provider = provider,
+                                isActive = provider.id == state.settings.activeProviderId,
+                                isChecking = provider.id in state.checkingProviderIds,
+                                onEdit = { onEditProvider(provider) },
+                                onSetActive = { onSetActive(provider.id) },
+                                onTest = { onTestProvider(provider.id) },
+                                onDelete = { onDeleteProvider(provider.id) }
+                            )
+                            if (index < state.providers.lastIndex) {
+                                HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // "Add provider" button directly above "Scan Local Network"
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilledTonalButton(
+                    onClick = onAddProvider,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.settings_add_provider))
+                }
+
+                OutlinedButton(
+                    onClick = onScanLan,
+                    enabled = !state.isScanningLan,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (state.isScanningLan) {
+                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.lan_scan_scanning))
+                    } else {
+                        Icon(Icons.Rounded.Lan, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.lan_scan_button))
+                    }
+                }
+
+                Text(
+                    text = stringResource(R.string.settings_keystore_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+        }
+
+        if (state.discoveredServers.isNotEmpty()) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f))
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.lan_scan_found_title, state.discoveredServers.size),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        state.discoveredServers.forEach { srv ->
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = srv.displayName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = srv.baseUrl + (srv.models.firstOrNull()?.let { " · $it" }.orEmpty()),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                    FilledTonalButton(
+                                        onClick = { onAddLanServer(srv) },
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                                    ) {
+                                        Text(stringResource(R.string.lan_scan_add_action))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } else if (state.hasScannedLan && !state.isScanningLan) {
+            item {
+                Text(
+                    text = stringResource(R.string.lan_scan_none_found),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactProviderRow(
+    provider: ProviderConfig,
+    isActive: Boolean,
+    isChecking: Boolean,
+    onEdit: () -> Unit,
+    onSetActive: () -> Unit,
+    onTest: () -> Unit,
+    onDelete: () -> Unit
+) {
+    var menuExpanded by remember { mutableStateOf(false) }
+    val friendlyModel = remember(provider.defaultModel, provider.preset) {
+        val raw = provider.defaultModel.ifBlank { provider.preset.suggestedDefaultModel }
+        FriendlyModelName.format(raw)
+    }
+    val statusDotColor = when (provider.healthStatus) {
+        HealthStatus.HEALTHY -> Color(0xFF22C55E)
+        HealthStatus.DEGRADED -> Color(0xFFF59E0B)
+        HealthStatus.ERROR -> MaterialTheme.colorScheme.error
+        HealthStatus.UNKNOWN -> MaterialTheme.colorScheme.outlineVariant
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onEdit)
+            .padding(start = 14.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        ProviderLogoBadge(preset = provider.preset, size = 34.dp)
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = provider.name,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (isActive) {
+                    Surface(
+                        shape = RoundedCornerShape(99.dp),
+                        color = MaterialTheme.colorScheme.primary
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_provider_active_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 1.dp)
+                        )
+                    }
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                if (isChecking) {
+                    CircularWavyProgressIndicator(modifier = Modifier.size(12.dp))
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(statusDotColor)
+                    )
+                }
+                Text(
+                    text = friendlyModel.ifBlank { provider.baseUrl },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Box {
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = stringResource(R.string.settings_provider_more_options)
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false }
+            ) {
+                if (!isActive) {
+                    DropdownMenuItem(
+                        leadingIcon = { Icon(Icons.Rounded.Check, contentDescription = null) },
+                        text = { Text(stringResource(R.string.settings_provider_set_active)) },
+                        onClick = {
+                            menuExpanded = false
+                            onSetActive()
+                        }
+                    )
+                }
+                DropdownMenuItem(
+                    leadingIcon = { Icon(Icons.Rounded.HealthAndSafety, contentDescription = null) },
+                    text = { Text(stringResource(R.string.action_test)) },
+                    onClick = {
+                        menuExpanded = false
+                        onTest()
+                    }
+                )
+                DropdownMenuItem(
+                    leadingIcon = {
+                        Icon(
+                            Icons.Rounded.Delete,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    text = {
+                        Text(
+                            stringResource(R.string.action_delete),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    },
+                    onClick = {
+                        menuExpanded = false
+                        onDelete()
+                    }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AppearanceSubScreen(
+    state: SettingsUiState,
+    isUncensored: Boolean,
+    innerPadding: PaddingValues,
+    contentPadding: PaddingValues,
+    onThemeModeChange: (ThemeMode) -> Unit,
+    onDynamicColorChange: (Boolean) -> Unit,
+    onPaletteChange: (AppColorPalette) -> Unit,
+    onFloatingNavChange: (Boolean) -> Unit,
+    onLanguageChange: (String) -> Unit,
+    onFontScaleChange: (Float) -> Unit,
+    onApplyDpiScale: (Float) -> Unit,
+    onSelectAppIcon: (AppIconVariant) -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Card(
+                shape = if (isUncensored) RoundedCornerShape(8.dp) else RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    if (!isUncensored) {
+                        Text(
+                            text = stringResource(R.string.settings_theme_mode),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                ThemeMode.SYSTEM to R.string.settings_theme_system,
+                                ThemeMode.LIGHT to R.string.settings_theme_light,
+                                ThemeMode.DARK to R.string.settings_theme_dark,
+                                ThemeMode.AMOLED to R.string.settings_theme_amoled
+                            ).forEach { (mode, labelRes) ->
+                                FilterChip(
+                                    selected = state.settings.themeMode == mode,
+                                    onClick = { onThemeModeChange(mode) },
+                                    label = { Text(stringResource(labelRes)) }
+                                )
+                            }
+                        }
+
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.settings_dynamic_color),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Switch(
+                                    checked = state.settings.dynamicColor,
+                                    onCheckedChange = onDynamicColorChange
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = stringResource(R.string.settings_color_palette),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            val paletteLabels = mapOf(
+                                AppColorPalette.TEAL to R.string.palette_teal,
+                                AppColorPalette.VIOLET to R.string.palette_violet,
+                                AppColorPalette.CORAL to R.string.palette_coral,
+                                AppColorPalette.AMBER to R.string.palette_amber,
+                                AppColorPalette.EMERALD to R.string.palette_emerald,
+                                AppColorPalette.COBALT to R.string.palette_cobalt
+                            )
+                            AppColorPalette.entries.forEach { palette ->
+                                val selected = !state.settings.dynamicColor && state.settings.colorPalette == palette
+                                val (primarySwatch, secondarySwatch) = paletteSwatchColors(palette)
+                                Surface(
+                                    shape = RoundedCornerShape(16.dp),
+                                    color = if (selected) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.surfaceContainerHigh
+                                    },
+                                    border = if (selected) {
+                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
+                                    } else null,
+                                    modifier = Modifier.clickable { onPaletteChange(palette) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(22.dp)
+                                                .clip(CircleShape)
+                                                .background(
+                                                    Brush.linearGradient(listOf(primarySwatch, secondarySwatch))
+                                                ),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            if (selected) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Check,
+                                                    contentDescription = null,
+                                                    tint = Color.White,
+                                                    modifier = Modifier.size(14.dp)
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = stringResource(paletteLabels[palette] ?: R.string.palette_teal),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (selected) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider()
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.settings_floating_nav),
+                                style = MaterialTheme.typography.bodyLarge
+                            )
+                            Text(
+                                text = stringResource(R.string.settings_floating_nav_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Switch(
+                            checked = state.settings.floatingNavBar,
+                            onCheckedChange = onFloatingNavChange
+                        )
+                    }
+
+                    HorizontalDivider()
+
+                    Text(
+                        text = stringResource(R.string.settings_language),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "system" to R.string.settings_language_system,
+                            "en" to R.string.settings_language_en,
+                            "ar" to R.string.settings_language_ar
+                        ).forEach { (tag, labelRes) ->
+                            FilterChip(
+                                selected = state.settings.appLanguage == tag,
+                                onClick = { onLanguageChange(tag) },
+                                label = { Text(stringResource(labelRes)) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionHeader(title = stringResource(R.string.settings_section_display))
+            Spacer(modifier = Modifier.height(8.dp))
+            DisplayScalingCard(
+                currentFontScale = state.settings.fontScale,
+                currentDpiScale = state.settings.dpiScale,
+                isUncensored = isUncensored,
+                onFontScaleChange = onFontScaleChange,
+                onApplyDpiScale = onApplyDpiScale
+            )
+        }
+
+        item {
+            SectionHeader(title = stringResource(R.string.settings_section_app_icon))
+            Spacer(modifier = Modifier.height(8.dp))
+            AppIconPickerCard(
+                selectedIcon = state.settings.appIcon,
+                isUncensored = isUncensored,
+                onSelectIcon = onSelectAppIcon
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun VoiceSubScreen(
+    state: SettingsUiState,
+    isUncensored: Boolean,
+    innerPadding: PaddingValues,
+    contentPadding: PaddingValues,
+    onVoiceLanguageChange: (String) -> Unit,
+    onVoiceEngineChange: (String) -> Unit,
+    onAutoSpeakChange: (Boolean) -> Unit
+) {
+    val context = LocalContext.current
+    val availableEngines = remember(context) { VoiceController.discoverRecognitionEngines(context) }
+
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Card(
+                shape = if (isUncensored) RoundedCornerShape(8.dp) else RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_voice_language),
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "auto" to R.string.settings_voice_auto,
+                            "en-US" to R.string.settings_language_en,
+                            "ar-EG" to R.string.settings_language_ar
+                        ).forEach { (code, labelRes) ->
+                            FilterChip(
+                                selected = state.settings.voiceLanguage == code,
+                                onClick = { onVoiceLanguageChange(code) },
+                                label = { Text(stringResource(labelRes)) }
+                            )
+                        }
+                    }
+
+                    HorizontalDivider()
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_voice_auto_speak),
+                            style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Switch(
+                            checked = state.settings.autoSpeakReplies,
+                            onCheckedChange = onAutoSpeakChange
+                        )
+                    }
+
+                    // Show recognition engine picker ONLY when more than one engine is installed (1.3)
+                    if (availableEngines.size > 1) {
+                        HorizontalDivider()
+                        Text(
+                            text = stringResource(R.string.settings_voice_engine_title),
+                            style = MaterialTheme.typography.titleSmall
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_voice_engine_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = state.settings.voiceEngineComponent.isBlank(),
+                                onClick = { onVoiceEngineChange("") },
+                                label = { Text(stringResource(R.string.settings_voice_engine_auto)) }
+                            )
+                            availableEngines.forEach { engine ->
+                                FilterChip(
+                                    selected = state.settings.voiceEngineComponent == engine.componentName,
+                                    onClick = { onVoiceEngineChange(engine.componentName) },
+                                    label = {
+                                        Text(
+                                            text = engine.label,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MemoryPrivacySubScreen(
+    isUncensored: Boolean,
+    innerPadding: PaddingValues,
+    contentPadding: PaddingValues,
+    onOpenMemories: (() -> Unit)?,
+    onExportBackup: () -> Unit,
+    onImportBackup: () -> Unit
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        item {
+            Card(
+                shape = if (isUncensored) RoundedCornerShape(8.dp) else RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (onOpenMemories != null) {
+                        FilledTonalButton(
+                            onClick = onOpenMemories,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.Psychology, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.settings_manage_memories))
+                        }
+                        HorizontalDivider()
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Backup,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = stringResource(R.string.backup_section_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = stringResource(R.string.backup_section_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        FilledTonalButton(
+                            onClick = onExportBackup,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.backup_export_btn))
+                        }
+                        OutlinedButton(
+                            onClick = onImportBackup,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.backup_import_btn))
+                        }
+                    }
+                    HorizontalDivider()
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Shield,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_privacy_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun UncensoredLockSubScreen(
+    state: SettingsUiState,
+    isUncensored: Boolean,
+    innerPadding: PaddingValues,
+    contentPadding: PaddingValues,
+    onOpenPasswordDialog: () -> Unit,
+    onToggleBiometric: (Boolean) -> Unit,
+    onToggleAutoLock: (Boolean) -> Unit,
+    onOpenUncensored: (() -> Unit)?
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(innerPadding),
+        contentPadding = contentPadding,
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        if (isUncensored) {
+            item {
+                AivoDarkSettingsBanner(onOpenUncensored = onOpenUncensored)
+            }
+        }
+        item {
+            UncensoredPasswordCard(
+                hasPassword = state.settings.hasUncensoredPassword,
+                isUncensored = isUncensored,
+                onClick = onOpenPasswordDialog
+            )
+        }
+        if (state.settings.hasUncensoredPassword) {
+            item {
+                Card(
+                    shape = if (isUncensored) RoundedCornerShape(8.dp) else RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.uncensored_biometric_toggle),
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = state.settings.uncensoredBiometricEnabled,
+                                onCheckedChange = onToggleBiometric
+                            )
+                        }
+                        HorizontalDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.uncensored_autolock_toggle),
+                                style = MaterialTheme.typography.bodyLarge,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Switch(
+                                checked = state.settings.uncensoredAutoLockOnBackground,
+                                onCheckedChange = onToggleAutoLock
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun AivoDarkSettingsBanner(onOpenUncensored: (() -> Unit)?) {
+    Card(
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.2.dp, DarkwebCrimson.copy(alpha = 0.75f)),
+        colors = CardDefaults.cardColors(containerColor = DarkwebSurface.copy(alpha = 0.92f))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = DarkwebBlood,
+                border = BorderStroke(1.dp, DarkwebCrimson)
+            ) {
+                Text(
+                    text = stringResource(R.string.xortron_status_active),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = DarkwebCrimsonBright,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+            Text(
+                text = stringResource(R.string.settings_xortron_locked_banner),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (onOpenUncensored != null) {
+                OutlinedButton(
+                    onClick = onOpenUncensored,
+                    shape = RoundedCornerShape(6.dp),
+                    border = BorderStroke(1.dp, DarkwebCrimson),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_manage_in_uncensored),
+                        color = DarkwebCrimsonBright
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun BackupPassphraseDialog(
     isExport: Boolean,
     onDismiss: () -> Unit,
@@ -1123,7 +1629,9 @@ private fun BackupPassphraseDialog(
                         IconButton(onClick = { showPass = !showPass }) {
                             Icon(
                                 imageVector = if (showPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = null
+                                contentDescription = stringResource(
+                                    if (showPass) R.string.action_hide_secret else R.string.action_show_secret
+                                )
                             )
                         }
                     },
@@ -1167,495 +1675,6 @@ private fun SectionHeader(title: String) {
 }
 
 @Composable
-private fun ProviderCard(
-    provider: ProviderConfig,
-    isActive: Boolean,
-    isChecking: Boolean,
-    onSetActive: () -> Unit,
-    onCheckHealth: () -> Unit,
-    onEdit: () -> Unit,
-    onDelete: () -> Unit
-) {
-    Card(
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isActive) {
-                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            }
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    ProviderLogoBadge(
-                        preset = provider.preset,
-                        size = 28.dp
-                    )
-                    Text(
-                        text = provider.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (isActive) {
-                        Surface(
-                            shape = RoundedCornerShape(99.dp),
-                            color = MaterialTheme.colorScheme.primary
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_provider_active_badge),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-                Row {
-                    IconButton(onClick = onEdit) {
-                        Icon(Icons.Rounded.Edit, contentDescription = stringResource(R.string.action_edit))
-                    }
-                    IconButton(onClick = onDelete) {
-                        Icon(Icons.Rounded.Delete, contentDescription = stringResource(R.string.action_delete))
-                    }
-                }
-            }
-
-            Text(
-                text = provider.baseUrl,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-
-            if (provider.defaultModel.isNotBlank()) {
-                Text(
-                    text = provider.defaultModel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            // Health status row
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                if (isChecking) {
-                    CircularWavyProgressIndicator(modifier = Modifier.size(18.dp))
-                } else {
-                    val (icon, tint, statusText) = when (provider.healthStatus) {
-                        HealthStatus.HEALTHY -> Triple(
-                            Icons.Rounded.CheckCircle,
-                            MaterialTheme.colorScheme.primary,
-                            stringResource(R.string.settings_provider_status_healthy, provider.lastLatencyMs ?: 0L)
-                        )
-                        HealthStatus.DEGRADED -> Triple(
-                            Icons.Rounded.ErrorOutline,
-                            MaterialTheme.colorScheme.tertiary,
-                            stringResource(
-                                R.string.settings_provider_status_degraded,
-                                provider.lastHttpStatus ?: 0,
-                                provider.lastLatencyMs ?: 0L
-                            )
-                        )
-                        HealthStatus.ERROR -> Triple(
-                            Icons.Rounded.ErrorOutline,
-                            MaterialTheme.colorScheme.error,
-                            stringResource(
-                                R.string.settings_provider_status_error,
-                                provider.lastError ?: "Unknown"
-                            )
-                        )
-                        HealthStatus.UNKNOWN -> Triple(
-                            Icons.Rounded.HealthAndSafety,
-                            MaterialTheme.colorScheme.onSurfaceVariant,
-                            stringResource(R.string.settings_provider_status_unknown)
-                        )
-                    }
-                    Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = tint
-                    )
-                }
-            }
-
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                if (!isActive) {
-                    FilledTonalButton(onClick = onSetActive) {
-                        Text(stringResource(R.string.settings_provider_set_active))
-                    }
-                }
-                OutlinedButton(
-                    onClick = onCheckHealth,
-                    enabled = !isChecking
-                ) {
-                    Icon(Icons.Rounded.HealthAndSafety, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.settings_provider_check_health))
-                }
-            }
-        }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun ProviderEditorDialog(
-    initial: ProviderConfig?,
-    initialPreset: ProviderPreset,
-    defaultPriority: Int,
-    onDismiss: () -> Unit,
-    onTest: (
-        preset: ProviderPreset,
-        rawUrl: String,
-        modelId: String,
-        apiKeyInput: String,
-        apiKeyTouched: Boolean,
-        customName: String,
-        onResult: (EndpointTestResult) -> Unit
-    ) -> Unit,
-    onSave: (
-        name: String,
-        preset: ProviderPreset,
-        baseUrl: String,
-        newKey: String?,
-        defaultModel: String,
-        fallbackEnabled: Boolean,
-        priority: Int
-    ) -> Unit
-) {
-    var preset by remember { mutableStateOf(initial?.preset ?: initialPreset) }
-    var name by remember { mutableStateOf(initial?.name ?: initialPreset.displayName) }
-    var baseUrl by remember { mutableStateOf(initial?.baseUrl ?: initialPreset.defaultBaseUrl) }
-    var defaultModel by remember { mutableStateOf(initial?.defaultModel ?: initialPreset.suggestedDefaultModel) }
-    var apiKeyInput by remember { mutableStateOf("") }
-    var apiKeyTouched by remember { mutableStateOf(initial == null) }
-    var showKey by remember { mutableStateOf(false) }
-    var fallbackEnabled by remember { mutableStateOf(initial?.fallbackEnabled ?: true) }
-    var priorityText by remember { mutableStateOf((initial?.priority ?: defaultPriority).toString()) }
-
-    var isTesting by remember { mutableStateOf(false) }
-    var testResult by remember { mutableStateOf<EndpointTestResult?>(null) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(
-                stringResource(
-                    if (initial == null) R.string.settings_add_provider
-                    else R.string.settings_edit_provider
-                )
-            )
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_provider_presets),
-                    style = MaterialTheme.typography.labelMedium
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    ProviderPreset.entries.forEach { p ->
-                        FilterChip(
-                            selected = preset == p,
-                            onClick = {
-                                preset = p
-                                name = p.displayName
-                                baseUrl = p.defaultBaseUrl
-                                testResult = null
-                                if (p.suggestedDefaultModel.isNotBlank()) {
-                                    defaultModel = p.suggestedDefaultModel
-                                }
-                            },
-                            leadingIcon = { ProviderLogoBadge(preset = p, size = 16.dp) },
-                            label = { Text(p.displayName, style = MaterialTheme.typography.labelSmall) }
-                        )
-                    }
-                }
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.settings_provider_name)) },
-                    placeholder = { Text(stringResource(R.string.placeholder_provider_name)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = baseUrl,
-                    onValueChange = {
-                        baseUrl = it
-                        testResult = null
-                    },
-                    label = { Text(stringResource(R.string.settings_provider_base_url)) },
-                    placeholder = { Text(preset.baseUrlPlaceholder) },
-                    supportingText = if (preset == ProviderPreset.HUGGINGFACE) {
-                        { Text(stringResource(R.string.hf_links_supported_hint)) }
-                    } else null,
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = apiKeyInput,
-                    onValueChange = {
-                        apiKeyInput = it
-                        apiKeyTouched = true
-                        testResult = null
-                    },
-                    label = { Text(stringResource(R.string.settings_provider_api_key)) },
-                    placeholder = { Text(preset.apiKeyPlaceholder) },
-                    supportingText = if (initial?.hasApiKey == true && !apiKeyTouched) {
-                        { Text(stringResource(R.string.settings_provider_api_key_saved)) }
-                    } else null,
-                    leadingIcon = { Icon(Icons.Rounded.Key, contentDescription = null) },
-                    trailingIcon = {
-                        IconButton(onClick = { showKey = !showKey }) {
-                            Icon(
-                                imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = null
-                            )
-                        }
-                    },
-                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = defaultModel,
-                    onValueChange = {
-                        defaultModel = it
-                        testResult = null
-                    },
-                    label = { Text(stringResource(R.string.settings_provider_default_model)) },
-                    placeholder = { Text(preset.modelPlaceholder) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = priorityText,
-                    onValueChange = { priorityText = it.filter { c -> c.isDigit() } },
-                    label = { Text(stringResource(R.string.settings_provider_priority)) },
-                    placeholder = { Text(stringResource(R.string.placeholder_priority)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_provider_fallback_enabled),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Switch(
-                        checked = fallbackEnabled,
-                        onCheckedChange = { fallbackEnabled = it }
-                    )
-                }
-
-                // Live Test button with detailed diagnostic output
-                OutlinedButton(
-                    onClick = {
-                        if (isTesting) return@OutlinedButton
-                        isTesting = true
-                        testResult = null
-                        onTest(preset, baseUrl, defaultModel, apiKeyInput, apiKeyTouched, name) { res ->
-                            isTesting = false
-                            testResult = res
-                            if (!res.resolvedBaseUrl.isNullOrBlank() &&
-                                (baseUrl.contains("huggingface.co/blog/", true) || baseUrl.contains("huggingface.co/spaces/", true))
-                            ) {
-                                baseUrl = res.resolvedBaseUrl
-                            }
-                            if (defaultModel.isBlank() && !res.resolvedModelId.isNullOrBlank()) {
-                                defaultModel = res.resolvedModelId
-                            }
-                        }
-                    },
-                    enabled = !isTesting && baseUrl.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    if (isTesting) {
-                        CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.action_testing))
-                    } else {
-                        Icon(Icons.Rounded.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_test))
-                    }
-                }
-
-                testResult?.let { res ->
-                    EndpointTestOutputCard(result = res)
-                }
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = {
-                    val keyToSave = if (apiKeyTouched) apiKeyInput else null
-                    onSave(
-                        name,
-                        preset,
-                        baseUrl,
-                        keyToSave,
-                        defaultModel,
-                        fallbackEnabled,
-                        priorityText.toIntOrNull() ?: defaultPriority
-                    )
-                },
-                enabled = !isTesting && baseUrl.isNotBlank()
-            ) {
-                Text(stringResource(R.string.action_save))
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.action_cancel))
-            }
-        }
-    )
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun SearchApiConfigCard(
-    currentProvider: SearchApiProvider,
-    currentCustomUrl: String,
-    hasSavedKey: Boolean,
-    onSave: (SearchApiProvider, String, String?) -> Unit
-) {
-    var selected by remember(currentProvider) { mutableStateOf(currentProvider) }
-    var customUrl by remember(currentCustomUrl) { mutableStateOf(currentCustomUrl) }
-    var apiKey by remember { mutableStateOf("") }
-    var keyEdited by remember { mutableStateOf(false) }
-
-    Card(
-        shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Text(
-                text = stringResource(R.string.settings_search_api_provider),
-                style = MaterialTheme.typography.titleSmall
-            )
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                listOf(
-                    SearchApiProvider.NONE to R.string.settings_search_api_none,
-                    SearchApiProvider.TAVILY to R.string.settings_search_api_tavily,
-                    SearchApiProvider.BRAVE to R.string.settings_search_api_brave,
-                    SearchApiProvider.SERPER to R.string.settings_search_api_serper,
-                    SearchApiProvider.CUSTOM to R.string.settings_search_api_custom
-                ).forEach { (p, labelRes) ->
-                    FilterChip(
-                        selected = selected == p,
-                        onClick = {
-                            selected = p
-                            if (p == SearchApiProvider.NONE) {
-                                onSave(p, customUrl, null)
-                            }
-                        },
-                        label = { Text(stringResource(labelRes)) }
-                    )
-                }
-            }
-
-            if (selected != SearchApiProvider.NONE) {
-                if (selected == SearchApiProvider.CUSTOM) {
-                    OutlinedTextField(
-                        value = customUrl,
-                        onValueChange = { customUrl = it },
-                        label = { Text(stringResource(R.string.settings_search_api_url)) },
-                        placeholder = { Text("https://api.example.com/search?q={query}") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                val keyExample = when (selected) {
-                    SearchApiProvider.TAVILY -> "tvly-..."
-                    SearchApiProvider.BRAVE -> "BSA..."
-                    SearchApiProvider.SERPER -> "serper-api-key..."
-                    else -> "api-key..."
-                }
-                OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = {
-                        apiKey = it
-                        keyEdited = true
-                    },
-                    label = { Text(stringResource(R.string.settings_search_api_key)) },
-                    placeholder = { Text(keyExample) },
-                    supportingText = if (hasSavedKey && !keyEdited) {
-                        { Text(stringResource(R.string.settings_provider_api_key_saved)) }
-                    } else null,
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                FilledTonalButton(
-                    onClick = {
-                        onSave(selected, customUrl, if (keyEdited) apiKey else null)
-                        apiKey = ""
-                        keyEdited = false
-                    }
-                ) {
-                    Text(stringResource(R.string.action_save))
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun DisplayScalingCard(
     currentFontScale: Float,
     currentDpiScale: Float,
@@ -1668,14 +1687,15 @@ private fun DisplayScalingCard(
 
     val fontSliderState = remember {
         SliderState(
-            value = currentFontScale,
-            steps = 10,
-            trackRange = 0.80f..1.35f
+            value = currentFontScale.coerceIn(0.80f, 1.50f),
+            steps = 13,
+            trackRange = 0.80f..1.50f
         )
     }
     LaunchedEffect(currentFontScale) {
-        if (abs(fontSliderState.value - currentFontScale) > 0.01f) {
-            fontSliderState.value = currentFontScale
+        val clamped = currentFontScale.coerceIn(0.80f, 1.50f)
+        if (abs(fontSliderState.value - clamped) > 0.01f) {
+            fontSliderState.value = clamped
         }
     }
 
@@ -1693,7 +1713,7 @@ private fun DisplayScalingCard(
     }
 
     Card(
-        shape = if (isUncensored) RoundedCornerShape(6.dp) else RoundedCornerShape(24.dp),
+        shape = if (isUncensored) RoundedCornerShape(8.dp) else RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(
@@ -1702,7 +1722,6 @@ private fun DisplayScalingCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Font size control
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1721,7 +1740,7 @@ private fun DisplayScalingCard(
             Slider(
                 state = fontSliderState,
                 onValueChange = { raw ->
-                    val snapped = (raw * 20f).roundToInt() / 20f
+                    val snapped = ((raw * 20f).roundToInt() / 20f).coerceIn(0.80f, 1.50f)
                     fontSliderState.value = snapped
                     onFontScaleChange(snapped)
                 }
@@ -1740,7 +1759,6 @@ private fun DisplayScalingCard(
 
             HorizontalDivider()
 
-            // DPI scaling control with explicit Apply button
             Text(
                 text = stringResource(R.string.settings_dpi_title),
                 style = MaterialTheme.typography.titleSmall
@@ -1814,7 +1832,7 @@ private fun AppIconPickerCard(
     )
 
     Card(
-        shape = if (isUncensored) RoundedCornerShape(6.dp) else RoundedCornerShape(24.dp),
+        shape = if (isUncensored) RoundedCornerShape(8.dp) else RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
     ) {
         Column(
@@ -1900,4 +1918,3 @@ private fun AppIconPickerCard(
         }
     }
 }
-

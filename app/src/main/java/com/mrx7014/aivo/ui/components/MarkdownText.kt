@@ -51,6 +51,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
@@ -60,7 +61,21 @@ import com.mrx7014.aivo.R
 import com.mrx7014.aivo.core.markdown.InlineSpan
 import com.mrx7014.aivo.core.markdown.MarkdownBlock
 import com.mrx7014.aivo.core.markdown.MarkdownParser
+import com.mrx7014.aivo.core.markdown.MarkdownPlainText
 import kotlinx.coroutines.delay
+
+@Composable
+private fun rememberSpansDirection(spans: List<InlineSpan>): LayoutDirection {
+    val fallback = LocalLayoutDirection.current
+    val isRtl = remember(spans) {
+        MarkdownPlainText.isFirstStrongRtl(MarkdownPlainText.spansToPlainText(spans))
+    }
+    return when (isRtl) {
+        true -> LayoutDirection.Rtl
+        false -> LayoutDirection.Ltr
+        null -> fallback
+    }
+}
 
 @Composable
 fun MarkdownText(
@@ -82,19 +97,34 @@ fun MarkdownText(
                             3 -> MaterialTheme.typography.titleMedium
                             else -> MaterialTheme.typography.titleSmall
                         }
-                        InlineMarkdownText(
-                            spans = block.spans,
-                            style = style.copy(color = textColor, fontWeight = FontWeight.Bold),
-                            onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
-                        )
+                        val dir = rememberSpansDirection(block.spans)
+                        CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                            InlineMarkdownText(
+                                spans = block.spans,
+                                style = style.copy(
+                                    color = textColor,
+                                    fontWeight = FontWeight.Bold,
+                                    textDirection = TextDirection.Content
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                                onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
+                            )
+                        }
                     }
 
                     is MarkdownBlock.Paragraph -> {
-                        InlineMarkdownText(
-                            spans = block.spans,
-                            style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
-                            onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
-                        )
+                        val dir = rememberSpansDirection(block.spans)
+                        CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                            InlineMarkdownText(
+                                spans = block.spans,
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    color = textColor,
+                                    textDirection = TextDirection.Content
+                                ),
+                                modifier = Modifier.fillMaxWidth(),
+                                onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
+                            )
+                        }
                     }
 
                     is MarkdownBlock.CodeBlock -> {
@@ -105,51 +135,62 @@ fun MarkdownText(
                     }
 
                     is MarkdownBlock.BlockQuote -> {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
-                                .padding(12.dp)
-                        ) {
-                            Box(
+                        val dir = rememberSpansDirection(block.spans)
+                        CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                            Row(
                                 modifier = Modifier
-                                    .width(3.dp)
-                                    .height(22.dp)
-                                    .clip(RoundedCornerShape(2.dp))
-                                    .background(MaterialTheme.colorScheme.primary)
-                            )
-                            Spacer(modifier = Modifier.width(10.dp))
-                            InlineMarkdownText(
-                                spans = block.spans,
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontStyle = FontStyle.Italic
-                                ),
-                                onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
-                            )
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.65f))
+                                    .padding(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .width(3.dp)
+                                        .height(22.dp)
+                                        .clip(RoundedCornerShape(2.dp))
+                                        .background(MaterialTheme.colorScheme.primary)
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                InlineMarkdownText(
+                                    spans = block.spans,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontStyle = FontStyle.Italic,
+                                        textDirection = TextDirection.Content
+                                    ),
+                                    modifier = Modifier.weight(1f),
+                                    onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
+                                )
+                            }
                         }
                     }
 
                     is MarkdownBlock.BulletList -> {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             block.items.forEach { itemSpans ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Text(
-                                        text = "•",
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(end = 8.dp)
-                                    )
-                                    InlineMarkdownText(
-                                        spans = itemSpans,
-                                        style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
-                                        modifier = Modifier.weight(1f),
-                                        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
-                                    )
+                                val dir = rememberSpansDirection(itemSpans)
+                                CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Text(
+                                            text = "•",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(end = 8.dp)
+                                        )
+                                        InlineMarkdownText(
+                                            spans = itemSpans,
+                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                color = textColor,
+                                                textDirection = TextDirection.Content
+                                            ),
+                                            modifier = Modifier.weight(1f),
+                                            onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -158,22 +199,28 @@ fun MarkdownText(
                     is MarkdownBlock.NumberedList -> {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             block.items.forEach { (num, itemSpans) ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Text(
-                                        text = "$num.",
-                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(end = 8.dp)
-                                    )
-                                    InlineMarkdownText(
-                                        spans = itemSpans,
-                                        style = MaterialTheme.typography.bodyLarge.copy(color = textColor),
-                                        modifier = Modifier.weight(1f),
-                                        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
-                                    )
+                                val dir = rememberSpansDirection(itemSpans)
+                                CompositionLocalProvider(LocalLayoutDirection provides dir) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        Text(
+                                            text = "$num.",
+                                            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(end = 8.dp)
+                                        )
+                                        InlineMarkdownText(
+                                            spans = itemSpans,
+                                            style = MaterialTheme.typography.bodyLarge.copy(
+                                                color = textColor,
+                                                textDirection = TextDirection.Content
+                                            ),
+                                            modifier = Modifier.weight(1f),
+                                            onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -278,7 +325,7 @@ private fun InlineMarkdownText(
 
     Text(
         text = annotated,
-        style = style,
+        style = style.copy(textDirection = TextDirection.Content),
         modifier = modifier
     )
 }

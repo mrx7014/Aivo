@@ -2,11 +2,15 @@ package com.mrx7014.aivo.ui.screens.topmodels
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
 import com.mrx7014.aivo.data.VerifiedFreeModels
+import com.mrx7014.aivo.data.remote.EndpointTestResult
+import com.mrx7014.aivo.data.remote.EndpointTester
 import com.mrx7014.aivo.data.repository.ChatRepository
 import com.mrx7014.aivo.data.repository.ProviderRepository
 import com.mrx7014.aivo.domain.model.ModelUseCase
 import com.mrx7014.aivo.domain.model.ProviderConfig
+import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.domain.model.VerifiedFreeModel
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +49,7 @@ data class TopModelsUiState(
 @HiltViewModel
 class TopModelsViewModel @Inject constructor(
     private val providerRepository: ProviderRepository,
+    private val endpointTester: EndpointTester,
     private val chatRepository: ChatRepository
 ) : ViewModel() {
 
@@ -70,18 +75,96 @@ class TopModelsViewModel @Inject constructor(
     fun startChatWithModel(
         entry: RankedModelEntry,
         onConversationCreated: (String) -> Unit,
-        onNeedsProvider: () -> Unit
+        onNeedsProvider: (RankedModelEntry) -> Unit
     ) {
         val providerId = entry.configuredProviderId
         if (providerId == null) {
-            onNeedsProvider()
+            onNeedsProvider(entry)
             return
         }
         viewModelScope.launch {
+            providerRepository.updateDefaultModel(providerId, entry.model.id)
+            providerRepository.setActiveProvider(providerId)
             val conv = chatRepository.createConversation(
                 title = entry.model.displayName,
                 providerId = providerId,
                 modelId = entry.model.id,
+                personaId = null,
+                isUncensored = false
+            )
+            onConversationCreated(conv.id)
+        }
+    }
+
+    fun testProviderConnection(
+        preset: ProviderPreset,
+        rawUrl: String,
+        modelId: String,
+        apiKeyInput: String,
+        customName: String,
+        onResult: (EndpointTestResult) -> Unit
+    ) {
+        viewModelScope.launch {
+            val result = endpointTester.testEndpoint(
+                preset = preset,
+                rawUrl = rawUrl,
+                modelId = modelId,
+                apiKey = apiKeyInput,
+                customName = customName
+            )
+            onResult(result)
+        }
+    }
+
+    fun saveQuickProviderAndStartChat(
+        entry: RankedModelEntry,
+        name: String,
+        preset: ProviderPreset,
+        baseUrl: String,
+        newApiKey: String?,
+        defaultModel: String,
+        fallbackEnabled: Boolean,
+        priority: Int,
+        onConversationCreated: (String) -> Unit
+    ) {
+        viewModelScope.launch {
+            var resolvedBase = baseUrl.trim()
+            var resolvedModel = defaultModel.trim().ifBlank { entry.model.id }
+            var resolvedName = name.trim().ifBlank { preset.displayName }
+
+            val parsed = HuggingFaceUrlParser.parse(resolvedBase, resolvedName, resolvedModel)
+            if (parsed != null && (parsed.needsLiveDiscovery || preset == ProviderPreset.HUGGINGFACE)) {
+                val (live, _) = if (parsed.needsLiveDiscovery) {
+                    endpointTester.resolveInputLive(
+                        rawUrl = resolvedBase,
+                        customName = resolvedName,
+                        customModelId = resolvedModel,
+                        apiKey = newApiKey.orEmpty()
+                    )
+                } else {
+                    parsed to emptyList()
+                }
+                val finalParsed = live ?: parsed
+                resolvedBase = finalParsed.baseUrl
+                if (resolvedModel.isBlank()) resolvedModel = finalParsed.suggestedModelId
+                if (resolvedName.isBlank()) resolvedName = finalParsed.suggestedName
+            }
+
+            val saved = providerRepository.saveProvider(
+                id = null,
+                name = resolvedName,
+                preset = preset,
+                baseUrl = resolvedBase,
+                newApiKey = newApiKey,
+                defaultModel = resolvedModel,
+                fallbackEnabled = fallbackEnabled,
+                priority = priority,
+                setAsActive = true
+            )
+            val conv = chatRepository.createConversation(
+                title = entry.model.displayName,
+                providerId = saved.id,
+                modelId = resolvedModel,
                 personaId = null,
                 isUncensored = false
             )

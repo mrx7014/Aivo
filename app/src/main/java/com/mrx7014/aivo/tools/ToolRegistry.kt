@@ -10,6 +10,7 @@ import com.mrx7014.aivo.domain.model.AllowedTool
 import com.mrx7014.aivo.domain.model.MemoryProposal
 import com.mrx7014.aivo.domain.model.Persona
 import com.mrx7014.aivo.domain.model.ProposalStatus
+import com.mrx7014.aivo.domain.model.SearchSource
 import com.mrx7014.aivo.domain.model.TermuxProposal
 import com.mrx7014.aivo.domain.model.ToolCallRecord
 import kotlinx.serialization.json.Json
@@ -200,6 +201,7 @@ class ToolRegistry @Inject constructor(
 
         var termuxProposal: TermuxProposal? = null
         var memoryProposal: MemoryProposal? = null
+        var searchSources: List<SearchSource> = emptyList()
         var isError = false
         val resultContent: String
 
@@ -225,10 +227,13 @@ class ToolRegistry @Inject constructor(
             AllowedTool.WEB_SEARCH.wireName -> {
                 val query = argsObj["query"]?.jsonPrimitive?.contentOrNull.orEmpty()
                 val maxResults = argsObj["max_results"]?.jsonPrimitive?.intOrNull ?: 5
-                val res = webSearchTool.search(query, maxResults)
+                val res = webSearchTool.searchStructured(query, maxResults)
                 isError = res.isFailure
                 resultContent = res.fold(
-                    onSuccess = { it },
+                    onSuccess = { outcome ->
+                        searchSources = outcome.toSearchSources()
+                        outcome.formattedForPrompt
+                    },
                     onFailure = { "Web search error: ${it.message}" }
                 )
             }
@@ -303,7 +308,8 @@ class ToolRegistry @Inject constructor(
                 isError = isError
             ),
             termuxProposal = termuxProposal,
-            memoryProposal = memoryProposal
+            memoryProposal = memoryProposal,
+            searchSources = searchSources
         )
     }
 }

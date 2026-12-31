@@ -23,20 +23,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDownload
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
 import androidx.compose.material.icons.rounded.Verified
-import androidx.compose.material.icons.rounded.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -45,12 +41,13 @@ import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -58,13 +55,16 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -77,14 +77,22 @@ import com.mrx7014.aivo.domain.model.ModelUseCase
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.domain.model.VerifiedFreeModel
 import com.mrx7014.aivo.ui.components.ModelBrandLogo
+import com.mrx7014.aivo.ui.components.ModelDetailsBottomSheet
+import com.mrx7014.aivo.ui.components.ModelDetailsData
+import com.mrx7014.aivo.ui.components.ProviderEditorDialog
 import com.mrx7014.aivo.ui.components.ProviderLogoBadge
+import com.mrx7014.aivo.ui.screens.topmodels.TopModelsContent
 import com.mrx7014.aivo.ui.theme.DarkwebSurface
 import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
+import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModelsScreen(
     activeConversationId: String?,
     onOpenSettings: () -> Unit,
+    onOpenConversation: (String) -> Unit = {},
+    onOpenArena: (presetModelId: String?) -> Unit = {},
     extraBottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
     viewModel: ModelsViewModel = hiltViewModel()
 ) {
@@ -92,13 +100,24 @@ fun ModelsScreen(
     val isUncensored = LocalUncensoredMode.current
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
+    var selectedVerifiedDetails by remember { mutableStateOf<VerifiedFreeModel?>(null) }
+    var selectedFavoriteDetails by remember { mutableStateOf<AiModel?>(null) }
 
     val selectedToastTemplate = stringResource(R.string.models_selected_toast)
+    val copiedIdMsg = stringResource(R.string.models_copied_id)
     LaunchedEffect(state.lastSelectedModelToast) {
         val modelId = state.lastSelectedModelToast ?: return@LaunchedEffect
         snackbarHostState.showSnackbar(String.format(selectedToastTemplate, modelId))
         viewModel.consumeToast()
     }
+
+    val segments = listOf(
+        ModelsTab.VERIFIED_FREE to R.string.models_segment_explore,
+        ModelsTab.TOP_MODELS to R.string.models_segment_top,
+        ModelsTab.FAVORITES to R.string.models_segment_favorites
+    )
 
     Scaffold(
         containerColor = if (isUncensored) Color.Transparent else MaterialTheme.colorScheme.background,
@@ -110,7 +129,10 @@ fun ModelsScreen(
                     TopAppBarDefaults.topAppBarColors()
                 },
                 title = {
-                    Text(if (isUncensored) stringResource(R.string.aivo_dark_title) else stringResource(R.string.models_title))
+                    Text(
+                        text = if (isUncensored) stringResource(R.string.aivo_dark_title) else stringResource(R.string.models_title),
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             )
         },
@@ -121,49 +143,47 @@ fun ModelsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            PrimaryTabRow(selectedTabIndex = state.activeTab.ordinal) {
-                Tab(
-                    selected = state.activeTab == ModelsTab.VERIFIED_FREE,
-                    onClick = { viewModel.selectTab(ModelsTab.VERIFIED_FREE) },
-                    text = {
-                        Text(
-                            stringResource(R.string.models_tab_free),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
-                Tab(
-                    selected = state.activeTab == ModelsTab.FAVORITES,
-                    onClick = { viewModel.selectTab(ModelsTab.FAVORITES) },
-                    text = {
-                        Text(
-                            stringResource(R.string.models_tab_favorites),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                )
-            }
-
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = viewModel::updateSearchQuery,
-                placeholder = { Text(stringResource(R.string.models_search_hint)) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = if (state.searchQuery.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear))
-                        }
-                    }
-                } else null,
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
+            // 3.1 Unified segmented switch: Explore / Top / Saved
+            SingleChoiceSegmentedButtonRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp)
-            )
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            ) {
+                segments.forEachIndexed { index, (tab, labelRes) ->
+                    SegmentedButton(
+                        selected = state.activeTab == tab,
+                        onClick = { viewModel.selectTab(tab) },
+                        shape = SegmentedButtonDefaults.itemShape(index = index, count = segments.size)
+                    ) {
+                        Text(
+                            text = stringResource(labelRes),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            if (state.activeTab != ModelsTab.TOP_MODELS) {
+                OutlinedTextField(
+                    value = state.searchQuery,
+                    onValueChange = viewModel::updateSearchQuery,
+                    placeholder = { Text(stringResource(R.string.models_search_hint)) },
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                    trailingIcon = if (state.searchQuery.isNotEmpty()) {
+                        {
+                            IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                                Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear))
+                            }
+                        }
+                    } else null,
+                    singleLine = true,
+                    shape = RoundedCornerShape(28.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp)
+                )
+            }
 
             when (state.activeTab) {
                 ModelsTab.VERIFIED_FREE -> VerifiedFreeTab(
@@ -172,26 +192,38 @@ fun ModelsScreen(
                     onSelectUseCase = viewModel::selectUseCase,
                     onVerifyOpenRouterLive = viewModel::verifyOpenRouterLive,
                     onToggleFavorite = viewModel::toggleFavoriteVerified,
-                    onOpenLink = { url -> openExternalUrl(context, url) },
+                    onOpenDetails = { selectedVerifiedDetails = it },
                     onUseModel = { model ->
                         viewModel.useModel(
                             preset = model.providerPreset,
                             modelId = model.id,
-                            activeConversationId = activeConversationId
+                            modelDisplayName = model.displayName,
+                            activeConversationId = activeConversationId,
+                            onReadyForChat = onOpenConversation
                         )
+                    }
+                )
+                ModelsTab.TOP_MODELS -> TopModelsContent(
+                    onOpenConversation = onOpenConversation,
+                    onOpenArena = onOpenArena,
+                    extraBottomPadding = extraBottomPadding,
+                    onShowToast = { msg ->
+                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
                     }
                 )
                 ModelsTab.FAVORITES -> FavoritesTab(
                     favorites = state.favorites,
                     extraBottomPadding = extraBottomPadding,
                     onToggleFavorite = viewModel::toggleFavorite,
-                    onOpenLink = { url -> openExternalUrl(context, url) },
+                    onOpenDetails = { selectedFavoriteDetails = it },
                     onUseModel = { model ->
                         viewModel.useModel(
                             preset = model.providerPreset,
                             modelId = model.id,
+                            modelDisplayName = model.displayName,
                             explicitProviderId = model.providerId,
-                            activeConversationId = activeConversationId
+                            activeConversationId = activeConversationId,
+                            onReadyForChat = onOpenConversation
                         )
                     }
                 )
@@ -199,35 +231,137 @@ fun ModelsScreen(
         }
     }
 
-    state.missingProviderPrompt?.let { prompt ->
-        AlertDialog(
-            onDismissRequest = viewModel::dismissMissingProviderPrompt,
-            title = {
-                Text(stringResource(R.string.models_provider_missing_title, prompt.preset.displayName))
-            },
-            text = {
-                Text(
-                    stringResource(
-                        R.string.models_provider_missing_body,
-                        prompt.preset.displayName,
-                        prompt.modelId
-                    )
+    // 3.2 Expandable Details Sheet for Verified Free models
+    selectedVerifiedDetails?.let { model ->
+        val liveStatus = if (model.providerPreset == ProviderPreset.OPENROUTER && state.openRouterLiveCheck != null) {
+            state.openRouterLiveCheck?.confirmedFreeIds?.contains(model.id)
+        } else {
+            null
+        }
+        val chips = buildList {
+            add(stringResource(R.string.models_badge_free))
+            val useCases = model.useCases.filterNot { uc ->
+                (uc == ModelUseCase.VISION && model.supportsVision) ||
+                    (uc == ModelUseCase.REASONING && model.supportsReasoning)
+            }.distinct()
+            useCases.forEach { add(stringResource(useCaseLabelRes(it))) }
+            if (model.supportsVision) add(stringResource(R.string.models_badge_vision))
+            if (model.supportsTools) add(stringResource(R.string.models_badge_tools))
+            if (model.supportsReasoning) add(stringResource(R.string.models_badge_reasoning))
+            model.contextLength?.takeIf { it >= 1024 }?.let { ctx ->
+                add(stringResource(R.string.models_context_tokens, ctx / 1024))
+            }
+        }
+        ModelDetailsBottomSheet(
+            data = ModelDetailsData(
+                id = model.id,
+                displayName = model.displayName,
+                providerPreset = model.providerPreset,
+                capabilityChips = chips,
+                freeTierNote = model.freeTierNote,
+                verifiedDate = model.verifiedDate,
+                liveOpenRouterFree = liveStatus,
+                modelPageUrl = model.modelPageUrl,
+                verificationSourceUrl = model.verificationSource,
+                primaryActionLabel = stringResource(R.string.action_use_model)
+            ),
+            onDismiss = { selectedVerifiedDetails = null },
+            onPrimaryAction = {
+                viewModel.useModel(
+                    preset = model.providerPreset,
+                    modelId = model.id,
+                    modelDisplayName = model.displayName,
+                    activeConversationId = activeConversationId,
+                    onReadyForChat = onOpenConversation
                 )
             },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        viewModel.dismissMissingProviderPrompt()
-                        onOpenSettings()
-                    }
-                ) {
-                    Text(stringResource(R.string.chat_open_settings))
-                }
+            onCompareInArena = { onOpenArena(model.id) },
+            onOpenPage = model.modelPageUrl.takeIf { it.isNotBlank() }?.let { url ->
+                { openExternalUrl(context, url) }
             },
-            dismissButton = {
-                TextButton(onClick = viewModel::dismissMissingProviderPrompt) {
-                    Text(stringResource(R.string.action_cancel))
-                }
+            onOpenSource = model.verificationSource.takeIf { it.isNotBlank() }?.let { url ->
+                { openExternalUrl(context, url) }
+            },
+            onCopiedModelId = {
+                coroutineScope.launch { snackbarHostState.showSnackbar(copiedIdMsg) }
+            }
+        )
+    }
+
+    // 3.2 Expandable Details Sheet for Favorite models
+    selectedFavoriteDetails?.let { model ->
+        val chips = buildList {
+            if (model.isFreeConfirmed) add(stringResource(R.string.models_badge_free))
+            if (model.supportsVision) add(stringResource(R.string.models_badge_vision))
+            if (model.supportsTools) add(stringResource(R.string.models_badge_tools))
+            if (model.supportsReasoning) add(stringResource(R.string.models_badge_reasoning))
+            model.contextLength?.takeIf { it >= 1024 }?.let { ctx ->
+                add(stringResource(R.string.models_context_tokens, ctx / 1024))
+            }
+        }
+        ModelDetailsBottomSheet(
+            data = ModelDetailsData(
+                id = model.id,
+                displayName = model.displayName,
+                providerPreset = model.providerPreset,
+                capabilityChips = chips,
+                freeTierNote = model.freeTierNote,
+                verifiedDate = model.verifiedDate,
+                modelPageUrl = model.modelPageUrl,
+                primaryActionLabel = stringResource(R.string.action_use_model)
+            ),
+            onDismiss = { selectedFavoriteDetails = null },
+            onPrimaryAction = {
+                viewModel.useModel(
+                    preset = model.providerPreset,
+                    modelId = model.id,
+                    modelDisplayName = model.displayName,
+                    explicitProviderId = model.providerId,
+                    activeConversationId = activeConversationId,
+                    onReadyForChat = onOpenConversation
+                )
+            },
+            onCompareInArena = { onOpenArena(model.id) },
+            onOpenPage = model.modelPageUrl.takeIf { it.isNotBlank() }?.let { url ->
+                { openExternalUrl(context, url) }
+            },
+            onCopiedModelId = {
+                coroutineScope.launch { snackbarHostState.showSnackbar(copiedIdMsg) }
+            }
+        )
+    }
+
+    // 2.3 In-place Add Provider sheet prefilled with preset, base URL and model ID
+    state.missingProviderPrompt?.let { prompt ->
+        ProviderEditorDialog(
+            initial = null,
+            initialPreset = prompt.preset,
+            defaultPriority = state.providers.size,
+            quickSetupModelId = prompt.modelId,
+            quickSetupModelName = prompt.modelDisplayName,
+            onDismiss = viewModel::dismissMissingProviderPrompt,
+            onTest = { preset, rawUrl, modelId, apiKeyInput, _, customName, cb ->
+                viewModel.testProviderConnection(
+                    preset = preset,
+                    rawUrl = rawUrl,
+                    modelId = modelId,
+                    apiKeyInput = apiKeyInput,
+                    customName = customName,
+                    onResult = cb
+                )
+            },
+            onSave = { name, preset, baseUrl, newKey, defaultModel, fallbackEnabled, priority ->
+                viewModel.saveQuickProviderAndUseModel(
+                    name = name,
+                    preset = preset,
+                    baseUrl = baseUrl,
+                    newApiKey = newKey,
+                    defaultModel = defaultModel,
+                    fallbackEnabled = fallbackEnabled,
+                    priority = priority,
+                    activeConversationId = activeConversationId,
+                    onReadyForChat = onOpenConversation
+                )
             }
         )
     }
@@ -240,7 +374,7 @@ private fun VerifiedFreeTab(
     onSelectUseCase: (ModelUseCase?) -> Unit,
     onVerifyOpenRouterLive: () -> Unit,
     onToggleFavorite: (VerifiedFreeModel) -> Unit,
-    onOpenLink: (String) -> Unit,
+    onOpenDetails: (VerifiedFreeModel) -> Unit,
     onUseModel: (VerifiedFreeModel) -> Unit
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
@@ -280,14 +414,14 @@ private fun VerifiedFreeTab(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 10.dp,
+                top = 8.dp,
                 bottom = 24.dp + extraBottomPadding
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item(key = "verified_header") {
                 Card(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(20.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
                 ) {
                     Column(
@@ -351,18 +485,11 @@ private fun VerifiedFreeTab(
 
             items(state.verifiedFreeModels, key = { "${it.providerPreset.name}_${it.id}" }) { model ->
                 val isFav = state.favoriteKeys.contains(ModelMapper.favoriteKey(model.providerPreset, model.id))
-                val liveStatus = if (model.providerPreset == ProviderPreset.OPENROUTER && state.openRouterLiveCheck != null) {
-                    state.openRouterLiveCheck.confirmedFreeIds.contains(model.id)
-                } else {
-                    null
-                }
                 VerifiedModelCard(
                     model = model,
                     isFavorite = isFav,
-                    liveOpenRouterFree = liveStatus,
                     onToggleFavorite = { onToggleFavorite(model) },
-                    onOpenPage = { onOpenLink(model.modelPageUrl) },
-                    onOpenSource = { onOpenLink(model.verificationSource) },
+                    onOpenDetails = { onOpenDetails(model) },
                     onUseModel = { onUseModel(model) }
                 )
             }
@@ -375,14 +502,14 @@ private fun FavoritesTab(
     favorites: List<AiModel>,
     extraBottomPadding: androidx.compose.ui.unit.Dp,
     onToggleFavorite: (AiModel) -> Unit,
-    onOpenLink: (String) -> Unit,
+    onOpenDetails: (AiModel) -> Unit,
     onUseModel: (AiModel) -> Unit
 ) {
     if (favorites.isEmpty()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(32.dp),
+                .padding(start = 32.dp, end = 32.dp, top = 32.dp, bottom = 32.dp + extraBottomPadding),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -408,16 +535,16 @@ private fun FavoritesTab(
             contentPadding = PaddingValues(
                 start = 16.dp,
                 end = 16.dp,
-                top = 10.dp,
+                top = 8.dp,
                 bottom = 24.dp + extraBottomPadding
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(favorites, key = { "fav_${it.providerPreset.name}_${it.id}" }) { model ->
                 FavoriteModelCard(
                     model = model,
                     onToggleFavorite = { onToggleFavorite(model) },
-                    onOpenPage = { onOpenLink(model.modelPageUrl) },
+                    onOpenDetails = { onOpenDetails(model) },
                     onUseModel = { onUseModel(model) }
                 )
             }
@@ -430,20 +557,30 @@ private fun FavoritesTab(
 private fun VerifiedModelCard(
     model: VerifiedFreeModel,
     isFavorite: Boolean,
-    liveOpenRouterFree: Boolean?,
     onToggleFavorite: () -> Unit,
-    onOpenPage: () -> Unit,
-    onOpenSource: () -> Unit,
+    onOpenDetails: () -> Unit,
     onUseModel: () -> Unit
 ) {
+    // Strictly up to 3 chips: Provider + 2 highest-signal chips (deduplicated)
+    val extraChips = buildList {
+        add(stringResource(R.string.models_badge_free))
+        if (model.supportsReasoning) add(stringResource(R.string.models_badge_reasoning))
+        if (model.supportsVision) add(stringResource(R.string.models_badge_vision))
+        model.contextLength?.takeIf { it >= 1024 }?.let { ctx ->
+            add(stringResource(R.string.models_context_tokens, ctx / 1024))
+        }
+        if (model.supportsTools) add(stringResource(R.string.models_badge_tools))
+    }.distinct().take(2)
+
     Card(
-        shape = RoundedCornerShape(24.dp),
+        onClick = onOpenDetails,
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -455,133 +592,62 @@ private fun VerifiedModelCard(
                     providerPreset = model.providerPreset,
                     size = 42.dp
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = model.displayName,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = model.id,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = model.displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
                         imageVector = if (isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        contentDescription = null,
+                        contentDescription = stringResource(
+                            if (isFavorite) R.string.models_favorite_remove else R.string.models_favorite_add
+                        ),
                         tint = if (isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ProviderBadgeChip(
                     preset = model.providerPreset,
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
-                BadgeChip(
-                    text = stringResource(R.string.models_badge_free),
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                )
-                model.useCases.forEach { uc ->
+                extraChips.forEachIndexed { idx, chipText ->
                     BadgeChip(
-                        text = stringResource(useCaseLabelRes(uc)),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-                if (model.supportsVision) {
-                    BadgeChip(
-                        text = stringResource(R.string.models_badge_vision),
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-                if (model.supportsTools) {
-                    BadgeChip(
-                        text = stringResource(R.string.models_badge_tools),
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-                if (model.supportsReasoning) {
-                    BadgeChip(
-                        text = stringResource(R.string.models_badge_reasoning),
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-                model.contextLength?.takeIf { it >= 1024 }?.let { ctx ->
-                    BadgeChip(
-                        text = stringResource(R.string.models_context_tokens, ctx / 1024),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = chipText,
+                        containerColor = if (idx == 0) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = if (idx == 0) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
             }
-
-            if (liveOpenRouterFree != null) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = if (liveOpenRouterFree) Icons.Rounded.Check else Icons.Rounded.Warning,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp),
-                        tint = if (liveOpenRouterFree) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                    )
-                    Text(
-                        text = stringResource(
-                            if (liveOpenRouterFree) R.string.models_live_verified_now
-                            else R.string.models_live_not_confirmed
-                        ),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (liveOpenRouterFree) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-                    )
-                }
-            }
-
-            Text(
-                text = "${model.freeTierNote} (${model.verifiedDate})",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilledTonalButton(onClick = onUseModel) {
+                FilledTonalButton(
+                    onClick = onUseModel,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                ) {
                     Text(stringResource(R.string.action_use_model))
                 }
-                if (model.modelPageUrl.isNotBlank()) {
-                    TextButton(onClick = onOpenPage) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.action_open_link))
-                    }
-                }
-                if (model.verificationSource.isNotBlank()) {
-                    AssistChip(
-                        onClick = onOpenSource,
-                        label = { Text(stringResource(R.string.models_verification_source)) }
+                TextButton(onClick = onOpenDetails) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
                     )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(R.string.models_details_button))
                 }
             }
         }
@@ -593,17 +659,28 @@ private fun VerifiedModelCard(
 private fun FavoriteModelCard(
     model: AiModel,
     onToggleFavorite: () -> Unit,
-    onOpenPage: () -> Unit,
+    onOpenDetails: () -> Unit,
     onUseModel: () -> Unit
 ) {
+    val extraChips = buildList {
+        if (model.isFreeConfirmed) add(stringResource(R.string.models_badge_free))
+        if (model.supportsReasoning) add(stringResource(R.string.models_badge_reasoning))
+        if (model.supportsVision) add(stringResource(R.string.models_badge_vision))
+        model.contextLength?.takeIf { it >= 1024 }?.let { ctx ->
+            add(stringResource(R.string.models_context_tokens, ctx / 1024))
+        }
+        if (model.supportsTools) add(stringResource(R.string.models_badge_tools))
+    }.distinct().take(2)
+
     Card(
-        shape = RoundedCornerShape(22.dp),
+        onClick = onOpenDetails,
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -615,106 +692,62 @@ private fun FavoriteModelCard(
                     providerPreset = model.providerPreset,
                     size = 40.dp
                 )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = model.displayName,
-                        style = MaterialTheme.typography.titleSmall,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = model.id,
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = model.displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
                 IconButton(onClick = onToggleFavorite) {
                     Icon(
                         imageVector = if (model.isFavorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
-                        contentDescription = null,
+                        contentDescription = stringResource(
+                            if (model.isFavorite) R.string.models_favorite_remove else R.string.models_favorite_add
+                        ),
                         tint = if (model.isFavorite) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
             FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 ProviderBadgeChip(
                     preset = model.providerPreset,
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
                 )
-                if (model.isFreeConfirmed) {
-                    val label = if (!model.verifiedDate.isNullOrBlank()) {
-                        "${stringResource(R.string.models_badge_free)} · ${model.verifiedDate}"
-                    } else {
-                        stringResource(R.string.models_badge_free)
-                    }
+                extraChips.forEach { chipText ->
                     BadgeChip(
-                        text = label,
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-                }
-                if (model.supportsVision) {
-                    BadgeChip(
-                        text = stringResource(R.string.models_badge_vision),
+                        text = chipText,
                         containerColor = MaterialTheme.colorScheme.secondaryContainer,
                         contentColor = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
-                if (model.supportsTools) {
-                    BadgeChip(
-                        text = stringResource(R.string.models_badge_tools),
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-                if (model.supportsReasoning) {
-                    BadgeChip(
-                        text = stringResource(R.string.models_badge_reasoning),
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-                model.contextLength?.takeIf { it >= 1024 }?.let { ctx ->
-                    BadgeChip(
-                        text = stringResource(R.string.models_context_tokens, ctx / 1024),
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            if (!model.freeTierNote.isNullOrBlank()) {
-                Text(
-                    text = model.freeTierNote,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilledTonalButton(onClick = onUseModel) {
+                FilledTonalButton(
+                    onClick = onUseModel,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                ) {
                     Text(stringResource(R.string.action_use_model))
                 }
-                if (model.modelPageUrl.isNotBlank()) {
-                    TextButton(onClick = onOpenPage) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.action_open_link))
-                    }
+                TextButton(onClick = onOpenDetails) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(R.string.models_details_button))
                 }
             }
         }

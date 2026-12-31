@@ -1,0 +1,87 @@
+name: Build Test
+
+on:
+  push:
+    branches: [ main, master ]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'README.ar.md'
+  pull_request:
+    branches: [ main, master ]
+    paths-ignore:
+      - 'docs/**'
+      - 'README.md'
+      - 'README.ar.md'
+  workflow_dispatch:
+    inputs:
+      build_type:
+        description: 'APK variant to build for testing'
+        type: choice
+        default: 'debug'
+        options:
+          - debug
+          - release
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    name: Build Test APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install Android SDK 37.1 and Build Tools
+        run: |
+          SDKMANAGER=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-37.1" "build-tools;36.0.0"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Make gradlew executable
+        run: chmod +x ./gradlew
+
+      - name: Run unit tests
+        run: ./gradlew testDebugUnitTest --stacktrace --no-daemon
+
+      - name: Build Debug APK
+        if: inputs.build_type != 'release'
+        run: ./gradlew assembleDebug --stacktrace --no-daemon
+
+      - name: Build Release Test APK
+        if: inputs.build_type == 'release'
+        run: ./gradlew assembleRelease --stacktrace --no-daemon
+
+      - name: Prepare test APK artifact
+        run: |
+          mkdir -p test-apks
+          SHORT_SHA="${GITHUB_SHA::7}"
+          if [ "${{ inputs.build_type }}" = "release" ]; then
+            for f in app/build/outputs/apk/release/*.apk; do
+              cp "$f" "test-apks/Aivo-test-${SHORT_SHA}-$(basename "$f")"
+            done
+          else
+            cp app/build/outputs/apk/debug/app-debug.apk "test-apks/Aivo-test-debug-${SHORT_SHA}.apk"
+          fi
+          ls -lh test-apks/
+
+      - name: Upload test APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: aivo-build-test-apk
+          path: test-apks/*.apk
+          retention-days: 14
+          if-no-files-found: error

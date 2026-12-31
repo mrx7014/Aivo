@@ -29,7 +29,7 @@ import com.mrx7014.aivo.data.local.entity.ProviderEntity
         PersonaEntity::class,
         MemoryEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class AivoDatabase : RoomDatabase() {
@@ -68,6 +68,13 @@ abstract class AivoDatabase : RoomDatabase() {
                 db.execSQL("ALTER TABLE messages ADD COLUMN branchGroupId TEXT")
                 db.execSQL("ALTER TABLE messages ADD COLUMN branchIndex INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE messages ADD COLUMN isSelectedBranch INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN searchSourcesJson TEXT NOT NULL DEFAULT '[]'")
+                db.execSQL("ALTER TABLE messages ADD COLUMN isInterrupted INTEGER NOT NULL DEFAULT 0")
             }
         }
     }

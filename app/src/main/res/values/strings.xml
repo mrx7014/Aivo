@@ -496,4 +496,124 @@
     <string name="share_ask_aivo">Ask Aivo</string>
     <string name="quick_tile_label">Ask Aivo</string>
     <string name="quick_tile_subtitle">New AI Chat</string>
+
+    <!-- Phase 1: Streaming scroll, Voice TTS/STT, Background generation -->
+    <string name="chat_jump_to_latest">Jump to latest</string>
+    <string name="generation_notif_channel_name">Response generation</string>
+    <string name="generation_notif_channel_desc">Keeps AI replies running while you leave the app.</string>
+    <string name="generation_notif_text">Generating response…</string>
+    <string name="chat_interrupted_badge">Response interrupted</string>
+    <string name="chat_retry">Retry</string>
+    <string name="voice_listening_processing">Finishing transcription…</string>
+    <string name="voice_done">Done</string>
+    <string name="voice_speaking_banner">Reading aloud…</string>
+    <string name="voice_error_no_match">Couldn\'t catch that. Try speaking closer to the microphone.</string>
+    <string name="voice_error_audio">Microphone error. Make sure no other app is using it.</string>
+    <string name="voice_error_network">Voice input needs an internet connection or an offline speech pack.</string>
+    <string name="voice_error_server">Speech recognition service returned an error. Please try again.</string>
+    <string name="voice_error_busy">Speech recognition is busy. Try again in a moment.</string>
+    <string name="voice_error_unknown">Voice input couldn\'t finish. Please try again.</string>
+    <string name="tts_error_init_failed">Text-to-speech could not start on this device.</string>
+    <string name="tts_error_speak_failed">Could not play speech audio right now.</string>
+    <string name="tts_arabic_missing_title">Arabic voice not installed</string>
+    <string name="tts_arabic_missing_body">Install an Arabic Text-to-Speech voice on your device to read Arabic replies aloud.</string>
+    <string name="tts_language_missing_title">Voice data not installed</string>
+    <string name="tts_language_missing_body">Install Text-to-Speech voice data for this language in Android settings.</string>
+    <string name="tts_install_voice_btn">Install voice data</string>
+    <string name="tts_open_settings_btn">TTS settings</string>
+    <string name="tts_settings_unavailable">Could not open Android Text-to-Speech settings on this device.</string>
+
+    <!-- Phase 2: Google WebView Search, Settings Overhaul, In-place Setup, Arena, Attachments, Voice Overlay -->
+    <string name="search_challenge_consent_title">Google consent required</string>
+    <string name="search_challenge_captcha_title">Verify you\'re human</string>
+    <string name="search_challenge_subtitle">Complete this page below to continue Google search, or switch to DuckDuckGo.</string>
+    <string name="search_challenge_continue_btn">Continue</string>
+    <string name="search_challenge_fallback_btn">Use DuckDuckGo</string>
+    <string name="chat_sources_label">Sources</string>
+    <string name="chat_sources_via_ddg">via DuckDuckGo</string>
+
+    <string name="settings_cat_providers">Providers &amp; models</string>
+    <string name="settings_cat_providers_empty">Add an AI provider to start chatting</string>
+    <string name="settings_cat_providers_summary">%1$d configured · %2$s</string>
+    <string name="settings_cat_appearance">Appearance &amp; display</string>
+    <string name="settings_cat_voice">Voice</string>
+    <string name="settings_cat_memory_privacy">Memory &amp; privacy</string>
+    <string name="settings_cat_memory_privacy_subtitle">Saved memories &amp; encrypted local backup</string>
+    <string name="settings_cat_uncensored_lock">Uncensored lock</string>
+    <string name="settings_cat_lock_protected">Password protected</string>
+    <string name="settings_cat_lock_unprotected">Not locked</string>
+    <string name="settings_provider_more_options">Provider options</string>
+    <string name="settings_voice_engine_title">Speech recognition engine</string>
+    <string name="settings_voice_engine_subtitle">Google Speech is preferred automatically when installed.</string>
+    <string name="settings_voice_engine_auto">Automatic (Google preferred)</string>
+
+    <string name="provider_quick_setup_title">Set up %1$s</string>
+    <string name="provider_quick_setup_subtitle">Paste your %1$s API key to start chatting immediately.</string>
+    <string name="provider_get_api_key">Get %1$s API key</string>
+    <string name="provider_advanced_settings">Advanced settings</string>
+    <string name="provider_save_and_chat">Save &amp; chat</string>
+    <string name="action_show_secret">Show secret</string>
+    <string name="action_hide_secret">Hide secret</string>
+
+    <string name="arena_choose_model">Choose model</string>
+    <string name="arena_manual_model_id">Enter custom model ID (advanced)</string>
+    <string name="arena_speed_disclaimer">Speed comparison (response time &amp; tok/s) — not answer quality.</string>
+    <string name="arena_speed_winner_badge">Speed Winner</string>
+    <string name="arena_speed_winner_margin">Speed Winner · %1$s faster</string>
+    <string name="arena_badge_fastest_reply">Fastest reply</string>
+    <string name="arena_badge_highest_speed">Highest speed</string>
+
+    <string name="chat_attach_photos">Photos</string>
+    <string name="chat_attach_files">Files</string>
+    <string name="attachment_too_large">File is too large (max 25 MB).</string>
+    <string name="attachment_metadata_only_notice">Attached %1$s as metadata only — file contents won\'t be read.</string>
+    <string name="attachment_metadata_only_tag">Metadata only</string>
+
+    <string name="voice_error_title">Voice input issue</string>
+    <string name="voice_speak_now_hint">Speak now — your words will appear here</string>
+
+    <!-- Phase 3: UX Polish (Unified Models, Model Details, Chat Polish, Empty States, Private Control) -->
+    <string name="models_segment_explore">Explore</string>
+    <string name="models_segment_top">Top</string>
+    <string name="models_segment_favorites">Saved</string>
+    <string name="models_details_button">Details</string>
+    <string name="models_details_title">Model details</string>
+    <string name="models_details_model_id">Model ID</string>
+    <string name="models_details_provider">Provider</string>
+    <string name="models_details_verification">Verification</string>
+    <string name="models_details_open_page">Open page</string>
+    <string name="models_details_source">Source</string>
+    <string name="models_favorite_add">Add to favorites</string>
+    <string name="models_favorite_remove">Remove from favorites</string>
+    <string name="models_copied_id">Model ID copied</string>
+
+    <string name="chat_message_info_cd">Response details</string>
+    <string name="chat_message_info_title">Response details</string>
+    <string name="chat_message_info_model">Model</string>
+    <string name="chat_message_info_model_id">Model ID</string>
+    <string name="chat_message_info_provider">Provider</string>
+    <string name="chat_message_info_latency">Response time</string>
+    <string name="chat_message_info_speed">Generation speed</string>
+    <string name="chat_message_info_tokens">Tokens</string>
+    <string name="chat_message_info_sources">Web sources</string>
+    <string name="chat_message_info_tools">Tools called</string>
+    <string name="chat_switch_model_cd">Switch model</string>
+
+    <string name="chat_empty_try_asking">Try asking</string>
+    <string name="chat_starter_1_title">Explain simply</string>
+    <string name="chat_starter_1_prompt">Explain quantum computing like I am 12 years old with a real-world analogy.</string>
+    <string name="chat_starter_2_title">Write &amp; debug code</string>
+    <string name="chat_starter_2_prompt">Write a clean Kotlin coroutine helper with retry and exponential backoff.</string>
+    <string name="chat_starter_3_title">Summarize &amp; polish</string>
+    <string name="chat_starter_3_prompt">Help me turn rough bullet points into a clear, concise email.</string>
+    <string name="chat_starter_4_title">Brainstorm ideas</string>
+    <string name="chat_starter_4_prompt">Give me 5 practical weekend app ideas I can build with AI APIs.</string>
+    <string name="chat_setup_step_1">1. Pick a free provider</string>
+    <string name="chat_setup_step_2">2. Paste your API key</string>
+    <string name="chat_setup_continue_btn">Set up %1$s</string>
+    <string name="chat_setup_or_browse">Browse free models</string>
+
+    <string name="ghost_mode_pill_label">Private</string>
+    <string name="ghost_mode_pill_active">Private on</string>
+    <string name="action_more_options">More options</string>
 </resources>

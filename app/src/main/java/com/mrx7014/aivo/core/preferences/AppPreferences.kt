@@ -66,6 +66,7 @@ data class UserSettings(
     val activeProviderId: String? = null,
     val activePersonaId: String? = null,
     val voiceLanguage: String = "auto",
+    val voiceEngineComponent: String = "",
     val autoSpeakReplies: Boolean = false,
     val searchApiProvider: SearchApiProvider = SearchApiProvider.NONE,
     val searchCustomUrl: String = "",
@@ -81,6 +82,7 @@ data class UserSettings(
     val uncensoredRecoveryQuestionId: String? = null,
     val uncensoredBiometricEnabled: Boolean = false,
     val uncensoredAutoLockOnBackground: Boolean = true,
+    val hasPlayedDarkBootIntro: Boolean = false,
     val promptTemplates: List<PromptTemplate> = PromptTemplatesDefaults.DEFAULT_LIST
 ) {
     val activeUncensoredModel: UncensoredModel
@@ -111,6 +113,7 @@ class AppPreferences @Inject constructor(
         val ACTIVE_PROVIDER_ID = stringPreferencesKey("active_provider_id")
         val ACTIVE_PERSONA_ID = stringPreferencesKey("active_persona_id")
         val VOICE_LANGUAGE = stringPreferencesKey("voice_language")
+        val VOICE_ENGINE_COMPONENT = stringPreferencesKey("voice_engine_component")
         val AUTO_SPEAK_REPLIES = booleanPreferencesKey("auto_speak_replies")
         val SEARCH_API_PROVIDER = stringPreferencesKey("search_api_provider")
         val SEARCH_CUSTOM_URL = stringPreferencesKey("search_custom_url")
@@ -129,6 +132,7 @@ class AppPreferences @Inject constructor(
         val UNCENSORED_RECOVERY_A_SALT = stringPreferencesKey("uncensored_recovery_a_salt")
         val UNCENSORED_BIOMETRIC_ENABLED = booleanPreferencesKey("uncensored_biometric_enabled")
         val UNCENSORED_AUTO_LOCK_BG = booleanPreferencesKey("uncensored_auto_lock_bg")
+        val HAS_PLAYED_DARK_BOOT_INTRO = booleanPreferencesKey("has_played_dark_boot_intro")
         val PROMPT_TEMPLATES_JSON = stringPreferencesKey("prompt_templates_json")
     }
 
@@ -165,12 +169,13 @@ class AppPreferences @Inject constructor(
                 runCatching { AppIconVariant.valueOf(it) }.getOrDefault(AppIconVariant.DEFAULT)
             } ?: AppIconVariant.DEFAULT,
             floatingNavBar = prefs[Keys.FLOATING_NAV_BAR] ?: false,
-            fontScale = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.80f, 1.35f),
+            fontScale = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.80f, 1.50f),
             dpiScale = (prefs[Keys.DPI_SCALE] ?: 1.0f).coerceIn(0.75f, 1.30f),
             appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system",
             activeProviderId = prefs[Keys.ACTIVE_PROVIDER_ID],
             activePersonaId = prefs[Keys.ACTIVE_PERSONA_ID],
             voiceLanguage = prefs[Keys.VOICE_LANGUAGE] ?: "auto",
+            voiceEngineComponent = prefs[Keys.VOICE_ENGINE_COMPONENT] ?: "",
             autoSpeakReplies = prefs[Keys.AUTO_SPEAK_REPLIES] ?: false,
             searchApiProvider = prefs[Keys.SEARCH_API_PROVIDER]?.let {
                 runCatching { SearchApiProvider.valueOf(it) }.getOrDefault(SearchApiProvider.NONE)
@@ -188,6 +193,7 @@ class AppPreferences @Inject constructor(
             uncensoredRecoveryQuestionId = if (hasPassword) prefs[Keys.UNCENSORED_RECOVERY_Q_ID] else null,
             uncensoredBiometricEnabled = hasPassword && (prefs[Keys.UNCENSORED_BIOMETRIC_ENABLED] ?: false),
             uncensoredAutoLockOnBackground = prefs[Keys.UNCENSORED_AUTO_LOCK_BG] ?: true,
+            hasPlayedDarkBootIntro = prefs[Keys.HAS_PLAYED_DARK_BOOT_INTRO] ?: false,
             promptTemplates = templates
         )
     }
@@ -216,7 +222,7 @@ class AppPreferences @Inject constructor(
     }
 
     suspend fun setFontScale(scale: Float) {
-        dataStore.edit { it[Keys.FONT_SCALE] = scale.coerceIn(0.80f, 1.35f) }
+        dataStore.edit { it[Keys.FONT_SCALE] = scale.coerceIn(0.80f, 1.50f) }
     }
 
     suspend fun setDpiScale(scale: Float) {
@@ -243,6 +249,14 @@ class AppPreferences @Inject constructor(
 
     suspend fun setVoiceLanguage(language: String) {
         dataStore.edit { it[Keys.VOICE_LANGUAGE] = language }
+    }
+
+    suspend fun setVoiceEngineComponent(component: String) {
+        dataStore.edit { it[Keys.VOICE_ENGINE_COMPONENT] = component.trim() }
+    }
+
+    suspend fun setHasPlayedDarkBootIntro(played: Boolean) {
+        dataStore.edit { it[Keys.HAS_PLAYED_DARK_BOOT_INTRO] = played }
     }
 
     suspend fun setAutoSpeakReplies(enabled: Boolean) {

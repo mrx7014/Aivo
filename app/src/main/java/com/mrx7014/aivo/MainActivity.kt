@@ -26,6 +26,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mrx7014.aivo.core.preferences.AppPreferences
 import com.mrx7014.aivo.core.preferences.ThemeMode
 import com.mrx7014.aivo.core.preferences.UserSettings
+import com.mrx7014.aivo.tools.SearchChallengeCoordinator
+import com.mrx7014.aivo.ui.components.SearchChallengeSheet
 import com.mrx7014.aivo.ui.navigation.AivoApp
 import com.mrx7014.aivo.ui.navigation.IncomingLaunchAction
 import com.mrx7014.aivo.ui.theme.AivoTheme
@@ -39,6 +41,9 @@ class MainActivity : AppCompatActivity() {
     @Inject
     lateinit var preferences: AppPreferences
 
+    @Inject
+    lateinit var searchChallengeCoordinator: SearchChallengeCoordinator
+
     private val incomingActionFlow = MutableStateFlow<IncomingLaunchAction?>(null)
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -51,6 +56,7 @@ class MainActivity : AppCompatActivity() {
                 initialValue = null
             )
             val incomingAction by incomingActionFlow.collectAsStateWithLifecycle()
+            val activeSearchChallenge by searchChallengeCoordinator.activeChallenge.collectAsStateWithLifecycle()
             val settings = loadedSettings ?: UserSettings()
             val windowSizeClass = calculateWindowSizeClass(this)
 
@@ -85,27 +91,41 @@ class MainActivity : AppCompatActivity() {
             var previousUncensored by remember { mutableStateOf<Boolean?>(null) }
             var previousUncensoredModelId by remember { mutableStateOf<String?>(null) }
             var initialBootDone by remember { mutableStateOf(false) }
-            var showStartupBoot by remember { mutableStateOf(false) }
             var showDarkwebBoot by remember { mutableStateOf(false) }
+            var darkwebBootIsShort by remember { mutableStateOf(false) }
             var darkwebBootTrigger by remember { mutableIntStateOf(0) }
 
-            LaunchedEffect(loadedSettings?.uncensoredMode, loadedSettings?.activeUncensoredModelId) {
-                val current = loadedSettings?.uncensoredMode ?: return@LaunchedEffect
-                val currentModelId = loadedSettings?.activeUncensoredModelId
+            val isStartupLoading = loadedSettings == null
+
+            LaunchedEffect(
+                loadedSettings?.uncensoredMode,
+                loadedSettings?.activeUncensoredModelId
+            ) {
+                val currentSettings = loadedSettings ?: return@LaunchedEffect
+                val current = currentSettings.uncensoredMode
+                val currentModelId = currentSettings.activeUncensoredModelId
+                val alreadyPlayedIntro = currentSettings.hasPlayedDarkBootIntro
+
                 if (!initialBootDone) {
                     initialBootDone = true
                     if (current) {
                         darkwebBootTrigger++
+                        darkwebBootIsShort = alreadyPlayedIntro
                         showDarkwebBoot = true
-                    } else if (incomingActionFlow.value == null) {
-                        showStartupBoot = true
+                        if (!alreadyPlayedIntro) {
+                            preferences.setHasPlayedDarkBootIntro(true)
+                        }
                     }
                 } else if (previousUncensored == false && current) {
-                    showStartupBoot = false
                     darkwebBootTrigger++
+                    darkwebBootIsShort = alreadyPlayedIntro
                     showDarkwebBoot = true
+                    if (!alreadyPlayedIntro) {
+                        preferences.setHasPlayedDarkBootIntro(true)
+                    }
                 } else if (current && previousUncensored == true && previousUncensoredModelId != null && previousUncensoredModelId != currentModelId) {
                     darkwebBootTrigger++
+                    darkwebBootIsShort = true
                     showDarkwebBoot = true
                 } else if (!current) {
                     showDarkwebBoot = false
@@ -132,11 +152,20 @@ class MainActivity : AppCompatActivity() {
                     incomingAction = incomingAction,
                     onConsumeIncomingAction = { incomingActionFlow.value = null },
                     darkwebBootTrigger = darkwebBootTrigger,
-                    showStartupBoot = showStartupBoot,
-                    onDismissStartupBoot = { showStartupBoot = false },
+                    isStartupLoading = isStartupLoading,
                     showDarkwebBoot = showDarkwebBoot,
+                    darkwebBootIsShort = darkwebBootIsShort,
                     onDismissDarkwebBoot = { showDarkwebBoot = false }
                 )
+
+                activeSearchChallenge?.let { req ->
+                    SearchChallengeSheet(
+                        request = req,
+                        onCompleted = { completed ->
+                            searchChallengeCoordinator.resolveChallenge(completed)
+                        }
+                    )
+                }
             }
         }
     }

@@ -256,7 +256,9 @@ fun UncensoredPasswordDialog(
                                 IconButton(onClick = { showPass = !showPass }) {
                                     Icon(
                                         imageVector = if (showPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = null
+                                        contentDescription = stringResource(
+                                            if (showPass) R.string.action_hide_secret else R.string.action_show_secret
+                                        )
                                     )
                                 }
                             },
@@ -411,7 +413,9 @@ fun UncensoredPasswordDialog(
                                 IconButton(onClick = { showPass = !showPass }) {
                                     Icon(
                                         imageVector = if (showPass) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = null
+                                        contentDescription = stringResource(
+                                            if (showPass) R.string.action_hide_secret else R.string.action_show_secret
+                                        )
                                     )
                                 }
                             },

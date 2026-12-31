@@ -20,11 +20,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Forum
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarDefaults
@@ -42,6 +42,7 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,6 +52,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -62,6 +65,7 @@ import com.mrx7014.aivo.core.preferences.AppIconVariant
 import com.mrx7014.aivo.ui.components.AppStartupBootOverlay
 import com.mrx7014.aivo.ui.components.DarkwebBootOverlay
 import com.mrx7014.aivo.ui.components.DarkwebMatrixBackground
+import com.mrx7014.aivo.ui.components.DarkwebQuickTransitionOverlay
 import com.mrx7014.aivo.ui.components.DarkwebScanlineOverlay
 import com.mrx7014.aivo.ui.screens.about.AboutScreen
 import com.mrx7014.aivo.ui.screens.arena.ArenaScreen
@@ -70,7 +74,6 @@ import com.mrx7014.aivo.ui.screens.chats.ChatsScreen
 import com.mrx7014.aivo.ui.screens.memory.MemoryScreen
 import com.mrx7014.aivo.ui.screens.models.ModelsScreen
 import com.mrx7014.aivo.ui.screens.settings.SettingsScreen
-import com.mrx7014.aivo.ui.screens.topmodels.TopModelsScreen
 import com.mrx7014.aivo.ui.screens.uncensored.UncensoredScreen
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebBorder
@@ -96,7 +99,6 @@ enum class TopDestination(
 ) {
     CHATS(R.string.nav_chats, vectorIcon = Icons.Rounded.Forum),
     MODELS(R.string.nav_models, vectorIcon = Icons.Rounded.AutoAwesome),
-    TOP_MODELS(R.string.nav_top_models, vectorIcon = Icons.Rounded.EmojiEvents),
     SETTINGS(R.string.nav_settings, vectorIcon = Icons.Rounded.Settings),
     UNCENSORED(R.string.nav_uncensored, drawableRes = R.drawable.ic_nav_uncensored)
 }
@@ -112,14 +114,14 @@ fun AivoApp(
     incomingAction: IncomingLaunchAction? = null,
     onConsumeIncomingAction: () -> Unit = {},
     darkwebBootTrigger: Int = 0,
-    showStartupBoot: Boolean = false,
-    onDismissStartupBoot: () -> Unit = {},
+    isStartupLoading: Boolean = false,
     showDarkwebBoot: Boolean = false,
+    darkwebBootIsShort: Boolean = false,
     onDismissDarkwebBoot: () -> Unit = {}
 ) {
     val isUncensored = LocalUncensoredMode.current
     val visibleDestinations = if (isUncensored) {
-        TopDestination.entries.filter { it != TopDestination.MODELS && it != TopDestination.TOP_MODELS }
+        TopDestination.entries.filter { it != TopDestination.MODELS }
     } else {
         TopDestination.entries
     }
@@ -164,17 +166,15 @@ fun AivoApp(
         onConsumeIncomingAction()
     }
 
-    // Strictly isolate normal vs uncensored open conversations and lock Models/Top Models in Aivo Dark mode
+    // Strictly isolate normal vs uncensored open conversations and hide Models in Aivo Dark mode
     LaunchedEffect(isUncensored) {
         activeConversationId = null
         isGhostSession = false
         inPhoneChatDetail = false
         if (isUncensored) {
             inArenaScreen = false
-            tabHistory = tabHistory.filterNot {
-                it == TopDestination.MODELS.name || it == TopDestination.TOP_MODELS.name
-            }
-            if (currentTab == TopDestination.MODELS || currentTab == TopDestination.TOP_MODELS) {
+            tabHistory = tabHistory.filterNot { it == TopDestination.MODELS.name }
+            if (currentTab == TopDestination.MODELS) {
                 currentTab = TopDestination.CHATS
             }
         }
@@ -253,7 +253,6 @@ fun AivoApp(
 
     // Intercept system back button & edge swipe-back to navigate backward inside the app
     val canHandleBack = showDarkwebBoot ||
-        showStartupBoot ||
         inArenaScreen ||
         (currentTab == TopDestination.CHATS && !isExpanded && inPhoneChatDetail) ||
         (currentTab == TopDestination.SETTINGS && (inMemoryManager || inAboutScreen)) ||
@@ -263,7 +262,6 @@ fun AivoApp(
     BackHandler(enabled = canHandleBack) {
         when {
             showDarkwebBoot -> onDismissDarkwebBoot()
-            showStartupBoot -> onDismissStartupBoot()
             inArenaScreen -> inArenaScreen = false
             currentTab == TopDestination.CHATS && !isExpanded && inPhoneChatDetail -> {
                 inPhoneChatDetail = false
@@ -307,6 +305,21 @@ fun AivoApp(
                 ) {
                     visibleDestinations.forEach { dest ->
                         val selected = currentTab == dest
+                        val itemColors = when {
+                            isUncensored -> NavigationRailItemDefaults.colors(
+                                selectedIconColor = DarkwebCrimson,
+                                selectedTextColor = DarkwebCrimson,
+                                indicatorColor = DarkwebBlood,
+                                unselectedIconColor = DarkwebTextMuted,
+                                unselectedTextColor = DarkwebTextMuted
+                            )
+                            dest == TopDestination.UNCENSORED && selected -> NavigationRailItemDefaults.colors(
+                                selectedIconColor = DarkwebCrimsonBright,
+                                selectedTextColor = DarkwebCrimson,
+                                indicatorColor = DarkwebBlood.copy(alpha = 0.28f)
+                            )
+                            else -> NavigationRailItemDefaults.colors()
+                        }
                         NavigationRailItem(
                             selected = selected,
                             onClick = { navigateToTab(dest) },
@@ -325,17 +338,7 @@ fun AivoApp(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             },
-                            colors = if (isUncensored) {
-                                NavigationRailItemDefaults.colors(
-                                    selectedIconColor = DarkwebCrimson,
-                                    selectedTextColor = DarkwebCrimson,
-                                    indicatorColor = DarkwebBlood,
-                                    unselectedIconColor = DarkwebTextMuted,
-                                    unselectedTextColor = DarkwebTextMuted
-                                )
-                            } else {
-                                NavigationRailItemDefaults.colors()
-                            }
+                            colors = itemColors
                         )
                     }
                 }
@@ -420,23 +423,9 @@ fun AivoApp(
                                 } else {
                                     ModelsScreen(
                                         activeConversationId = activeConversationId,
-                                        onOpenSettings = openSettings
-                                    )
-                                }
-                            }
-                            TopDestination.TOP_MODELS -> {
-                                if (isUncensored) {
-                                    ChatsScreen(
-                                        selectedConversationId = activeConversationId,
+                                        onOpenSettings = openSettings,
                                         onOpenConversation = openChat,
-                                        onOpenGhostChat = openGhostChat,
-                                        appIcon = appIcon
-                                    )
-                                } else {
-                                    TopModelsScreen(
-                                        onOpenConversation = openChat,
-                                        onOpenArena = openArena,
-                                        onOpenSettings = openSettings
+                                        onOpenArena = openArena
                                     )
                                 }
                             }
@@ -495,6 +484,13 @@ fun AivoApp(
             } else if (currentTab == TopDestination.SETTINGS && inAboutScreen) {
                 AboutScreen(appIcon = appIcon, onBack = { inAboutScreen = false })
             } else if (floatingNavBar) {
+                val density = LocalDensity.current
+                var floatingBarHeightPx by remember { mutableIntStateOf(0) }
+                val measuredBottomPad = if (floatingBarHeightPx > 0) {
+                    with(density) { floatingBarHeightPx.toDp() } + 12.dp
+                } else {
+                    104.dp
+                }
                 Box(modifier = Modifier.fillMaxSize()) {
                     CompactTabContent(
                         currentTab = currentTab,
@@ -502,7 +498,7 @@ fun AivoApp(
                         uncensoredUnlocked = uncensoredUnlocked,
                         activeConversationId = activeConversationId,
                         appIcon = appIcon,
-                        extraBottomPadding = 84.dp,
+                        extraBottomPadding = measuredBottomPad,
                         onOpenConversation = openChat,
                         onOpenGhostChat = openGhostChat,
                         onOpenArena = openArena,
@@ -515,16 +511,20 @@ fun AivoApp(
                         onLockUncensored = { uncensoredUnlocked = false }
                     )
 
-                    FloatingNavigationBar(
-                        destinations = visibleDestinations,
-                        currentTab = currentTab,
-                        isUncensored = isUncensored,
-                        onSelect = navigateToTab,
+                    Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
+                            .onSizeChanged { floatingBarHeightPx = it.height }
                             .navigationBarsPadding()
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
-                    )
+                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                    ) {
+                        FloatingNavigationBar(
+                            destinations = visibleDestinations,
+                            currentTab = currentTab,
+                            isUncensored = isUncensored,
+                            onSelect = navigateToTab
+                        )
+                    }
                 }
             } else {
                 Scaffold(
@@ -543,6 +543,21 @@ fun AivoApp(
                             ) {
                                 visibleDestinations.forEach { dest ->
                                     val selected = currentTab == dest
+                                    val itemColors = when {
+                                        isUncensored -> NavigationBarItemDefaults.colors(
+                                            selectedIconColor = DarkwebCrimson,
+                                            selectedTextColor = DarkwebTextPrimary,
+                                            indicatorColor = DarkwebBlood,
+                                            unselectedIconColor = DarkwebTextMuted,
+                                            unselectedTextColor = DarkwebTextMuted
+                                        )
+                                        dest == TopDestination.UNCENSORED && selected -> NavigationBarItemDefaults.colors(
+                                            selectedIconColor = DarkwebCrimsonBright,
+                                            selectedTextColor = DarkwebCrimson,
+                                            indicatorColor = DarkwebBlood.copy(alpha = 0.28f)
+                                        )
+                                        else -> NavigationBarItemDefaults.colors()
+                                    }
                                     NavigationBarItem(
                                         selected = selected,
                                         onClick = { navigateToTab(dest) },
@@ -559,20 +574,10 @@ fun AivoApp(
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 overflow = TextOverflow.Ellipsis,
-                                                fontSize = 10.5.sp
+                                                fontSize = 11.sp
                                             )
                                         },
-                                        colors = if (isUncensored) {
-                                            NavigationBarItemDefaults.colors(
-                                                selectedIconColor = DarkwebCrimson,
-                                                selectedTextColor = DarkwebTextPrimary,
-                                                indicatorColor = DarkwebBlood,
-                                                unselectedIconColor = DarkwebTextMuted,
-                                                unselectedTextColor = DarkwebTextMuted
-                                            )
-                                        } else {
-                                            NavigationBarItemDefaults.colors()
-                                        }
+                                        colors = itemColors
                                     )
                                 }
                             }
@@ -611,19 +616,26 @@ fun AivoApp(
             DarkwebScanlineOverlay()
         }
 
-        if (showStartupBoot && !isUncensored) {
-            AppStartupBootOverlay(
-                appIcon = appIcon,
-                onFinished = onDismissStartupBoot
-            )
-        }
+        // 3.7 Splash shown strictly while initial preferences are loading
+        AppStartupBootOverlay(
+            visible = isStartupLoading && !isUncensored,
+            appIcon = appIcon
+        )
 
+        // 3.7 Full Aivo Dark boot sequence plays once; subsequent entries use a short transition
         if (showDarkwebBoot) {
-            DarkwebBootOverlay(
-                activeModelName = activeUncensoredModelName,
-                bootTriggerId = darkwebBootTrigger,
-                onFinished = onDismissDarkwebBoot
-            )
+            if (darkwebBootIsShort) {
+                DarkwebQuickTransitionOverlay(
+                    bootTriggerId = darkwebBootTrigger,
+                    onFinished = onDismissDarkwebBoot
+                )
+            } else {
+                DarkwebBootOverlay(
+                    activeModelName = activeUncensoredModelName,
+                    bootTriggerId = darkwebBootTrigger,
+                    onFinished = onDismissDarkwebBoot
+                )
+            }
         }
     }
 }
@@ -670,24 +682,8 @@ private fun CompactTabContent(
                 ModelsScreen(
                     activeConversationId = activeConversationId,
                     onOpenSettings = onOpenSettings,
-                    extraBottomPadding = extraBottomPadding
-                )
-            }
-        }
-        TopDestination.TOP_MODELS -> {
-            if (isUncensored) {
-                ChatsScreen(
-                    selectedConversationId = activeConversationId,
-                    onOpenConversation = onOpenConversation,
-                    onOpenGhostChat = onOpenGhostChat,
-                    appIcon = appIcon,
-                    extraBottomPadding = extraBottomPadding
-                )
-            } else {
-                TopModelsScreen(
                     onOpenConversation = onOpenConversation,
                     onOpenArena = onOpenArena,
-                    onOpenSettings = onOpenSettings,
                     extraBottomPadding = extraBottomPadding
                 )
             }
@@ -720,21 +716,23 @@ private fun DestinationIcon(
     isUncensored: Boolean
 ) {
     val label = stringResource(dest.labelRes)
-    val customTint = when {
-        dest == TopDestination.UNCENSORED -> if (selected) DarkwebCrimsonBright else DarkwebCrimson.copy(alpha = 0.85f)
-        else -> null
+    // 3.1 Keep Uncensored visually neutral until selected or Aivo Dark mode is active
+    val tint = when {
+        dest == TopDestination.UNCENSORED && (selected || isUncensored) -> DarkwebCrimsonBright
+        else -> LocalContentColor.current
     }
     if (dest.drawableRes != null) {
         Icon(
             painter = painterResource(dest.drawableRes),
             contentDescription = label,
-            tint = customTint ?: if (isUncensored && selected) DarkwebCrimson else MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = tint,
             modifier = Modifier.size(22.dp)
         )
     } else if (dest.vectorIcon != null) {
         Icon(
             imageVector = dest.vectorIcon,
             contentDescription = label,
+            tint = tint,
             modifier = Modifier.size(22.dp)
         )
     }
@@ -777,12 +775,12 @@ private fun FloatingNavigationBar(
                 val itemShape = RoundedCornerShape(if (isUncensored) 6.dp else 20.dp)
                 val pillColor = when {
                     !selected -> Color.Transparent
-                    dest == TopDestination.UNCENSORED -> DarkwebBlood
-                    isUncensored -> DarkwebBlood
+                    dest == TopDestination.UNCENSORED || isUncensored -> DarkwebBlood
                     else -> MaterialTheme.colorScheme.secondaryContainer
                 }
+                // 3.1 Uncensored entry stays neutral until selected or Aivo Dark mode is active
                 val contentColor = when {
-                    dest == TopDestination.UNCENSORED -> if (selected) DarkwebCrimsonBright else DarkwebCrimson.copy(alpha = 0.85f)
+                    dest == TopDestination.UNCENSORED && selected -> DarkwebCrimsonBright
                     isUncensored -> if (selected) DarkwebCrimsonBright else DarkwebTextMuted
                     selected -> MaterialTheme.colorScheme.onSecondaryContainer
                     else -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -800,7 +798,7 @@ private fun FloatingNavigationBar(
                         ) { onSelect(dest) }
                 ) {
                     Column(
-                        modifier = Modifier.padding(vertical = 7.dp, horizontal = 2.dp),
+                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
@@ -809,20 +807,20 @@ private fun FloatingNavigationBar(
                                 painter = painterResource(dest.drawableRes),
                                 contentDescription = stringResource(dest.labelRes),
                                 tint = contentColor,
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         } else if (dest.vectorIcon != null) {
                             Icon(
                                 imageVector = dest.vectorIcon,
                                 contentDescription = stringResource(dest.labelRes),
                                 tint = contentColor,
-                                modifier = Modifier.size(21.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                         Text(
                             text = stringResource(dest.labelRes),
                             style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 10.sp,
+                                fontSize = 10.5.sp,
                                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                             ),
                             color = contentColor,

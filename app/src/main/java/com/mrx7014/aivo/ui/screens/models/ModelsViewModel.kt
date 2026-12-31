@@ -3,7 +3,10 @@ package com.mrx7014.aivo.ui.screens.models
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mrx7014.aivo.core.preferences.AppPreferences
+import com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
 import com.mrx7014.aivo.data.VerifiedFreeModels
+import com.mrx7014.aivo.data.remote.EndpointTestResult
+import com.mrx7014.aivo.data.remote.EndpointTester
 import com.mrx7014.aivo.data.repository.ChatRepository
 import com.mrx7014.aivo.data.repository.LiveOpenRouterCheck
 import com.mrx7014.aivo.data.repository.ModelMapper
@@ -26,12 +29,14 @@ import javax.inject.Inject
 
 enum class ModelsTab {
     VERIFIED_FREE,
+    TOP_MODELS,
     FAVORITES
 }
 
 data class MissingProviderPrompt(
     val preset: ProviderPreset,
-    val modelId: String
+    val modelId: String,
+    val modelDisplayName: String = ""
 )
 
 private data class ModelsInternalState(
@@ -78,6 +83,7 @@ data class ModelsUiState(
 class ModelsViewModel @Inject constructor(
     private val modelRepository: ModelRepository,
     private val providerRepository: ProviderRepository,
+    private val endpointTester: EndpointTester,
     private val chatRepository: ChatRepository,
     private val preferences: AppPreferences
 ) : ViewModel() {
@@ -270,8 +276,10 @@ class ModelsViewModel @Inject constructor(
     fun useModel(
         preset: ProviderPreset,
         modelId: String,
+        modelDisplayName: String = "",
         explicitProviderId: String? = null,
-        activeConversationId: String? = null
+        activeConversationId: String? = null,
+        onReadyForChat: ((String) -> Unit)? = null
     ) {
         viewModelScope.launch {
             val providers = providerRepository.getAllProviders()
@@ -281,17 +289,125 @@ class ModelsViewModel @Inject constructor(
 
             if (targetProvider == null) {
                 internal.update {
-                    it.copy(missingProviderPrompt = MissingProviderPrompt(preset, modelId))
+                    it.copy(
+                        missingProviderPrompt = MissingProviderPrompt(
+                            preset = preset,
+                            modelId = modelId,
+                            modelDisplayName = modelDisplayName
+                        )
+                    )
                 }
                 return@launch
             }
 
             providerRepository.updateDefaultModel(targetProvider.id, modelId)
             providerRepository.setActiveProvider(targetProvider.id)
-            if (activeConversationId != null) {
+            val convId = if (activeConversationId != null) {
                 chatRepository.updateModelSelection(activeConversationId, targetProvider.id, modelId)
+                activeConversationId
+            } else {
+                chatRepository.createConversation(
+                    title = modelDisplayName.ifBlank { modelId.substringAfterLast('/') },
+                    providerId = targetProvider.id,
+                    modelId = modelId,
+                    personaId = null,
+                    isUncensored = false
+                ).id
             }
             internal.update { it.copy(lastSelectedModelToast = modelId) }
+            onReadyForChat?.invoke(convId)
+        }
+    }
+
+    fun testProviderConnection(
+        preset: ProviderPreset,
+        rawUrl: String,
+        modelId: String,
+        apiKeyInput: String,
+        customName: String,
+        onResult: (EndpointTestResult) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = endpointTester.testEndpoint(
+                preset = preset,
+                rawUrl = rawUrl,
+                modelId = modelId,
+                apiKey = apiKeyInput,
+                customName = customName
+            )
+            onResult(res)
+        }
+    }
+
+    fun saveQuickProviderAndUseModel(
+        name: String,
+        preset: ProviderPreset,
+        baseUrl: String,
+        newApiKey: String?,
+        defaultModel: String,
+        fallbackEnabled: Boolean,
+        priority: Int,
+        activeConversationId: String?,
+        onReadyForChat: (String) -> Unit
+    ) {
+        val pendingPrompt = internal.value.missingProviderPrompt
+        viewModelScope.launch {
+            var resolvedBase = baseUrl.trim()
+            var resolvedModel = defaultModel.trim().ifBlank { pendingPrompt?.modelId.orEmpty() }
+            var resolvedName = name.trim().ifBlank { preset.displayName }
+
+            val parsed = HuggingFaceUrlParser.parse(resolvedBase, resolvedName, resolvedModel)
+            if (parsed != null && (parsed.needsLiveDiscovery || preset == ProviderPreset.HUGGINGFACE)) {
+                val (live, _) = if (parsed.needsLiveDiscovery) {
+                    endpointTester.resolveInputLive(
+                        rawUrl = resolvedBase,
+                        customName = resolvedName,
+                        customModelId = resolvedModel,
+                        apiKey = newApiKey.orEmpty()
+                    )
+                } else {
+                    parsed to emptyList()
+                }
+                val finalParsed = live ?: parsed
+                resolvedBase = finalParsed.baseUrl
+                if (resolvedModel.isBlank()) resolvedModel = finalParsed.suggestedModelId
+                if (resolvedName.isBlank()) resolvedName = finalParsed.suggestedName
+            }
+
+            val saved = providerRepository.saveProvider(
+                id = null,
+                name = resolvedName,
+                preset = preset,
+                baseUrl = resolvedBase,
+                newApiKey = newApiKey,
+                defaultModel = resolvedModel,
+                fallbackEnabled = fallbackEnabled,
+                priority = priority,
+                setAsActive = true
+            )
+
+            val convId = if (activeConversationId != null) {
+                chatRepository.updateModelSelection(activeConversationId, saved.id, resolvedModel)
+                activeConversationId
+            } else {
+                val title = pendingPrompt?.modelDisplayName?.takeIf { it.isNotBlank() }
+                    ?: resolvedModel.substringAfterLast('/').ifBlank { resolvedName }
+                chatRepository.createConversation(
+                    title = title,
+                    providerId = saved.id,
+                    modelId = resolvedModel,
+                    personaId = null,
+                    isUncensored = false
+                ).id
+            }
+
+            internal.update {
+                it.copy(
+                    missingProviderPrompt = null,
+                    lastSelectedModelToast = resolvedModel
+                )
+            }
+            onReadyForChat(convId)
         }
     }
 

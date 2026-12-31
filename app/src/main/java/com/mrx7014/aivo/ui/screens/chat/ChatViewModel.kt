@@ -4,11 +4,14 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.mrx7014.aivo.core.attachments.AttachmentProcessor
+import com.mrx7014.aivo.core.chat.ChatTitleGenerator
 import com.mrx7014.aivo.core.preferences.AppPreferences
+import com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
 import com.mrx7014.aivo.core.preferences.PromptTemplate
 import com.mrx7014.aivo.core.preferences.UserSettings
+import com.mrx7014.aivo.data.remote.EndpointTestResult
+import com.mrx7014.aivo.data.remote.EndpointTester
 import com.mrx7014.aivo.data.repository.ActivityLogStore
-import com.mrx7014.aivo.data.repository.BranchSlot
 import com.mrx7014.aivo.data.repository.ChatRepository
 import com.mrx7014.aivo.data.repository.MemoryRepository
 import com.mrx7014.aivo.data.repository.ModelRepository
@@ -22,14 +25,15 @@ import com.mrx7014.aivo.domain.model.MessageRole
 import com.mrx7014.aivo.domain.model.Persona
 import com.mrx7014.aivo.domain.model.ProposalStatus
 import com.mrx7014.aivo.domain.model.ProviderConfig
+import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.domain.model.TermuxProposal
+import com.mrx7014.aivo.service.ActiveGenerationState
+import com.mrx7014.aivo.service.GenerationManager
 import com.mrx7014.aivo.tools.TermuxLaunchResult
 import com.mrx7014.aivo.tools.TermuxRunner
-import com.mrx7014.aivo.tools.ToolRegistry
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -40,11 +44,14 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import javax.inject.Inject
 
 enum class ChatNotice {
     ATTACHMENT_BINARY_UNSUPPORTED,
+    ATTACHMENT_METADATA_ONLY,
+    ATTACHMENT_TOO_LARGE,
     ATTACHMENT_READ_ERROR,
     MEMORY_SAVED,
     TERMUX_NOT_INSTALLED,
@@ -66,6 +73,7 @@ data class ChatUiState(
     val pendingAttachments: List<MessageAttachment> = emptyList(),
     val isProcessingAttachment: Boolean = false,
     val voiceLanguage: String = "auto",
+    val voiceEngineComponent: String = "",
     val autoSpeakReplies: Boolean = false,
     val uncensoredMode: Boolean = false,
     val uncensoredWebSearch: Boolean = false,
@@ -88,8 +96,6 @@ private data class ChatConfigBundle(
 )
 
 private data class ChatEphemeralState(
-    val streamingMessage: ChatMessage? = null,
-    val queueStatusText: String? = null,
     val pendingAttachments: List<MessageAttachment> = emptyList(),
     val isProcessingAttachment: Boolean = false,
     val notice: ChatNotice? = null,
@@ -97,9 +103,10 @@ private data class ChatEphemeralState(
     val autoSpeakCandidate: ChatMessage? = null
 )
 
-private data class GhostSessionBundle(
+private data class GenerationSessionBundle(
     val isGhost: Boolean,
-    val ghostMessages: List<ChatMessage>
+    val ghostMessages: List<ChatMessage>,
+    val activeStates: Map<String, ActiveGenerationState>
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -111,25 +118,36 @@ class ChatViewModel @Inject constructor(
     private val modelRepository: ModelRepository,
     private val memoryRepository: MemoryRepository,
     private val attachmentProcessor: AttachmentProcessor,
-    private val toolRegistry: ToolRegistry,
+    private val generationManager: GenerationManager,
     private val activityLogStore: ActivityLogStore,
     private val termuxRunner: TermuxRunner,
+    private val endpointTester: EndpointTester,
     private val preferences: AppPreferences
 ) : ViewModel() {
-
-    init {
-        viewModelScope.launch {
-            personaRepository.ensureDefaultPersonas()
-        }
-    }
 
     val activityEvents: StateFlow<List<ActivityEvent>> = activityLogStore.events
 
     private val conversationIdFlow = MutableStateFlow<String?>(null)
     private val isGhostModeFlow = MutableStateFlow(false)
-    private val ghostMessagesFlow = MutableStateFlow<List<ChatMessage>>(emptyList())
     private val ephemeralFlow = MutableStateFlow(ChatEphemeralState())
-    private var activeStreamJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            personaRepository.ensureDefaultPersonas()
+        }
+        viewModelScope.launch {
+            generationManager.autoSpeakEvents.collect { msg ->
+                val activeConvKey = if (isGhostModeFlow.value) {
+                    GenerationManager.GHOST_CONVERSATION_ID
+                } else {
+                    conversationIdFlow.value
+                }
+                if (msg.conversationId == activeConvKey) {
+                    ephemeralFlow.update { it.copy(autoSpeakCandidate = msg) }
+                }
+            }
+        }
+    }
 
     private val conversationFlow = conversationIdFlow.flatMapLatest { id ->
         if (id == null) flowOf(null) else chatRepository.observeConversation(id)
@@ -139,8 +157,12 @@ class ChatViewModel @Inject constructor(
         if (id == null) flowOf(emptyList()) else chatRepository.observeMessages(id)
     }
 
-    private val ghostBundleFlow = combine(isGhostModeFlow, ghostMessagesFlow) { isGhost, msgs ->
-        GhostSessionBundle(isGhost, msgs)
+    private val generationBundleFlow = combine(
+        isGhostModeFlow,
+        generationManager.ghostMessages,
+        generationManager.activeStates
+    ) { isGhost, ghostMsgs, activeStates ->
+        GenerationSessionBundle(isGhost, ghostMsgs, activeStates)
     }
 
     private val configBundleFlow = combine(
@@ -154,14 +176,14 @@ class ChatViewModel @Inject constructor(
     val uiState: StateFlow<ChatUiState> = combine(
         conversationFlow,
         persistedMessagesFlow,
-        ghostBundleFlow,
+        generationBundleFlow,
         ephemeralFlow,
         configBundleFlow
-    ) { conv, persisted, ghostBundle, ephemeral, config ->
+    ) { conv, persisted, genBundle, ephemeral, config ->
         val providers = config.providers
         val personas = config.personas
         val settings = config.settings
-        val isGhost = ghostBundle.isGhost
+        val isGhost = genBundle.isGhost
 
         val selectedProvider = providers.firstOrNull { it.id == (conv?.providerId ?: settings.activeProviderId) }
             ?: providers.firstOrNull()
@@ -177,10 +199,11 @@ class ChatViewModel @Inject constructor(
                 modelRepository.isModelKnownVisionCapable(selectedProvider.preset, selectedModel)
             )
 
-        val baseMessages = if (isGhost) ghostBundle.ghostMessages else persisted
-        val activeConvKey = if (isGhost) GHOST_CONVERSATION_ID else conv?.id
-        val streaming = ephemeral.streamingMessage
-        val mergedMessages = if (streaming != null && streaming.conversationId == activeConvKey) {
+        val baseMessages = if (isGhost) genBundle.ghostMessages else persisted
+        val activeConvKey = if (isGhost) GenerationManager.GHOST_CONVERSATION_ID else conv?.id
+        val activeGen = activeConvKey?.let { genBundle.activeStates[it] }
+        val streaming = activeGen?.streamingMessage
+        val mergedMessages = if (streaming != null) {
             baseMessages.filter { it.id != streaming.id } + streaming
         } else {
             baseMessages
@@ -200,6 +223,7 @@ class ChatViewModel @Inject constructor(
             pendingAttachments = ephemeral.pendingAttachments,
             isProcessingAttachment = ephemeral.isProcessingAttachment,
             voiceLanguage = settings.voiceLanguage,
+            voiceEngineComponent = settings.voiceEngineComponent,
             autoSpeakReplies = settings.autoSpeakReplies,
             uncensoredMode = settings.uncensoredMode,
             uncensoredWebSearch = settings.uncensoredWebSearch,
@@ -207,8 +231,8 @@ class ChatViewModel @Inject constructor(
             chatWebSearchEnabled = settings.chatWebSearchEnabled,
             chatThinkingEnabled = settings.chatThinkingEnabled,
             activeUncensoredModel = settings.activeUncensoredModel,
-            queueStatusText = ephemeral.queueStatusText,
-            isStreaming = streaming != null && streaming.conversationId == activeConvKey,
+            queueStatusText = activeGen?.queueStatusText,
+            isStreaming = activeGen != null,
             notice = ephemeral.notice,
             customNoticeText = ephemeral.customNoticeText,
             autoSpeakCandidate = ephemeral.autoSpeakCandidate
@@ -244,20 +268,14 @@ class ChatViewModel @Inject constructor(
     }
 
     fun loadConversation(conversationId: String?, ghostMode: Boolean = false) {
+        // Never cancel active GenerationManager jobs when navigating or switching chats/modes.
         if (ghostMode) {
-            if (!isGhostModeFlow.value) {
-                activeStreamJob?.cancel()
-                activeStreamJob = null
-                isGhostModeFlow.value = true
-                conversationIdFlow.value = null
-                ghostMessagesFlow.value = emptyList()
-                ephemeralFlow.update { it.copy(streamingMessage = null, queueStatusText = null) }
-            }
+            isGhostModeFlow.value = true
+            conversationIdFlow.value = null
             return
         }
         if (isGhostModeFlow.value) {
             isGhostModeFlow.value = false
-            ghostMessagesFlow.value = emptyList()
         }
         if (conversationIdFlow.value != conversationId) {
             conversationIdFlow.value = conversationId
@@ -265,15 +283,17 @@ class ChatViewModel @Inject constructor(
     }
 
     fun toggleGhostMode() {
-        activeStreamJob?.cancel()
-        activeStreamJob = null
         val next = !isGhostModeFlow.value
         isGhostModeFlow.value = next
-        ghostMessagesFlow.value = emptyList()
         if (next) {
             conversationIdFlow.value = null
+        } else if (!generationManager.isGenerating(GenerationManager.GHOST_CONVERSATION_ID)) {
+            generationManager.setGhostMessages(emptyList())
         }
-        ephemeralFlow.update { it.copy(streamingMessage = null, queueStatusText = null) }
+    }
+
+    fun clearGhostChat() {
+        generationManager.clearGhostSession()
     }
 
     fun addPromptTemplate(command: String, title: String, content: String) {
@@ -326,56 +346,71 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    fun attachImage(uri: Uri) {
+    fun attachImage(uri: Uri) = attachImages(listOf(uri))
+
+    fun attachImages(uris: List<Uri>) {
+        if (uris.isEmpty()) return
         viewModelScope.launch {
             ephemeralFlow.update { it.copy(isProcessingAttachment = true) }
-            attachmentProcessor.processImageUri(uri).fold(
-                onSuccess = { att ->
-                    ephemeralFlow.update {
-                        it.copy(
-                            isProcessingAttachment = false,
-                            pendingAttachments = it.pendingAttachments + att
-                        )
+            var notice: ChatNotice? = null
+            val added = mutableListOf<MessageAttachment>()
+            for (uri in uris) {
+                attachmentProcessor.processImageUri(uri).fold(
+                    onSuccess = { att -> added.add(att) },
+                    onFailure = { err ->
+                        notice = if (err.message == "FILE_TOO_LARGE") {
+                            ChatNotice.ATTACHMENT_TOO_LARGE
+                        } else {
+                            ChatNotice.ATTACHMENT_READ_ERROR
+                        }
                     }
-                },
-                onFailure = {
-                    ephemeralFlow.update {
-                        it.copy(
-                            isProcessingAttachment = false,
-                            notice = ChatNotice.ATTACHMENT_READ_ERROR
-                        )
-                    }
-                }
-            )
+                )
+            }
+            ephemeralFlow.update {
+                it.copy(
+                    isProcessingAttachment = false,
+                    pendingAttachments = it.pendingAttachments + added,
+                    notice = notice ?: it.notice
+                )
+            }
         }
     }
 
-    fun attachFile(uri: Uri) {
+    fun attachFile(uri: Uri) = attachFiles(listOf(uri))
+
+    fun attachFiles(uris: List<Uri>) {
+        if (uris.isEmpty()) return
         viewModelScope.launch {
             ephemeralFlow.update { it.copy(isProcessingAttachment = true) }
-            attachmentProcessor.processFileUri(uri).fold(
-                onSuccess = { att ->
-                    ephemeralFlow.update {
-                        it.copy(
-                            isProcessingAttachment = false,
-                            pendingAttachments = it.pendingAttachments + att
-                        )
+            var notice: ChatNotice? = null
+            var customNotice: String? = null
+            val added = mutableListOf<MessageAttachment>()
+            for (uri in uris) {
+                attachmentProcessor.processFileUri(uri).fold(
+                    onSuccess = { att ->
+                        added.add(att)
+                        if (att.isMetadataOnly) {
+                            notice = ChatNotice.ATTACHMENT_METADATA_ONLY
+                            customNotice = att.displayName
+                        }
+                    },
+                    onFailure = { err ->
+                        notice = when (err.message) {
+                            "FILE_TOO_LARGE" -> ChatNotice.ATTACHMENT_TOO_LARGE
+                            "BINARY_UNSUPPORTED" -> ChatNotice.ATTACHMENT_BINARY_UNSUPPORTED
+                            else -> ChatNotice.ATTACHMENT_READ_ERROR
+                        }
                     }
-                },
-                onFailure = { err ->
-                    val notice = if (err.message == "BINARY_UNSUPPORTED") {
-                        ChatNotice.ATTACHMENT_BINARY_UNSUPPORTED
-                    } else {
-                        ChatNotice.ATTACHMENT_READ_ERROR
-                    }
-                    ephemeralFlow.update {
-                        it.copy(
-                            isProcessingAttachment = false,
-                            notice = notice
-                        )
-                    }
-                }
-            )
+                )
+            }
+            ephemeralFlow.update {
+                it.copy(
+                    isProcessingAttachment = false,
+                    pendingAttachments = it.pendingAttachments + added,
+                    notice = notice ?: it.notice,
+                    customNoticeText = customNotice ?: it.customNoticeText
+                )
+            }
         }
     }
 
@@ -501,109 +536,136 @@ class ChatViewModel @Inject constructor(
         val trimmed = text.trim()
         val attachments = ephemeralFlow.value.pendingAttachments
         if (trimmed.isEmpty() && attachments.isEmpty()) return
-        if (activeStreamJob?.isActive == true) return
+
+        val currentKey = if (isGhostModeFlow.value) {
+            GenerationManager.GHOST_CONVERSATION_ID
+        } else {
+            conversationIdFlow.value
+        }
+        if (currentKey != null && generationManager.isGenerating(currentKey)) return
 
         ephemeralFlow.update { it.copy(pendingAttachments = emptyList()) }
 
-        activeStreamJob = viewModelScope.launch {
-            val state = uiState.value
-            val providerId = if (state.uncensoredMode) null else state.selectedProvider?.id
-            val modelId = if (state.uncensoredMode) state.activeUncensoredModel.name else state.selectedModelId.ifBlank { null }
-            val persona = state.selectedPersona
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                val state = uiState.value
+                val providerId = if (state.uncensoredMode) null else state.selectedProvider?.id
+                val modelId = if (state.uncensoredMode) {
+                    state.activeUncensoredModel.name
+                } else {
+                    state.selectedModelId.ifBlank { null }
+                }
+                val persona = state.selectedPersona
 
-            if (isGhostModeFlow.value) {
+                if (isGhostModeFlow.value) {
+                    val userMsg = ChatMessage(
+                        id = UUID.randomUUID().toString(),
+                        conversationId = GenerationManager.GHOST_CONVERSATION_ID,
+                        role = MessageRole.USER,
+                        content = trimmed,
+                        attachments = attachments,
+                        createdAt = System.currentTimeMillis()
+                    )
+                    val updatedHistory = generationManager.ghostMessages.value + userMsg
+                    generationManager.setGhostMessages(updatedHistory)
+                    generationManager.startGeneration(
+                        conversationId = GenerationManager.GHOST_CONVERSATION_ID,
+                        providerId = providerId,
+                        modelId = modelId,
+                        persona = persona,
+                        isGhost = true,
+                        inMemoryHistory = updatedHistory
+                    )
+                    return@withContext
+                }
+
+                val convId = conversationIdFlow.value ?: run {
+                    val title = ChatTitleGenerator.draftTitle(
+                        userPrompt = trimmed,
+                        attachmentName = attachments.firstOrNull()?.displayName
+                    )
+                    val created = chatRepository.createConversation(
+                        title = title,
+                        providerId = providerId,
+                        modelId = modelId,
+                        personaId = persona?.id ?: preferences.settingsFlow.first().activePersonaId,
+                        isUncensored = state.uncensoredMode
+                    )
+                    conversationIdFlow.value = created.id
+                    onConversationCreated?.invoke(created.id)
+                    created.id
+                }
+
+                val existing = chatRepository.getConversation(convId)
+                if (existing != null && chatRepository.getMessages(convId).isEmpty() && (trimmed.isNotBlank() || attachments.isNotEmpty())) {
+                    val draftTitle = ChatTitleGenerator.draftTitle(
+                        userPrompt = trimmed,
+                        attachmentName = attachments.firstOrNull()?.displayName
+                    )
+                    chatRepository.renameConversation(convId, draftTitle)
+                }
+
                 val userMsg = ChatMessage(
                     id = UUID.randomUUID().toString(),
-                    conversationId = GHOST_CONVERSATION_ID,
+                    conversationId = convId,
                     role = MessageRole.USER,
                     content = trimmed,
                     attachments = attachments,
                     createdAt = System.currentTimeMillis()
                 )
-                val updatedHistory = ghostMessagesFlow.value + userMsg
-                ghostMessagesFlow.value = updatedHistory
-                val finalMsg = streamReplyForConversation(
-                    conversationId = GHOST_CONVERSATION_ID,
+                chatRepository.saveMessage(userMsg)
+                generationManager.startGeneration(
+                    conversationId = convId,
                     providerId = providerId,
                     modelId = modelId,
                     persona = persona,
-                    persistToDb = false,
-                    inMemoryHistory = updatedHistory
+                    isGhost = false
                 )
-                if (finalMsg != null) {
-                    ghostMessagesFlow.update { it + finalMsg }
-                }
-                return@launch
             }
-
-            val convId = conversationIdFlow.value ?: run {
-                val fallbackTitle = attachments.firstOrNull()?.displayName ?: "New chat"
-                val title = trimmed.lineSequence().firstOrNull()?.take(48)?.ifBlank { fallbackTitle } ?: fallbackTitle
-                val created = chatRepository.createConversation(
-                    title = title,
-                    providerId = providerId,
-                    modelId = modelId,
-                    personaId = persona?.id ?: preferences.settingsFlow.first().activePersonaId,
-                    isUncensored = state.uncensoredMode
-                )
-                conversationIdFlow.value = created.id
-                onConversationCreated?.invoke(created.id)
-                created.id
-            }
-
-            // Auto-title conversation on first real user message
-            val existing = chatRepository.getConversation(convId)
-            if (existing != null && chatRepository.getMessages(convId).isEmpty() && trimmed.isNotBlank()) {
-                chatRepository.renameConversation(convId, trimmed.lineSequence().first().take(48))
-            }
-
-            val userMsg = ChatMessage(
-                id = UUID.randomUUID().toString(),
-                conversationId = convId,
-                role = MessageRole.USER,
-                content = trimmed,
-                attachments = attachments,
-                createdAt = System.currentTimeMillis()
-            )
-            chatRepository.saveMessage(userMsg)
-            streamReplyForConversation(convId, providerId, modelId, persona)
         }
     }
 
     fun editUserMessageAndResend(message: ChatMessage, newContent: String) {
         val trimmed = newContent.trim()
-        if (trimmed.isEmpty() || activeStreamJob?.isActive == true) return
+        val targetConvId = if (isGhostModeFlow.value) GenerationManager.GHOST_CONVERSATION_ID else message.conversationId
+        if (trimmed.isEmpty() || generationManager.isGenerating(targetConvId)) return
 
-        activeStreamJob = viewModelScope.launch {
-            val state = uiState.value
-            if (isGhostModeFlow.value) {
-                val updatedHistory = ghostMessagesFlow.value
-                    .filter { it.createdAt <= message.createdAt }
-                    .map { if (it.id == message.id) it.copy(content = trimmed) else it }
-                ghostMessagesFlow.value = updatedHistory
-                val finalMsg = streamReplyForConversation(
-                    conversationId = GHOST_CONVERSATION_ID,
-                    providerId = state.selectedProvider?.id,
-                    modelId = state.selectedModelId.ifBlank { null },
-                    persona = state.selectedPersona,
-                    persistToDb = false,
-                    inMemoryHistory = updatedHistory
-                )
-                if (finalMsg != null) {
-                    ghostMessagesFlow.update { it + finalMsg }
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                val state = uiState.value
+                val providerId = if (state.uncensoredMode) null else state.selectedProvider?.id
+                val modelId = if (state.uncensoredMode) {
+                    state.activeUncensoredModel.name
+                } else {
+                    state.selectedModelId.ifBlank { null }
                 }
-                return@launch
-            }
+                if (isGhostModeFlow.value) {
+                    val updatedHistory = generationManager.ghostMessages.value
+                        .filter { it.createdAt <= message.createdAt }
+                        .map { if (it.id == message.id) it.copy(content = trimmed) else it }
+                    generationManager.setGhostMessages(updatedHistory)
+                    generationManager.startGeneration(
+                        conversationId = GenerationManager.GHOST_CONVERSATION_ID,
+                        providerId = providerId,
+                        modelId = modelId,
+                        persona = state.selectedPersona,
+                        isGhost = true,
+                        inMemoryHistory = updatedHistory
+                    )
+                    return@withContext
+                }
 
-            val updated = message.copy(content = trimmed)
-            chatRepository.saveMessage(updated)
-            chatRepository.deleteMessagesAfter(message.conversationId, message.createdAt)
-            streamReplyForConversation(
-                conversationId = message.conversationId,
-                providerId = state.selectedProvider?.id,
-                modelId = state.selectedModelId.ifBlank { null },
-                persona = state.selectedPersona
-            )
+                val updated = message.copy(content = trimmed)
+                chatRepository.saveMessage(updated)
+                chatRepository.deleteMessagesAfter(message.conversationId, message.createdAt)
+                generationManager.startGeneration(
+                    conversationId = message.conversationId,
+                    providerId = providerId,
+                    modelId = modelId,
+                    persona = state.selectedPersona,
+                    isGhost = false
+                )
+            }
         }
     }
 
@@ -612,136 +674,175 @@ class ChatViewModel @Inject constructor(
      * `branchGroupId` so users can switch between `< 1 / N >` responses freely.
      */
     fun regenerateMessage(assistantMessage: ChatMessage) {
-        if (activeStreamJob?.isActive == true) return
-        activeStreamJob = viewModelScope.launch {
-            val state = uiState.value
-            if (isGhostModeFlow.value) {
-                val priorHistory = ghostMessagesFlow.value.filter { it.createdAt < assistantMessage.createdAt }
-                ghostMessagesFlow.value = priorHistory
-                val finalMsg = streamReplyForConversation(
-                    conversationId = GHOST_CONVERSATION_ID,
-                    providerId = state.selectedProvider?.id,
-                    modelId = state.selectedModelId.ifBlank { null },
-                    persona = state.selectedPersona,
-                    persistToDb = false,
-                    inMemoryHistory = priorHistory
-                )
-                if (finalMsg != null) {
-                    ghostMessagesFlow.update { it + finalMsg }
-                }
-                return@launch
-            }
+        val targetConvId = if (isGhostModeFlow.value) GenerationManager.GHOST_CONVERSATION_ID else assistantMessage.conversationId
+        if (generationManager.isGenerating(targetConvId)) return
 
-            val convId = assistantMessage.conversationId
-            val historyBefore = chatRepository.getMessages(convId)
-                .filter { it.createdAt < assistantMessage.createdAt }
-            val branchSlot = chatRepository.prepareBranchForRegenerate(assistantMessage)
-            streamReplyForConversation(
-                conversationId = convId,
-                providerId = state.selectedProvider?.id,
-                modelId = state.selectedModelId.ifBlank { null },
-                persona = state.selectedPersona,
-                persistToDb = true,
-                inMemoryHistory = historyBefore,
-                branchSlot = branchSlot
-            )
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                val state = uiState.value
+                val providerId = if (state.uncensoredMode) null else state.selectedProvider?.id
+                val modelId = if (state.uncensoredMode) {
+                    state.activeUncensoredModel.name
+                } else {
+                    state.selectedModelId.ifBlank { null }
+                }
+                if (isGhostModeFlow.value) {
+                    val priorHistory = generationManager.ghostMessages.value
+                        .filter { it.createdAt < assistantMessage.createdAt }
+                    generationManager.setGhostMessages(priorHistory)
+                    generationManager.startGeneration(
+                        conversationId = GenerationManager.GHOST_CONVERSATION_ID,
+                        providerId = providerId,
+                        modelId = modelId,
+                        persona = state.selectedPersona,
+                        isGhost = true,
+                        inMemoryHistory = priorHistory
+                    )
+                    return@withContext
+                }
+
+                val convId = assistantMessage.conversationId
+                val historyBefore = chatRepository.getMessages(convId)
+                    .filter { it.createdAt < assistantMessage.createdAt }
+                val branchSlot = chatRepository.prepareBranchForRegenerate(assistantMessage)
+                generationManager.startGeneration(
+                    conversationId = convId,
+                    providerId = providerId,
+                    modelId = modelId,
+                    persona = state.selectedPersona,
+                    isGhost = false,
+                    inMemoryHistory = historyBefore,
+                    branchSlot = branchSlot
+                )
+            }
+        }
+    }
+
+    /**
+     * Retries an interrupted assistant reply by discarding the partial interrupted entry
+     * and regenerating cleanly from the preceding conversation history.
+     */
+    fun retryInterruptedMessage(interruptedMessage: ChatMessage) {
+        val targetConvId = if (isGhostModeFlow.value) GenerationManager.GHOST_CONVERSATION_ID else interruptedMessage.conversationId
+        if (generationManager.isGenerating(targetConvId)) return
+
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                val state = uiState.value
+                val providerId = if (state.uncensoredMode) null else state.selectedProvider?.id
+                val modelId = if (state.uncensoredMode) {
+                    state.activeUncensoredModel.name
+                } else {
+                    state.selectedModelId.ifBlank { null }
+                }
+                if (isGhostModeFlow.value) {
+                    val priorHistory = generationManager.ghostMessages.value
+                        .filter { it.id != interruptedMessage.id && it.createdAt < interruptedMessage.createdAt }
+                    generationManager.setGhostMessages(priorHistory)
+                    generationManager.startGeneration(
+                        conversationId = GenerationManager.GHOST_CONVERSATION_ID,
+                        providerId = providerId,
+                        modelId = modelId,
+                        persona = state.selectedPersona,
+                        isGhost = true,
+                        inMemoryHistory = priorHistory
+                    )
+                    return@withContext
+                }
+
+                val convId = interruptedMessage.conversationId
+                val historyBefore = chatRepository.getMessages(convId)
+                    .filter { it.id != interruptedMessage.id && it.createdAt < interruptedMessage.createdAt }
+                chatRepository.deleteMessage(interruptedMessage.id)
+                generationManager.startGeneration(
+                    conversationId = convId,
+                    providerId = providerId,
+                    modelId = modelId,
+                    persona = state.selectedPersona,
+                    isGhost = false,
+                    inMemoryHistory = historyBefore
+                )
+            }
         }
     }
 
     fun stopStreaming() {
-        val partial = ephemeralFlow.value.streamingMessage
-        activeStreamJob?.cancel()
-        activeStreamJob = null
-        ephemeralFlow.update { it.copy(streamingMessage = null, queueStatusText = null) }
-        if (partial != null && partial.content.isNotBlank()) {
-            val finalized = partial.copy(isStreaming = false)
-            if (isGhostModeFlow.value) {
-                ghostMessagesFlow.update { it + finalized }
-            } else {
-                viewModelScope.launch {
-                    chatRepository.saveMessage(finalized)
+        val activeConvKey = if (isGhostModeFlow.value) {
+            GenerationManager.GHOST_CONVERSATION_ID
+        } else {
+            conversationIdFlow.value
+        } ?: return
+        generationManager.stopGeneration(activeConvKey, persistPartial = true)
+    }
+
+    fun testProviderConnection(
+        preset: ProviderPreset,
+        rawUrl: String,
+        modelId: String,
+        apiKeyInput: String,
+        customName: String,
+        onResult: (EndpointTestResult) -> Unit
+    ) {
+        viewModelScope.launch {
+            val res = endpointTester.testEndpoint(
+                preset = preset,
+                rawUrl = rawUrl,
+                modelId = modelId,
+                apiKey = apiKeyInput,
+                customName = customName
+            )
+            onResult(res)
+        }
+    }
+
+    fun saveQuickProvider(
+        name: String,
+        preset: ProviderPreset,
+        baseUrl: String,
+        newApiKey: String?,
+        defaultModel: String,
+        fallbackEnabled: Boolean,
+        priority: Int,
+        onSaved: () -> Unit = {}
+    ) {
+        viewModelScope.launch {
+            var resolvedBase = baseUrl.trim()
+            var resolvedModel = defaultModel.trim().ifBlank { preset.suggestedDefaultModel }
+            var resolvedName = name.trim().ifBlank { preset.displayName }
+
+            val parsed = HuggingFaceUrlParser.parse(resolvedBase, resolvedName, resolvedModel)
+            if (parsed != null && (parsed.needsLiveDiscovery || preset == ProviderPreset.HUGGINGFACE)) {
+                val (live, _) = if (parsed.needsLiveDiscovery) {
+                    endpointTester.resolveInputLive(
+                        rawUrl = resolvedBase,
+                        customName = resolvedName,
+                        customModelId = resolvedModel,
+                        apiKey = newApiKey.orEmpty()
+                    )
+                } else {
+                    parsed to emptyList()
                 }
+                val finalParsed = live ?: parsed
+                resolvedBase = finalParsed.baseUrl
+                if (resolvedModel.isBlank()) resolvedModel = finalParsed.suggestedModelId
+                if (resolvedName.isBlank()) resolvedName = finalParsed.suggestedName
             }
-        }
-    }
 
-    private suspend fun streamReplyForConversation(
-        conversationId: String,
-        providerId: String?,
-        modelId: String?,
-        persona: Persona?,
-        persistToDb: Boolean = true,
-        inMemoryHistory: List<ChatMessage>? = null,
-        branchSlot: BranchSlot? = null
-    ): ChatMessage? {
-        try {
-            ephemeralFlow.update {
-                it.copy(
-                    streamingMessage = ChatMessage(
-                        id = "pending",
-                        conversationId = conversationId,
-                        role = MessageRole.ASSISTANT,
-                        content = "",
-                        branchGroupId = branchSlot?.branchGroupId,
-                        branchIndex = branchSlot?.branchIndex ?: 0,
-                        isStreaming = true,
-                        createdAt = branchSlot?.createdAt ?: System.currentTimeMillis()
-                    ),
-                    queueStatusText = null
-                )
+            val saved = providerRepository.saveProvider(
+                id = null,
+                name = resolvedName,
+                preset = preset,
+                baseUrl = resolvedBase,
+                newApiKey = newApiKey,
+                defaultModel = resolvedModel,
+                fallbackEnabled = fallbackEnabled,
+                priority = priority,
+                setAsActive = true
+            )
+            conversationIdFlow.value?.let { convId ->
+                chatRepository.updateModelSelection(convId, saved.id, resolvedModel)
             }
-            val latestSettings = preferences.settingsFlow.first()
-            val finalMsg = if (latestSettings.uncensoredMode) {
-                chatRepository.streamUncensoredReply(
-                    conversationId = conversationId,
-                    persona = persona,
-                    webSearch = latestSettings.chatWebSearchEnabled,
-                    enableThinking = latestSettings.chatThinkingEnabled,
-                    sanitizePii = latestSettings.uncensoredSanitizePii,
-                    uncensoredModel = latestSettings.activeUncensoredModel,
-                    persistToDb = persistToDb,
-                    inMemoryHistory = inMemoryHistory,
-                    branchSlot = branchSlot,
-                    onQueueStatus = { status ->
-                        ephemeralFlow.update { it.copy(queueStatusText = status) }
-                    },
-                    onPartialUpdate = { partial ->
-                        ephemeralFlow.update { it.copy(streamingMessage = partial) }
-                    }
-                )
-            } else {
-                val toolDefs = toolRegistry.definitionsFor(persona)
-                chatRepository.streamAssistantReply(
-                    conversationId = conversationId,
-                    primaryProviderId = providerId,
-                    requestedModelId = modelId,
-                    persona = persona,
-                    enableWebSearch = latestSettings.chatWebSearchEnabled,
-                    enableThinking = latestSettings.chatThinkingEnabled,
-                    toolDefinitions = toolDefs,
-                    toolCallHandler = { call, convId ->
-                        toolRegistry.execute(call, convId, persona)
-                    },
-                    persistToDb = persistToDb,
-                    inMemoryHistory = inMemoryHistory,
-                    branchSlot = branchSlot,
-                    onPartialUpdate = { partial ->
-                        ephemeralFlow.update { it.copy(streamingMessage = partial) }
-                    }
-                )
-            }
-            if (!finalMsg.isError && finalMsg.content.isNotBlank() && latestSettings.autoSpeakReplies) {
-                ephemeralFlow.update { it.copy(autoSpeakCandidate = finalMsg) }
-            }
-            return finalMsg
-        } catch (ce: CancellationException) {
-            throw ce
-        } finally {
-            ephemeralFlow.update { it.copy(streamingMessage = null, queueStatusText = null) }
+            onSaved()
         }
-    }
-
-    companion object {
-        private const val GHOST_CONVERSATION_ID = "ghost-ephemeral-session"
     }
 }

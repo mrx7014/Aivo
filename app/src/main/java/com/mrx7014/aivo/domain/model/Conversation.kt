@@ -24,7 +24,15 @@ data class MessageAttachment(
     val sizeBytes: Long,
     val localPathOrUri: String = "",
     val base64Data: String = "",
-    val textContent: String = ""
+    val textContent: String = "",
+    val isMetadataOnly: Boolean = false
+)
+
+@Serializable
+data class SearchSource(
+    val title: String,
+    val url: String,
+    val providerTag: String = ""
 )
 
 @Serializable
@@ -121,8 +129,10 @@ data class ChatMessage(
     val toolCalls: List<ToolCallRecord> = emptyList(),
     val termuxProposals: List<TermuxProposal> = emptyList(),
     val memoryProposals: List<MemoryProposal> = emptyList(),
+    val searchSources: List<SearchSource> = emptyList(),
     val fallbackNotice: FallbackNotice? = null,
     val isStreaming: Boolean = false,
+    val isInterrupted: Boolean = false,
     val isError: Boolean = false,
     val createdAt: Long
 )

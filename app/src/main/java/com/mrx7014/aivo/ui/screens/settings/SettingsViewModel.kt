@@ -11,7 +11,6 @@ import com.mrx7014.aivo.core.icons.AppIconManager
 import com.mrx7014.aivo.core.preferences.AppColorPalette
 import com.mrx7014.aivo.core.preferences.AppIconVariant
 import com.mrx7014.aivo.core.preferences.AppPreferences
-import com.mrx7014.aivo.core.preferences.SearchApiProvider
 import com.mrx7014.aivo.core.preferences.ThemeMode
 import com.mrx7014.aivo.core.preferences.UserSettings
 import com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
@@ -262,18 +261,12 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { preferences.setVoiceLanguage(language) }
     }
 
-    fun setAutoSpeakReplies(enabled: Boolean) {
-        viewModelScope.launch { preferences.setAutoSpeakReplies(enabled) }
+    fun setVoiceEngineComponent(component: String) {
+        viewModelScope.launch { preferences.setVoiceEngineComponent(component) }
     }
 
-    fun saveSearchConfig(
-        provider: SearchApiProvider,
-        customUrl: String,
-        newApiKey: String?
-    ) {
-        viewModelScope.launch {
-            preferences.setSearchConfig(provider, customUrl, newApiKey)
-        }
+    fun setAutoSpeakReplies(enabled: Boolean) {
+        viewModelScope.launch { preferences.setAutoSpeakReplies(enabled) }
     }
 
     fun setUncensoredPassword(

@@ -13,6 +13,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -24,6 +25,7 @@ import kotlin.math.max
 object AttachmentContentHelper {
     const val MAX_TEXT_BYTES = 180_000
     const val MAX_IMAGE_DIMENSION = 1280
+    const val MAX_FILE_SIZE_BYTES = 25L * 1024L * 1024L // 25 MB per file cap
 
     fun isLikelyBinary(bytes: ByteArray): Boolean {
         if (bytes.isEmpty()) return false
@@ -72,6 +74,10 @@ class AttachmentProcessor @Inject constructor(
     suspend fun processImageUri(uri: Uri): Result<MessageAttachment> = withContext(Dispatchers.IO) {
         runCatching {
             val meta = queryMetadata(uri)
+            if (meta.second > AttachmentContentHelper.MAX_FILE_SIZE_BYTES) {
+                throw IllegalArgumentException("FILE_TOO_LARGE")
+            }
+
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, bounds)
@@ -109,6 +115,16 @@ class AttachmentProcessor @Inject constructor(
         }
     }
 
+    /**
+     * Streams and processes ANY user-selected file:
+     * - Images -> scaled JPEG vision attachment
+     * - PDF -> text extraction (+ page-1 vision fallback for scanned PDFs)
+     * - DOCX / XLSX / PPTX -> structured Office text extraction
+     * - ZIP / APK / JAR -> safe listing + readable text excerpts (zip-bomb & path-traversal guarded)
+     * - Text & source code -> direct bounded UTF-8 read
+     * - Audio, video, and other binaries -> metadata-only attachment with `isMetadataOnly = true`
+     *   (never silently rejected; UI clearly tells the user the binary content will not be read).
+     */
     suspend fun processFileUri(uri: Uri): Result<MessageAttachment> = withContext(Dispatchers.IO) {
         val mime = context.contentResolver.getType(uri).orEmpty()
         if (mime.startsWith("image/", ignoreCase = true)) {
@@ -116,59 +132,209 @@ class AttachmentProcessor @Inject constructor(
         }
         runCatching {
             val meta = queryMetadata(uri)
-            val fileName = meta.first.ifBlank { "attachment.txt" }
-            val isPdfHint = mime.equals("application/pdf", ignoreCase = true) ||
-                fileName.endsWith(".pdf", ignoreCase = true)
-            val maxReadBytes = if (isPdfHint) 12 * 1024 * 1024 else AttachmentContentHelper.MAX_TEXT_BYTES + 1
+            val fileName = meta.first.ifBlank { "attachment" }
+            val ext = fileName.substringAfterLast('.', "").lowercase(Locale.US)
+            val declaredSize = meta.second
 
-            val rawBytes = context.contentResolver.openInputStream(uri)?.use { stream ->
-                val buffer = ByteArrayOutputStream()
-                val chunk = ByteArray(8192)
-                var total = 0
-                while (total < maxReadBytes) {
-                    val read = stream.read(chunk, 0, minOf(chunk.size, maxReadBytes - total))
-                    if (read <= 0) break
-                    buffer.write(chunk, 0, read)
-                    total += read
-                }
-                buffer.toByteArray()
-            } ?: error("Cannot open file stream")
+            if (declaredSize > AttachmentContentHelper.MAX_FILE_SIZE_BYTES) {
+                throw IllegalArgumentException("FILE_TOO_LARGE")
+            }
 
-            if (PdfTextExtractor.isPdf(rawBytes, mime, fileName)) {
-                val extractedText = PdfTextExtractor.extractText(rawBytes)
-                if (extractedText.isNotBlank()) {
-                    val pageCount = countPdfPages(uri)
-                    val header = if (pageCount > 0) "[PDF Document: $fileName · $pageCount pages]\n\n" else "[PDF Document: $fileName]\n\n"
+            // 1. Office Open XML (DOCX / XLSX / PPTX) — streamed directly without loading whole file to RAM
+            if (isDocx(mime, ext)) {
+                val extracted = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    DocumentExtractors.extractDocx(stream, fileName)
+                }?.getOrNull()
+                if (!extracted.isNullOrBlank()) {
                     return@runCatching MessageAttachment(
                         id = UUID.randomUUID().toString(),
                         type = AttachmentType.FILE,
                         displayName = fileName,
-                        mimeType = "application/pdf",
-                        sizeBytes = if (meta.second > 0) meta.second else rawBytes.size.toLong(),
+                        mimeType = mime.ifBlank { "application/vnd.openxmlformats-officedocument.wordprocessingml.document" },
+                        sizeBytes = declaredSize.coerceAtLeast(extracted.length.toLong()),
                         localPathOrUri = uri.toString(),
-                        textContent = header + extractedText
+                        textContent = extracted
                     )
                 }
-                // Scanned image-only PDF fallback: render page 1 via Android PdfRenderer for Vision models
-                val renderedImage = renderFirstPdfPageAsImage(uri, fileName)
-                if (renderedImage != null) {
-                    return@runCatching renderedImage
+            }
+            if (isXlsx(mime, ext)) {
+                val extracted = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    DocumentExtractors.extractXlsx(stream, fileName)
+                }?.getOrNull()
+                if (!extracted.isNullOrBlank()) {
+                    return@runCatching MessageAttachment(
+                        id = UUID.randomUUID().toString(),
+                        type = AttachmentType.FILE,
+                        displayName = fileName,
+                        mimeType = mime.ifBlank { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+                        sizeBytes = declaredSize.coerceAtLeast(extracted.length.toLong()),
+                        localPathOrUri = uri.toString(),
+                        textContent = extracted
+                    )
                 }
-                error("PDF contains no extractable text")
+            }
+            if (isPptx(mime, ext)) {
+                val extracted = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    DocumentExtractors.extractPptx(stream, fileName)
+                }?.getOrNull()
+                if (!extracted.isNullOrBlank()) {
+                    return@runCatching MessageAttachment(
+                        id = UUID.randomUUID().toString(),
+                        type = AttachmentType.FILE,
+                        displayName = fileName,
+                        mimeType = mime.ifBlank { "application/vnd.openxmlformats-officedocument.presentationml.presentation" },
+                        sizeBytes = declaredSize.coerceAtLeast(extracted.length.toLong()),
+                        localPathOrUri = uri.toString(),
+                        textContent = extracted
+                    )
+                }
             }
 
-            val text = AttachmentContentHelper.decodeSafeUtf8Text(rawBytes).getOrThrow()
-            MessageAttachment(
-                id = UUID.randomUUID().toString(),
-                type = AttachmentType.FILE,
-                displayName = fileName,
-                mimeType = mime.ifBlank { "text/plain" },
-                sizeBytes = if (meta.second > 0) meta.second else rawBytes.size.toLong(),
-                localPathOrUri = uri.toString(),
-                textContent = text
+            // 2. ZIP / APK / JAR — streamed safely with zip-bomb and path-traversal guards
+            if (isZipOrApk(mime, ext)) {
+                val isApk = ext == "apk" || mime.equals("application/vnd.android.package-archive", ignoreCase = true)
+                val summary = context.contentResolver.openInputStream(uri)?.use { stream ->
+                    DocumentExtractors.inspectArchiveSafely(stream, fileName, isApk = isApk)
+                }?.getOrNull()
+                if (!summary.isNullOrBlank()) {
+                    return@runCatching MessageAttachment(
+                        id = UUID.randomUUID().toString(),
+                        type = AttachmentType.FILE,
+                        displayName = fileName,
+                        mimeType = mime.ifBlank { if (isApk) "application/vnd.android.package-archive" else "application/zip" },
+                        sizeBytes = declaredSize.coerceAtLeast(summary.length.toLong()),
+                        localPathOrUri = uri.toString(),
+                        textContent = summary
+                    )
+                }
+            }
+
+            // 3. PDF — existing extraction + scanned page-1 image fallback
+            val isPdfHint = mime.equals("application/pdf", ignoreCase = true) || ext == "pdf"
+            if (isPdfHint) {
+                val rawBytes = readStreamBounded(uri, 12 * 1024 * 1024)
+                if (PdfTextExtractor.isPdf(rawBytes, mime, fileName)) {
+                    val extractedText = PdfTextExtractor.extractText(rawBytes)
+                    if (extractedText.isNotBlank()) {
+                        val pageCount = countPdfPages(uri)
+                        val header = if (pageCount > 0) {
+                            "[PDF Document: $fileName · $pageCount pages]\n\n"
+                        } else {
+                            "[PDF Document: $fileName]\n\n"
+                        }
+                        return@runCatching MessageAttachment(
+                            id = UUID.randomUUID().toString(),
+                            type = AttachmentType.FILE,
+                            displayName = fileName,
+                            mimeType = "application/pdf",
+                            sizeBytes = if (declaredSize > 0) declaredSize else rawBytes.size.toLong(),
+                            localPathOrUri = uri.toString(),
+                            textContent = header + extractedText
+                        )
+                    }
+                    val renderedImage = renderFirstPdfPageAsImage(uri, fileName)
+                    if (renderedImage != null) {
+                        return@runCatching renderedImage
+                    }
+                    return@runCatching buildMetadataOnlyAttachment(
+                        uri = uri,
+                        fileName = fileName,
+                        mimeType = "application/pdf",
+                        sizeBytes = if (declaredSize > 0) declaredSize else rawBytes.size.toLong()
+                    )
+                }
+            }
+
+            // 4. Audio / Video — attach cleanly as metadata-only (since OpenAI-compatible text/vision
+            //    endpoints do not universally ingest raw video/audio bytes)
+            if (mime.startsWith("audio/", ignoreCase = true) || mime.startsWith("video/", ignoreCase = true)) {
+                return@runCatching buildMetadataOnlyAttachment(
+                    uri = uri,
+                    fileName = fileName,
+                    mimeType = mime,
+                    sizeBytes = declaredSize
+                )
+            }
+
+            // 5. Try bounded streaming text/code read; if binary, return honest metadata-only attachment
+            val rawSample = readStreamBounded(uri, AttachmentContentHelper.MAX_TEXT_BYTES + 1)
+            val effectiveSize = if (declaredSize > 0) declaredSize else rawSample.size.toLong()
+            val decodedText = AttachmentContentHelper.decodeSafeUtf8Text(rawSample)
+            if (decodedText.isSuccess) {
+                return@runCatching MessageAttachment(
+                    id = UUID.randomUUID().toString(),
+                    type = AttachmentType.FILE,
+                    displayName = fileName,
+                    mimeType = mime.ifBlank { "text/plain" },
+                    sizeBytes = effectiveSize,
+                    localPathOrUri = uri.toString(),
+                    textContent = decodedText.getOrThrow(),
+                    isMetadataOnly = false
+                )
+            }
+
+            buildMetadataOnlyAttachment(
+                uri = uri,
+                fileName = fileName,
+                mimeType = mime.ifBlank { "application/octet-stream" },
+                sizeBytes = effectiveSize
             )
         }
     }
+
+    private fun buildMetadataOnlyAttachment(
+        uri: Uri,
+        fileName: String,
+        mimeType: String,
+        sizeBytes: Long
+    ): MessageAttachment {
+        val formattedSize = DocumentExtractors.formatFileSize(sizeBytes)
+        val note = buildString {
+            appendLine("[Attached file — metadata only; binary content was NOT read by Aivo]")
+            appendLine("File name: $fileName")
+            appendLine("MIME type: $mimeType")
+            append("Size: $formattedSize")
+        }
+        return MessageAttachment(
+            id = UUID.randomUUID().toString(),
+            type = AttachmentType.FILE,
+            displayName = fileName,
+            mimeType = mimeType,
+            sizeBytes = sizeBytes,
+            localPathOrUri = uri.toString(),
+            textContent = note,
+            isMetadataOnly = true
+        )
+    }
+
+    private fun readStreamBounded(uri: Uri, maxBytes: Int): ByteArray =
+        context.contentResolver.openInputStream(uri)?.use { stream ->
+            val buffer = ByteArrayOutputStream()
+            val chunk = ByteArray(8192)
+            var total = 0
+            while (total < maxBytes) {
+                val read = stream.read(chunk, 0, minOf(chunk.size, maxBytes - total))
+                if (read <= 0) break
+                buffer.write(chunk, 0, read)
+                total += read
+            }
+            buffer.toByteArray()
+        } ?: error("Cannot open file stream")
+
+    private fun isDocx(mime: String, ext: String): Boolean =
+        ext == "docx" || mime.equals("application/vnd.openxmlformats-officedocument.wordprocessingml.document", ignoreCase = true)
+
+    private fun isXlsx(mime: String, ext: String): Boolean =
+        ext == "xlsx" || mime.equals("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ignoreCase = true)
+
+    private fun isPptx(mime: String, ext: String): Boolean =
+        ext == "pptx" || mime.equals("application/vnd.openxmlformats-officedocument.presentationml.presentation", ignoreCase = true)
+
+    private fun isZipOrApk(mime: String, ext: String): Boolean =
+        ext in setOf("zip", "apk", "jar") ||
+            mime.equals("application/zip", ignoreCase = true) ||
+            mime.equals("application/x-zip-compressed", ignoreCase = true) ||
+            mime.equals("application/vnd.android.package-archive", ignoreCase = true)
 
     private fun countPdfPages(uri: Uri): Int = runCatching {
         context.contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->

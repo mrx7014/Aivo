@@ -937,7 +937,9 @@ private fun UncensoredModelEditorDialog(
                         IconButton(onClick = { showKey = !showKey }) {
                             Icon(
                                 imageVector = if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                contentDescription = null
+                                contentDescription = stringResource(
+                                    if (showKey) R.string.action_hide_secret else R.string.action_show_secret
+                                )
                             )
                         }
                     },
@@ -1310,7 +1312,9 @@ private fun UncensoredLockGate(
                                 IconButton(onClick = { showPassword = !showPassword }) {
                                     Icon(
                                         imageVector = if (showPassword) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
-                                        contentDescription = null
+                                        contentDescription = stringResource(
+                                            if (showPassword) R.string.action_hide_secret else R.string.action_show_secret
+                                        )
                                     )
                                 }
                             },

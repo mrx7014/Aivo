@@ -5,6 +5,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,26 +24,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.CompareArrows
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.EmojiEvents
-import androidx.compose.material.icons.rounded.Psychology
+import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material3.Button
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -55,6 +57,9 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mrx7014.aivo.R
 import com.mrx7014.aivo.ui.components.ModelBrandLogo
+import com.mrx7014.aivo.ui.components.ModelDetailsBottomSheet
+import com.mrx7014.aivo.ui.components.ModelDetailsData
+import com.mrx7014.aivo.ui.components.ProviderEditorDialog
 import com.mrx7014.aivo.ui.components.ProviderLogoBadge
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -67,8 +72,6 @@ fun TopModelsScreen(
     viewModel: TopModelsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val uriHandler = LocalUriHandler.current
-
     Scaffold(
         topBar = {
             TopAppBar(
@@ -96,148 +99,240 @@ fun TopModelsScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                },
-                actions = {
-                    FilledTonalButton(
-                        onClick = { onOpenArena(null) },
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                        modifier = Modifier.padding(end = 10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.CompareArrows,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = stringResource(R.string.arena_open_button),
-                            style = MaterialTheme.typography.labelLarge
-                        )
-                    }
                 }
             )
         }
     ) { padding ->
-        LazyColumn(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = 8.dp,
-                bottom = 24.dp + extraBottomPadding
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(padding)
         ) {
-            // Arena Compare Hero Card
-            item {
-                Surface(
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Rounded.CompareArrows,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                    modifier = Modifier.size(26.dp)
-                                )
-                            }
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.arena_banner_title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            Text(
-                                text = stringResource(R.string.arena_banner_subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                            )
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Button(
-                                onClick = { onOpenArena(null) },
-                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)
-                            ) {
-                                Text(stringResource(R.string.arena_launch_cta))
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Category Filter Chips
-            item {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    LeaderboardCategory.entries.forEach { cat ->
-                        val label = when (cat) {
-                            LeaderboardCategory.ALL -> stringResource(R.string.top_models_cat_all)
-                            LeaderboardCategory.CODING -> stringResource(R.string.top_models_cat_coding)
-                            LeaderboardCategory.REASONING -> stringResource(R.string.top_models_cat_reasoning)
-                            LeaderboardCategory.ARABIC -> stringResource(R.string.top_models_cat_arabic)
-                            LeaderboardCategory.VISION -> stringResource(R.string.top_models_cat_vision)
-                            LeaderboardCategory.FAST -> stringResource(R.string.top_models_cat_fast)
-                        }
-                        FilterChip(
-                            selected = state.category == cat,
-                            onClick = { viewModel.selectCategory(cat) },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-            }
-
-            // Ranked Leaderboard Cards
-            items(state.entries, key = { "${it.model.providerPreset.name}_${it.model.id}" }) { entry ->
-                LeaderboardModelCard(
-                    entry = entry,
-                    onTryInChat = {
-                        viewModel.startChatWithModel(
-                            entry = entry,
-                            onConversationCreated = onOpenConversation,
-                            onNeedsProvider = onOpenSettings
-                        )
-                    },
-                    onCompare = { onOpenArena(entry.model.id) },
-                    onOpenModelPage = {
-                        if (entry.model.modelPageUrl.isNotBlank()) {
-                            runCatching { uriHandler.openUri(entry.model.modelPageUrl) }
-                        }
-                    }
-                )
-            }
+            TopModelsContent(
+                onOpenConversation = onOpenConversation,
+                onOpenArena = onOpenArena,
+                extraBottomPadding = extraBottomPadding,
+                viewModel = viewModel
+            )
         }
     }
 }
 
+/**
+ * Embeddable Top Models leaderboard + Arena hero card used inside the unified Models hub.
+ */
+@Composable
+fun TopModelsContent(
+    onOpenConversation: (String) -> Unit,
+    onOpenArena: (presetModelId: String?) -> Unit,
+    extraBottomPadding: Dp = 0.dp,
+    onShowToast: ((String) -> Unit)? = null,
+    viewModel: TopModelsViewModel = hiltViewModel()
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val uriHandler = LocalUriHandler.current
+    var setupEntry by remember { mutableStateOf<RankedModelEntry?>(null) }
+    var detailsEntry by remember { mutableStateOf<RankedModelEntry?>(null) }
+    val copiedMsg = stringResource(R.string.models_copied_id)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            start = 16.dp,
+            end = 16.dp,
+            top = 8.dp,
+            bottom = 24.dp + extraBottomPadding
+        ),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Arena Compare Hero Card (kept as the single clear Arena entry point)
+        item(key = "arena_hero") {
+            Surface(
+                shape = RoundedCornerShape(24.dp),
+                color = MaterialTheme.colorScheme.primaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.CompareArrows,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.arena_banner_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Text(
+                            text = stringResource(R.string.arena_banner_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Button(
+                            onClick = { onOpenArena(null) },
+                            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                        ) {
+                            Text(stringResource(R.string.arena_launch_cta))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Category Filter Chips
+        item(key = "top_categories") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LeaderboardCategory.entries.forEach { cat ->
+                    val label = when (cat) {
+                        LeaderboardCategory.ALL -> stringResource(R.string.top_models_cat_all)
+                        LeaderboardCategory.CODING -> stringResource(R.string.top_models_cat_coding)
+                        LeaderboardCategory.REASONING -> stringResource(R.string.top_models_cat_reasoning)
+                        LeaderboardCategory.ARABIC -> stringResource(R.string.top_models_cat_arabic)
+                        LeaderboardCategory.VISION -> stringResource(R.string.top_models_cat_vision)
+                        LeaderboardCategory.FAST -> stringResource(R.string.top_models_cat_fast)
+                    }
+                    FilterChip(
+                        selected = state.category == cat,
+                        onClick = { viewModel.selectCategory(cat) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+
+        // Ranked Leaderboard Cards (simplified: logo, friendly name, max 3 chips, 1 primary button)
+        items(state.entries, key = { "${it.model.providerPreset.name}_${it.model.id}" }) { entry ->
+            LeaderboardModelCard(
+                entry = entry,
+                onTryInChat = {
+                    viewModel.startChatWithModel(
+                        entry = entry,
+                        onConversationCreated = onOpenConversation,
+                        onNeedsProvider = { missing -> setupEntry = missing }
+                    )
+                },
+                onOpenDetails = { detailsEntry = entry }
+            )
+        }
+    }
+
+    // Expandable Model Details Sheet (model ID, verification note, Arena, Open page, Source)
+    detailsEntry?.let { entry ->
+        val model = entry.model
+        val allChips = buildList {
+            add(stringResource(R.string.models_badge_free))
+            model.contextLength?.let { ctx ->
+                add(if (ctx >= 1_000_000) "1M ctx" else "${ctx / 1024}K ctx")
+            }
+            if (model.supportsReasoning) add(stringResource(R.string.top_models_cat_reasoning))
+            if (model.supportsVision) add(stringResource(R.string.top_models_cat_vision))
+            if (model.supportsTools) add(stringResource(R.string.models_badge_tools))
+            if (entry.isArabicStrong) add(stringResource(R.string.top_models_cat_arabic))
+        }
+        val primaryLabel = if (entry.hasConfiguredProvider) {
+            stringResource(R.string.top_models_try_chat)
+        } else {
+            stringResource(R.string.top_models_setup_provider, model.providerPreset.displayName)
+        }
+        ModelDetailsBottomSheet(
+            data = ModelDetailsData(
+                id = model.id,
+                displayName = model.displayName,
+                providerPreset = model.providerPreset,
+                capabilityChips = allChips,
+                freeTierNote = model.freeTierNote,
+                verifiedDate = model.verifiedDate,
+                modelPageUrl = model.modelPageUrl,
+                verificationSourceUrl = model.verificationSource,
+                primaryActionLabel = primaryLabel
+            ),
+            onDismiss = { detailsEntry = null },
+            onPrimaryAction = {
+                viewModel.startChatWithModel(
+                    entry = entry,
+                    onConversationCreated = onOpenConversation,
+                    onNeedsProvider = { missing -> setupEntry = missing }
+                )
+            },
+            onCompareInArena = { onOpenArena(model.id) },
+            onOpenPage = model.modelPageUrl.takeIf { it.isNotBlank() }?.let { url ->
+                { runCatching { uriHandler.openUri(url) } }
+            },
+            onOpenSource = model.verificationSource.takeIf { it.isNotBlank() }?.let { url ->
+                { runCatching { uriHandler.openUri(url) } }
+            },
+            onCopiedModelId = { onShowToast?.invoke(copiedMsg) }
+        )
+    }
+
+    // 2.3 In-place Add Provider sheet for Top Models "Setup ..."
+    setupEntry?.let { pending ->
+        ProviderEditorDialog(
+            initial = null,
+            initialPreset = pending.model.providerPreset,
+            defaultPriority = state.configuredProviderCount,
+            quickSetupModelId = pending.model.id,
+            quickSetupModelName = pending.model.displayName,
+            onDismiss = { setupEntry = null },
+            onTest = { preset, rawUrl, modelId, apiKeyInput, _, customName, cb ->
+                viewModel.testProviderConnection(
+                    preset = preset,
+                    rawUrl = rawUrl,
+                    modelId = modelId,
+                    apiKeyInput = apiKeyInput,
+                    customName = customName,
+                    onResult = cb
+                )
+            },
+            onSave = { name, preset, baseUrl, newKey, defaultModel, fallbackEnabled, priority ->
+                val target = pending
+                setupEntry = null
+                viewModel.saveQuickProviderAndStartChat(
+                    entry = target,
+                    name = name,
+                    preset = preset,
+                    baseUrl = baseUrl,
+                    newApiKey = newKey,
+                    defaultModel = defaultModel,
+                    fallbackEnabled = fallbackEnabled,
+                    priority = priority,
+                    onConversationCreated = onOpenConversation
+                )
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun LeaderboardModelCard(
     entry: RankedModelEntry,
     onTryInChat: () -> Unit,
-    onCompare: () -> Unit,
-    onOpenModelPage: () -> Unit
+    onOpenDetails: () -> Unit
 ) {
     val model = entry.model
     val medalBg = when (entry.rank) {
@@ -251,25 +346,36 @@ private fun LeaderboardModelCard(
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
+    // Strictly up to 3 chips: Provider + up to 2 highest-signal capabilities
+    val secondaryChips = buildList {
+        model.contextLength?.let { ctx ->
+            add(if (ctx >= 1_000_000) "1M ctx" else "${ctx / 1024}K ctx")
+        }
+        if (model.supportsReasoning) add(stringResource(R.string.top_models_cat_reasoning))
+        if (model.supportsVision) add(stringResource(R.string.top_models_cat_vision))
+        if (entry.isArabicStrong) add(stringResource(R.string.top_models_cat_arabic))
+    }.distinct().take(2)
+
     ElevatedCard(
-        shape = RoundedCornerShape(22.dp),
+        onClick = onOpenDetails,
+        shape = RoundedCornerShape(20.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Surface(
                     shape = CircleShape,
                     color = medalBg,
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.size(28.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
@@ -287,28 +393,14 @@ private fun LeaderboardModelCard(
                     size = 40.dp
                 )
 
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = model.displayName,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        ProviderLogoBadge(preset = model.providerPreset, size = 14.dp)
-                        Text(
-                            text = "${model.providerPreset.displayName} · ${model.id}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
+                Text(
+                    text = model.displayName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
 
                 Surface(
                     shape = RoundedCornerShape(10.dp),
@@ -324,113 +416,81 @@ private fun LeaderboardModelCard(
                 }
             }
 
-            // Capability pills
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // Up to 3 chips: Provider + 2 capability pills
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                model.contextLength?.let { ctx ->
-                    val label = if (ctx >= 1_000_000) "1M ctx" else "${ctx / 1024}K ctx"
-                    CapabilityBadge(text = label)
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        ProviderLogoBadge(preset = model.providerPreset, size = 14.dp)
+                        Text(
+                            text = model.providerPreset.displayName,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                 }
-                if (model.supportsReasoning) {
-                    CapabilityBadge(text = stringResource(R.string.top_models_cat_reasoning), icon = Icons.Rounded.Psychology)
-                }
-                if (model.supportsVision) {
-                    CapabilityBadge(text = stringResource(R.string.top_models_cat_vision), icon = Icons.Rounded.Visibility)
-                }
-                if (entry.isArabicStrong) {
-                    CapabilityBadge(text = stringResource(R.string.top_models_cat_arabic), icon = Icons.Rounded.AutoAwesome)
+                secondaryChips.forEach { label ->
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
+            // One primary button + subtle details trigger
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(
-                        onClick = onTryInChat,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (entry.hasConfiguredProvider) Icons.AutoMirrored.Rounded.Chat else Icons.Rounded.Settings,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (entry.hasConfiguredProvider) {
-                                stringResource(R.string.top_models_try_chat)
-                            } else {
-                                stringResource(R.string.top_models_setup_provider, model.providerPreset.displayName)
-                            },
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-
-                    FilledTonalButton(
-                        onClick = onCompare,
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.CompareArrows,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(R.string.arena_short_label),
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
+                FilledTonalButton(
+                    onClick = onTryInChat,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = if (entry.hasConfiguredProvider) Icons.AutoMirrored.Rounded.Chat else Icons.Rounded.Settings,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = if (entry.hasConfiguredProvider) {
+                            stringResource(R.string.top_models_try_chat)
+                        } else {
+                            stringResource(R.string.top_models_setup_provider, model.providerPreset.displayName)
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
-                if (model.modelPageUrl.isNotBlank()) {
-                    IconButton(onClick = onOpenModelPage, modifier = Modifier.size(34.dp)) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                            contentDescription = stringResource(R.string.action_open_link),
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
+                TextButton(onClick = onOpenDetails) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(R.string.models_details_button))
                 }
             }
-        }
-    }
-}
-
-@Composable
-private fun CapabilityBadge(
-    text: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector? = null
-) {
-    Surface(
-        shape = RoundedCornerShape(8.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    modifier = Modifier.size(13.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-            }
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }

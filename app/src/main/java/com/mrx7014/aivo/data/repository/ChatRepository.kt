@@ -37,6 +37,7 @@ import com.mrx7014.aivo.domain.model.MemoryProposal
 import com.mrx7014.aivo.domain.model.MessageAttachment
 import com.mrx7014.aivo.domain.model.MessageRole
 import com.mrx7014.aivo.domain.model.Persona
+import com.mrx7014.aivo.domain.model.SearchSource
 import com.mrx7014.aivo.domain.model.SystemPromptBuilder
 import com.mrx7014.aivo.domain.model.TermuxProposal
 import com.mrx7014.aivo.domain.model.ToolCallRecord
@@ -63,7 +64,8 @@ data class ToolExecutionOutcome(
     val resultContent: String,
     val record: ToolCallRecord,
     val termuxProposal: TermuxProposal? = null,
-    val memoryProposal: MemoryProposal? = null
+    val memoryProposal: MemoryProposal? = null,
+    val searchSources: List<SearchSource> = emptyList()
 )
 
 data class BranchSlot(
@@ -229,7 +231,7 @@ class ChatRepository @Inject constructor(
     suspend fun saveMessage(message: ChatMessage) {
         messageDao.upsert(message.toEntity())
         if (message.role == MessageRole.USER || message.role == MessageRole.ASSISTANT) {
-            val preview = message.content.replace("\n", " ").trim().take(120)
+            val preview = com.mrx7014.aivo.core.markdown.MarkdownPlainText.toPlainPreview(message.content, maxLen = 120)
             conversationDao.updatePreview(message.conversationId, preview, System.currentTimeMillis())
         }
     }
@@ -345,20 +347,22 @@ class ChatRepository @Inject constructor(
 
         val latestUserText = historyMessages.lastOrNull { it.role == MessageRole.USER }?.content.orEmpty()
         var groundedSearchContext: String? = null
+        val collectedSearchSources = mutableListOf<SearchSource>()
         if (enableWebSearch && latestUserText.isNotBlank()) {
             activityLog.record(
                 type = ActivityEventType.TOOL_CALL,
-                title = "Live Web Search (Chat toggle)",
+                title = "Live Web Search (Google)",
                 detail = "query=${latestUserText.take(180)}",
                 conversationId = conversationId
             )
             webSearchTool.searchForChatToggle(latestUserText).fold(
-                onSuccess = { results ->
-                    groundedSearchContext = results
+                onSuccess = { outcome ->
+                    groundedSearchContext = outcome.formattedForPrompt
+                    collectedSearchSources.addAll(outcome.toSearchSources())
                     activityLog.record(
                         type = ActivityEventType.TOOL_RESULT,
-                        title = "Web Search completed",
-                        detail = results.take(800),
+                        title = "Web Search completed" + (outcome.providerTag?.let { " ($it)" }.orEmpty()),
+                        detail = outcome.formattedForPrompt.take(800),
                         conversationId = conversationId
                     )
                 },
@@ -519,6 +523,7 @@ class ChatRepository @Inject constructor(
                                         toolCalls = collectedToolRecords.toList(),
                                         termuxProposals = collectedTermuxProposals.toList(),
                                         memoryProposals = collectedMemoryProposals.toList(),
+                                        searchSources = collectedSearchSources.distinctBy { it.url },
                                         fallbackNotice = fallbackNotice,
                                         isStreaming = true,
                                         createdAt = createdAt
@@ -739,6 +744,9 @@ class ChatRepository @Inject constructor(
                     collectedToolRecords.add(outcome.record)
                     outcome.termuxProposal?.let { collectedTermuxProposals.add(it) }
                     outcome.memoryProposal?.let { collectedMemoryProposals.add(it) }
+                    if (outcome.searchSources.isNotEmpty()) {
+                        collectedSearchSources.addAll(outcome.searchSources)
+                    }
                     wireMessages.add(
                         ChatMessageDto(
                             role = "tool",
@@ -764,6 +772,7 @@ class ChatRepository @Inject constructor(
                         toolCalls = collectedToolRecords.toList(),
                         termuxProposals = collectedTermuxProposals.toList(),
                         memoryProposals = collectedMemoryProposals.toList(),
+                        searchSources = collectedSearchSources.distinctBy { it.url },
                         fallbackNotice = fallbackNotice,
                         isStreaming = true,
                         createdAt = createdAt
@@ -808,6 +817,7 @@ class ChatRepository @Inject constructor(
             toolCalls = collectedToolRecords.toList(),
             termuxProposals = collectedTermuxProposals.toList(),
             memoryProposals = collectedMemoryProposals.toList(),
+            searchSources = collectedSearchSources.distinctBy { it.url },
             fallbackNotice = fallbackNotice,
             isStreaming = false,
             isError = isFinalError,
@@ -885,8 +895,9 @@ class ChatRepository @Inject constructor(
         val isGradioExplicit = activeMode == UncensoredApiMode.GRADIO_SPACE ||
             activeEndpoint.contains("/gradio_api/call", ignoreCase = true)
 
-        // When Search is enabled on non-Darklink models, perform safe client-side web search
+        // When Search is enabled on non-Darklink models, perform safe client-side Google web search
         var groundedSearchContext: String? = null
+        val collectedSearchSources = mutableListOf<SearchSource>()
         if (webSearch && !isDarklink && latestUserText.isNotBlank()) {
             activityLog.record(
                 type = ActivityEventType.TOOL_CALL,
@@ -895,12 +906,13 @@ class ChatRepository @Inject constructor(
                 conversationId = conversationId
             )
             webSearchTool.searchForChatToggle(latestUserText).fold(
-                onSuccess = { results ->
-                    groundedSearchContext = results
+                onSuccess = { outcome ->
+                    groundedSearchContext = outcome.formattedForPrompt
+                    collectedSearchSources.addAll(outcome.toSearchSources())
                     activityLog.record(
                         type = ActivityEventType.TOOL_RESULT,
-                        title = "Web Search completed",
-                        detail = results.take(800),
+                        title = "Web Search completed" + (outcome.providerTag?.let { " ($it)" }.orEmpty()),
+                        detail = outcome.formattedForPrompt.take(800),
                         conversationId = conversationId
                     )
                 },
@@ -1024,6 +1036,7 @@ class ChatRepository @Inject constructor(
                                 tokensPerSecond = computeTokensPerSecond(estTokens, elapsed),
                                 branchGroupId = resolvedBranchGroupId,
                                 branchIndex = resolvedBranchIndex,
+                                searchSources = collectedSearchSources.distinctBy { it.url },
                                 isStreaming = true,
                                 createdAt = createdAt
                             )
@@ -1048,6 +1061,7 @@ class ChatRepository @Inject constructor(
                                 tokensPerSecond = computeTokensPerSecond(estTokens, elapsed),
                                 branchGroupId = resolvedBranchGroupId,
                                 branchIndex = resolvedBranchIndex,
+                                searchSources = collectedSearchSources.distinctBy { it.url },
                                 isStreaming = true,
                                 createdAt = createdAt
                             )
@@ -1221,6 +1235,7 @@ class ChatRepository @Inject constructor(
             tokensPerSecond = finalTps,
             branchGroupId = resolvedBranchGroupId,
             branchIndex = resolvedBranchIndex,
+            searchSources = collectedSearchSources.distinctBy { it.url },
             isStreaming = false,
             isError = isFinalError,
             createdAt = createdAt
@@ -1608,10 +1623,15 @@ class ChatRepository @Inject constructor(
             if (memoryProposalsJson.isBlank()) emptyList()
             else json.decodeFromString<List<MemoryProposal>>(memoryProposalsJson)
         }.getOrDefault(emptyList()),
+        searchSources = runCatching {
+            if (searchSourcesJson.isBlank()) emptyList()
+            else json.decodeFromString<List<com.mrx7014.aivo.domain.model.SearchSource>>(searchSourcesJson)
+        }.getOrDefault(emptyList()),
         fallbackNotice = fallbackNoticeJson?.takeIf { it.isNotBlank() }?.let {
             runCatching { json.decodeFromString<FallbackNotice>(it) }.getOrNull()
         },
         isStreaming = false,
+        isInterrupted = isInterrupted,
         isError = isError,
         createdAt = createdAt
     )
@@ -1634,7 +1654,9 @@ class ChatRepository @Inject constructor(
         toolCallsJson = if (toolCalls.isEmpty()) "" else json.encodeToString(toolCalls),
         termuxProposalsJson = if (termuxProposals.isEmpty()) "" else json.encodeToString(termuxProposals),
         memoryProposalsJson = if (memoryProposals.isEmpty()) "" else json.encodeToString(memoryProposals),
+        searchSourcesJson = if (searchSources.isEmpty()) "[]" else json.encodeToString(searchSources),
         fallbackNoticeJson = fallbackNotice?.let { json.encodeToString(it) },
+        isInterrupted = isInterrupted,
         isError = isError,
         createdAt = createdAt
     )

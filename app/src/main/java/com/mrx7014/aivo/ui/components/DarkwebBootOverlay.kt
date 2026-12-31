@@ -731,3 +731,64 @@ private fun AbyssEyeHero(progress: Float, phase: Float, pulse: Float) {
         )
     }
 }
+
+/**
+ * Short (~260ms) transition used after the full Aivo Dark boot sequence has already played once.
+ * Respects system "remove animations" setting.
+ */
+@Composable
+fun DarkwebQuickTransitionOverlay(
+    bootTriggerId: Int,
+    onFinished: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val reduceMotion = remember(context) {
+        runCatching {
+            android.provider.Settings.Global.getFloat(
+                context.contentResolver,
+                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                1f
+            ) == 0f
+        }.getOrDefault(false)
+    }
+    val overlayAlpha = remember(bootTriggerId) { Animatable(if (reduceMotion) 0f else 0.92f) }
+
+    LaunchedEffect(bootTriggerId, reduceMotion) {
+        if (reduceMotion) {
+            onFinished()
+            return@LaunchedEffect
+        }
+        delay(80L)
+        overlayAlpha.animateTo(
+            targetValue = 0f,
+            animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing)
+        )
+        onFinished()
+    }
+
+    if (overlayAlpha.value > 0.01f) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .alpha(overlayAlpha.value)
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(DarkwebBlood.copy(alpha = 0.92f), Color(0xFF070002))
+                    )
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = stringResource(R.string.aivo_dark_title),
+                style = androidx.compose.material3.MaterialTheme.typography.headlineMedium.copy(
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 2.sp
+                ),
+                color = DarkwebCrimsonBright
+            )
+        }
+    }
+}
+

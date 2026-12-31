@@ -70,7 +70,9 @@ data class BackupMessageDto(
     val toolCallsJson: String = "[]",
     val termuxProposalsJson: String = "[]",
     val memoryProposalsJson: String = "[]",
+    val searchSourcesJson: String = "[]",
     val fallbackNoticeJson: String? = null,
+    val isInterrupted: Boolean = false,
     val isError: Boolean = false,
     val createdAt: Long
 )
@@ -220,7 +222,9 @@ class EncryptedBackupManager @Inject constructor(
                     toolCallsJson = it.toolCallsJson,
                     termuxProposalsJson = it.termuxProposalsJson,
                     memoryProposalsJson = it.memoryProposalsJson,
+                    searchSourcesJson = it.searchSourcesJson,
                     fallbackNoticeJson = it.fallbackNoticeJson,
+                    isInterrupted = it.isInterrupted,
                     isError = it.isError,
                     createdAt = it.createdAt
                 )
@@ -297,7 +301,9 @@ class EncryptedBackupManager @Inject constructor(
                         toolCallsJson = m.toolCallsJson,
                         termuxProposalsJson = m.termuxProposalsJson,
                         memoryProposalsJson = m.memoryProposalsJson,
+                        searchSourcesJson = m.searchSourcesJson,
                         fallbackNoticeJson = m.fallbackNoticeJson,
+                        isInterrupted = m.isInterrupted,
                         isError = m.isError,
                         createdAt = m.createdAt
                     )

@@ -76,7 +76,9 @@ data class MessageEntity(
     val toolCallsJson: String,
     val termuxProposalsJson: String,
     val memoryProposalsJson: String,
+    val searchSourcesJson: String = "[]",
     val fallbackNoticeJson: String?,
+    val isInterrupted: Boolean = false,
     val isError: Boolean,
     val createdAt: Long
 )

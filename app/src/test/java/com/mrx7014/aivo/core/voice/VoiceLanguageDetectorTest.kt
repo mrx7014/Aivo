@@ -53,4 +53,34 @@ class VoiceLanguageDetectorTest {
         assertFalse(spoken.contains("https://example.com"))
         assertFalse(spoken.contains("val x = 1"))
     }
+
+    @Test
+    fun `splitIntoLanguageSegments separates mixed Arabic and English runs`() {
+        val text = "مرحباً بك في تطبيق الذكاء الاصطناعي. Here is an English explanation about Android Compose. وأهلاً بك مرة أخرى!"
+        val segments = VoiceLanguageDetector.splitIntoLanguageSegments(text)
+        assertTrue(segments.size >= 3)
+        assertTrue(segments.first().isArabic)
+        assertTrue(segments.any { !it.isArabic && it.text.contains("Android Compose") })
+        assertTrue(segments.last().isArabic)
+    }
+
+    @Test
+    fun `chunkTextForTts respects maxLength limit without dropping words`() {
+        val longText = (1..80).joinToString(". ") { "Sentence number $it with clear words" }
+        val chunks = VoiceLanguageDetector.chunkTextForTts(longText, maxLength = 200)
+        assertTrue(chunks.size > 5)
+        assertTrue(chunks.all { it.length <= 200 })
+        assertTrue(chunks.first().contains("Sentence number 1"))
+        assertTrue(chunks.last().contains("Sentence number 80"))
+    }
+
+    @Test
+    fun `selectBestRecognitionCandidate prefers Arabic script when listening in Arabic`() {
+        val candidates = listOf("ahlan bek", "أهلاً بك يا صديقي", "ahlan")
+        val picked = VoiceLanguageDetector.selectBestRecognitionCandidate(candidates, "ar-EG")
+        assertEquals("أهلاً بك يا صديقي", picked)
+
+        val enPicked = VoiceLanguageDetector.selectBestRecognitionCandidate(listOf("hello world", "هلو"), "en-US")
+        assertEquals("hello world", enPicked)
+    }
 }

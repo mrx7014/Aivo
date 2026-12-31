@@ -38,7 +38,7 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -205,12 +205,31 @@ fun ChatsScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onOpenGhostChat) {
-                        Icon(
-                            imageVector = Icons.Rounded.VisibilityOff,
-                            contentDescription = stringResource(R.string.ghost_mode_new_chat),
-                            tint = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    Surface(
+                        onClick = onOpenGhostChat,
+                        shape = RoundedCornerShape(if (isUncensored) 8.dp else 99.dp),
+                        color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.secondaryContainer,
+                        contentColor = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSecondaryContainer,
+                        border = if (isUncensored) BorderStroke(1.dp, DarkwebCrimson) else null,
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Shield,
+                                contentDescription = stringResource(R.string.ghost_mode_new_chat),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = stringResource(R.string.ghost_mode_pill_label),
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             )
@@ -316,7 +335,7 @@ fun ChatsScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(32.dp),
+                        .padding(start = 32.dp, end = 32.dp, top = 32.dp, bottom = 32.dp + extraBottomPadding),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -730,10 +749,15 @@ private fun ConversationRow(
                         }
                     }
                 }
-                if (conversation.lastMessagePreview.isNotBlank()) {
+                val cleanPreview = remember(conversation.lastMessagePreview) {
+                    com.mrx7014.aivo.core.markdown.MarkdownPlainText.toPlainPreview(conversation.lastMessagePreview, maxLen = 140)
+                }
+                if (cleanPreview.isNotBlank()) {
                     Text(
-                        text = conversation.lastMessagePreview,
-                        style = MaterialTheme.typography.bodySmall,
+                        text = cleanPreview,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            textDirection = androidx.compose.ui.text.style.TextDirection.Content
+                        ),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis
@@ -762,7 +786,10 @@ private fun ConversationRow(
 
             Box {
                 IconButton(onClick = { menuExpanded = true }) {
-                    Icon(Icons.Rounded.MoreVert, contentDescription = null)
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(R.string.action_more_options)
+                    )
                 }
                 DropdownMenu(
                     expanded = menuExpanded,

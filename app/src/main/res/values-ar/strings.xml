@@ -496,4 +496,124 @@
     <string name="share_ask_aivo">اسأل Aivo</string>
     <string name="quick_tile_label">اسأل Aivo</string>
     <string name="quick_tile_subtitle">محادثة AI جديدة</string>
+
+    <!-- Phase 1: Streaming scroll, Voice TTS/STT, Background generation -->
+    <string name="chat_jump_to_latest">الانتقال لأحدث رسالة</string>
+    <string name="generation_notif_channel_name">توليد الردود</string>
+    <string name="generation_notif_channel_desc">يبقي توليد ردود الذكاء الاصطناعي مستمراً عند مغادرة التطبيق.</string>
+    <string name="generation_notif_text">جارٍ توليد الرد…</string>
+    <string name="chat_interrupted_badge">توقّف الرد قبل الاكتمال</string>
+    <string name="chat_retry">إعادة المحاولة</string>
+    <string name="voice_listening_processing">جارٍ إنهاء تحويل الصوت…</string>
+    <string name="voice_done">تم</string>
+    <string name="voice_speaking_banner">جارٍ القراءة بصوت عالٍ…</string>
+    <string name="voice_error_no_match">لم أسمعك بوضوح. جرّب التحدث بالقرب من الميكروفون.</string>
+    <string name="voice_error_audio">خطأ في الميكروفون. تأكد أنه غير مستخدم في تطبيق آخر.</string>
+    <string name="voice_error_network">الإدخال الصوتي يحتاج اتصال إنترنت أو حزمة صوت بدون إنترنت.</string>
+    <string name="voice_error_server">حدث خطأ في خدمة التعرف على الصوت. حاول مرة أخرى.</string>
+    <string name="voice_error_busy">خدمة التعرف على الصوت مشغولة الآن. حاول بعد لحظة.</string>
+    <string name="voice_error_unknown">لم يكتمل الإدخال الصوتي. حاول مرة أخرى.</string>
+    <string name="tts_error_init_failed">تعذر تشغيل القراءة الصوتية على هذا الجهاز.</string>
+    <string name="tts_error_speak_failed">تعذر تشغيل الصوت حالياً.</string>
+    <string name="tts_arabic_missing_title">الصوت العربي غير مثبّت</string>
+    <string name="tts_arabic_missing_body">ثبّت حزمة الصوت العربي (TTS) على جهازك لقراءة الردود العربية بصوت عالٍ.</string>
+    <string name="tts_language_missing_title">بيانات الصوت غير مثبّتة</string>
+    <string name="tts_language_missing_body">ثبّت بيانات الصوت لهذه اللغة من إعدادات القراءة الصوتية في أندرويد.</string>
+    <string name="tts_install_voice_btn">تثبيت بيانات الصوت</string>
+    <string name="tts_open_settings_btn">إعدادات الصوت</string>
+    <string name="tts_settings_unavailable">تعذر فتح إعدادات القراءة الصوتية على هذا الجهاز.</string>
+
+    <!-- Phase 2: Google WebView Search, Settings Overhaul, In-place Setup, Arena, Attachments, Voice Overlay -->
+    <string name="search_challenge_consent_title">مطلوب موافقة Google</string>
+    <string name="search_challenge_captcha_title">التحقق من أنك إنسان</string>
+    <string name="search_challenge_subtitle">أكمل هذه الصفحة بالأسفل لمتابعة بحث Google، أو استخدم DuckDuckGo.</string>
+    <string name="search_challenge_continue_btn">متابعة</string>
+    <string name="search_challenge_fallback_btn">استخدام DuckDuckGo</string>
+    <string name="chat_sources_label">المصادر</string>
+    <string name="chat_sources_via_ddg">عبر DuckDuckGo</string>
+
+    <string name="settings_cat_providers">المزوّدون والنماذج</string>
+    <string name="settings_cat_providers_empty">أضف مزوّد ذكاء اصطناعي لبدء الدردشة</string>
+    <string name="settings_cat_providers_summary">%1$d مضاف · %2$s</string>
+    <string name="settings_cat_appearance">المظهر والعرض</string>
+    <string name="settings_cat_voice">الصوت</string>
+    <string name="settings_cat_memory_privacy">الذاكرة والخصوصية</string>
+    <string name="settings_cat_memory_privacy_subtitle">الذكريات المحفوظة والنسخ الاحتياطي المشفّر</string>
+    <string name="settings_cat_uncensored_lock">قفل الوضع غير المقيد</string>
+    <string name="settings_cat_lock_protected">محمي بكلمة مرور</string>
+    <string name="settings_cat_lock_unprotected">غير مقفول</string>
+    <string name="settings_provider_more_options">خيارات المزوّد</string>
+    <string name="settings_voice_engine_title">محرك التعرف على الصوت</string>
+    <string name="settings_voice_engine_subtitle">يُفضَّل محرك Google تلقائياً عند توفره.</string>
+    <string name="settings_voice_engine_auto">تلقائي (يُفضَّل Google)</string>
+
+    <string name="provider_quick_setup_title">إعداد %1$s</string>
+    <string name="provider_quick_setup_subtitle">الصق مفتاح API الخاص بـ %1$s لبدء الدردشة فوراً.</string>
+    <string name="provider_get_api_key">احصل على مفتاح %1$s API</string>
+    <string name="provider_advanced_settings">إعدادات متقدمة</string>
+    <string name="provider_save_and_chat">حفظ وبدء المحادثة</string>
+    <string name="action_show_secret">إظهار المفتاح</string>
+    <string name="action_hide_secret">إخفاء المفتاح</string>
+
+    <string name="arena_choose_model">اختر نموذجاً</string>
+    <string name="arena_manual_model_id">إدخال معرّف نموذج يدوياً (متقدم)</string>
+    <string name="arena_speed_disclaimer">مقارنة للسرعة فقط (زمن الاستجابة و tok/s) — وليست لجودة الإجابة.</string>
+    <string name="arena_speed_winner_badge">الأسرع إجمالاً</string>
+    <string name="arena_speed_winner_margin">الأسرع إجمالاً · أسرع بـ %1$s</string>
+    <string name="arena_badge_fastest_reply">أسرع استجابة</string>
+    <string name="arena_badge_highest_speed">أعلى سرعة توليد</string>
+
+    <string name="chat_attach_photos">الصور</string>
+    <string name="chat_attach_files">الملفات</string>
+    <string name="attachment_too_large">حجم الملف كبير جداً (الحد الأقصى 25 ميجابايت).</string>
+    <string name="attachment_metadata_only_notice">تم إرفاق %1$s كمعلومات فقط — لن تتم قراءة محتوى الملف.</string>
+    <string name="attachment_metadata_only_tag">معلومات فقط</string>
+
+    <string name="voice_error_title">مشكلة في الإدخال الصوتي</string>
+    <string name="voice_speak_now_hint">تحدّث الآن — سيظهر كلامك هنا</string>
+
+    <!-- Phase 3: UX Polish (Unified Models, Model Details, Chat Polish, Empty States, Private Control) -->
+    <string name="models_segment_explore">استكشف</string>
+    <string name="models_segment_top">الأفضل</string>
+    <string name="models_segment_favorites">المفضلة</string>
+    <string name="models_details_button">التفاصيل</string>
+    <string name="models_details_title">تفاصيل النموذج</string>
+    <string name="models_details_model_id">معرّف النموذج</string>
+    <string name="models_details_provider">المزوّد</string>
+    <string name="models_details_verification">التحقق</string>
+    <string name="models_details_open_page">فتح الصفحة</string>
+    <string name="models_details_source">المصدر</string>
+    <string name="models_favorite_add">إضافة للمفضلة</string>
+    <string name="models_favorite_remove">إزالة من المفضلة</string>
+    <string name="models_copied_id">تم نسخ معرّف النموذج</string>
+
+    <string name="chat_message_info_cd">تفاصيل الرد</string>
+    <string name="chat_message_info_title">تفاصيل الرد</string>
+    <string name="chat_message_info_model">النموذج</string>
+    <string name="chat_message_info_model_id">معرّف النموذج</string>
+    <string name="chat_message_info_provider">المزوّد</string>
+    <string name="chat_message_info_latency">زمن الاستجابة</string>
+    <string name="chat_message_info_speed">سرعة التوليد</string>
+    <string name="chat_message_info_tokens">الرموز (Tokens)</string>
+    <string name="chat_message_info_sources">مصادر الويب</string>
+    <string name="chat_message_info_tools">الأدوات المستخدمة</string>
+    <string name="chat_switch_model_cd">تبديل النموذج</string>
+
+    <string name="chat_empty_try_asking">جرّب أن تسأل</string>
+    <string name="chat_starter_1_title">اشرح ببساطة</string>
+    <string name="chat_starter_1_prompt">اشرح لي الحوسبة الكمومية بأسلوب بسيط مع مثال من حياتنا اليومية.</string>
+    <string name="chat_starter_2_title">اكتب أو صحّح كود</string>
+    <string name="chat_starter_2_prompt">اكتب لي دالة Kotlin نظيفة باستخدام Coroutines لإعادة المحاولة تلقائياً عند فشل الاتصال.</string>
+    <string name="chat_starter_3_title">لخّص وحسّن نصاً</string>
+    <string name="chat_starter_3_prompt">ساعدني في تحويل نقاط سريعة إلى رسالة احترافية واضحة ومختصرة.</string>
+    <string name="chat_starter_4_title">عصف ذهني لأفكار</string>
+    <string name="chat_starter_4_prompt">اقترح عليّ 5 أفكار عملية لتطبيقات يمكن بناؤها باستخدام واجهات الذكاء الاصطناعي.</string>
+    <string name="chat_setup_step_1">1. اختر مزوّداً مجانياً</string>
+    <string name="chat_setup_step_2">2. الصق مفتاح API الخاص بك</string>
+    <string name="chat_setup_continue_btn">إعداد %1$s</string>
+    <string name="chat_setup_or_browse">تصفح النماذج المجانية</string>
+
+    <string name="ghost_mode_pill_label">خاص</string>
+    <string name="ghost_mode_pill_active">وضع خاص</string>
+    <string name="action_more_options">خيارات إضافية</string>
 </resources>
