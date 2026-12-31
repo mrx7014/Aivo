@@ -108,7 +108,8 @@ data class Conversation(
     val isUncensored: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
-    val lastMessagePreview: String = ""
+    val lastMessagePreview: String = "",
+    val lastModelProviderName: String? = null
 )
 
 data class ChatMessage(

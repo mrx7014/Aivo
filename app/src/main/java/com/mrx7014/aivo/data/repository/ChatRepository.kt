@@ -186,21 +186,25 @@ class ChatRepository @Inject constructor(
         modelId: String?,
         personaId: String?,
         folderId: String? = null,
-        isUncensored: Boolean = false
+        isUncensored: Boolean = false,
+        providerName: String? = null
     ): Conversation {
         val now = System.currentTimeMillis()
+        val resolvedProviderName = providerName?.takeIf { it.isNotBlank() }
+            ?: providerId?.let { id -> providerRepository.getAllProviders().firstOrNull { it.id == id }?.name }
         val entity = ConversationEntity(
             id = UUID.randomUUID().toString(),
             title = title,
             providerId = providerId,
-            modelId = modelId,
+            modelId = modelId?.takeIf { it.isNotBlank() },
             personaId = personaId,
             folderId = folderId,
             isPinned = false,
             isUncensored = isUncensored,
             createdAt = now,
             updatedAt = now,
-            lastMessagePreview = ""
+            lastMessagePreview = "",
+            lastModelProviderName = resolvedProviderName
         )
         conversationDao.upsert(entity)
         return entity.toDomain()
@@ -217,7 +221,16 @@ class ChatRepository @Inject constructor(
     }
 
     suspend fun updateModelSelection(conversationId: String, providerId: String?, modelId: String?) {
-        conversationDao.updateModelSelection(conversationId, providerId, modelId, System.currentTimeMillis())
+        val providerName = providerId?.let { id ->
+            providerRepository.getAllProviders().firstOrNull { it.id == id }?.name
+        }
+        conversationDao.updateModelSelection(
+            id = conversationId,
+            providerId = providerId,
+            modelId = modelId?.takeIf { it.isNotBlank() },
+            providerName = providerName,
+            updatedAt = System.currentTimeMillis()
+        )
     }
 
     suspend fun updatePersona(conversationId: String, personaId: String?) {
@@ -230,9 +243,19 @@ class ChatRepository @Inject constructor(
 
     suspend fun saveMessage(message: ChatMessage) {
         messageDao.upsert(message.toEntity())
-        if (message.role == MessageRole.USER || message.role == MessageRole.ASSISTANT) {
+        val now = System.currentTimeMillis()
+        if (message.role == MessageRole.ASSISTANT && !message.isError && !message.modelId.isNullOrBlank()) {
             val preview = com.mrx7014.aivo.core.markdown.MarkdownPlainText.toPlainPreview(message.content, maxLen = 120)
-            conversationDao.updatePreview(message.conversationId, preview, System.currentTimeMillis())
+            conversationDao.updatePreviewAndModel(
+                id = message.conversationId,
+                preview = preview,
+                modelId = message.modelId.trim(),
+                providerName = message.providerName?.takeIf { it.isNotBlank() },
+                updatedAt = now
+            )
+        } else if (message.role == MessageRole.USER || message.role == MessageRole.ASSISTANT) {
+            val preview = com.mrx7014.aivo.core.markdown.MarkdownPlainText.toPlainPreview(message.content, maxLen = 120)
+            conversationDao.updatePreview(message.conversationId, preview, now)
         }
     }
 
@@ -258,6 +281,15 @@ class ChatRepository @Inject constructor(
     suspend fun selectMessageBranch(conversationId: String, branchGroupId: String, branchIndex: Int) {
         messageDao.deselectBranchGroup(conversationId, branchGroupId)
         messageDao.selectBranch(conversationId, branchGroupId, branchIndex)
+        val latestReply = messageDao.getLatestAssistantMessage(conversationId)
+        val latestModelId = latestReply?.modelId?.takeIf { it.isNotBlank() }
+        if (latestModelId != null) {
+            conversationDao.updateReplyModel(
+                id = conversationId,
+                modelId = latestModelId,
+                providerName = latestReply.providerName?.takeIf { it.isNotBlank() }
+            )
+        }
     }
 
     suspend fun deleteMessagesAfter(conversationId: String, timestamp: Long) {
@@ -1590,7 +1622,8 @@ class ChatRepository @Inject constructor(
         isUncensored = isUncensored,
         createdAt = createdAt,
         updatedAt = updatedAt,
-        lastMessagePreview = lastMessagePreview
+        lastMessagePreview = lastMessagePreview,
+        lastModelProviderName = lastModelProviderName
     )
 
     private fun MessageEntity.toDomain(branchTotal: Int = 1): ChatMessage = ChatMessage(

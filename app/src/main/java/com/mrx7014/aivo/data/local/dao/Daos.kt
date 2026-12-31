@@ -113,14 +113,48 @@ interface ConversationDao {
     @Query("UPDATE conversations SET title = :title, updatedAt = :updatedAt WHERE id = :id")
     suspend fun rename(id: String, title: String, updatedAt: Long)
 
-    @Query("UPDATE conversations SET providerId = :providerId, modelId = :modelId, updatedAt = :updatedAt WHERE id = :id")
-    suspend fun updateModelSelection(id: String, providerId: String?, modelId: String?, updatedAt: Long)
+    @Query("UPDATE conversations SET providerId = :providerId, modelId = :modelId, lastModelProviderName = :providerName, updatedAt = :updatedAt WHERE id = :id")
+    suspend fun updateModelSelection(
+        id: String,
+        providerId: String?,
+        modelId: String?,
+        providerName: String?,
+        updatedAt: Long
+    )
 
     @Query("UPDATE conversations SET personaId = :personaId, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updatePersona(id: String, personaId: String?, updatedAt: Long)
 
     @Query("UPDATE conversations SET lastMessagePreview = :preview, updatedAt = :updatedAt WHERE id = :id")
     suspend fun updatePreview(id: String, preview: String, updatedAt: Long)
+
+    @Query(
+        """
+        UPDATE conversations
+        SET lastMessagePreview = :preview,
+            modelId = :modelId,
+            lastModelProviderName = COALESCE(:providerName, lastModelProviderName),
+            updatedAt = :updatedAt
+        WHERE id = :id
+        """
+    )
+    suspend fun updatePreviewAndModel(
+        id: String,
+        preview: String,
+        modelId: String,
+        providerName: String?,
+        updatedAt: Long
+    )
+
+    @Query(
+        """
+        UPDATE conversations
+        SET modelId = :modelId,
+            lastModelProviderName = COALESCE(:providerName, lastModelProviderName)
+        WHERE id = :id
+        """
+    )
+    suspend fun updateReplyModel(id: String, modelId: String, providerName: String?)
 
     @Query("DELETE FROM conversations WHERE id = :id")
     suspend fun deleteById(id: String)
@@ -136,6 +170,21 @@ interface MessageDao {
 
     @Query("SELECT * FROM messages WHERE conversationId = :conversationId AND isSelectedBranch = 1 ORDER BY createdAt ASC")
     suspend fun getForConversation(conversationId: String): List<MessageEntity>
+
+    @Query(
+        """
+        SELECT * FROM messages
+        WHERE conversationId = :conversationId
+          AND role = 'ASSISTANT'
+          AND isSelectedBranch = 1
+          AND isError = 0
+          AND modelId IS NOT NULL
+          AND TRIM(modelId) != ''
+        ORDER BY createdAt DESC
+        LIMIT 1
+        """
+    )
+    suspend fun getLatestAssistantMessage(conversationId: String): MessageEntity?
 
     @Query("SELECT * FROM messages WHERE conversationId = :conversationId ORDER BY createdAt ASC, branchIndex ASC")
     suspend fun getAllBranchesForConversation(conversationId: String): List<MessageEntity>

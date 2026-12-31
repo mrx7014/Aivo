@@ -43,7 +43,8 @@ data class ConversationEntity(
     val isUncensored: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
-    val lastMessagePreview: String
+    val lastMessagePreview: String,
+    val lastModelProviderName: String? = null
 )
 
 @Entity(

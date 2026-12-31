@@ -68,7 +68,12 @@ object AppModule {
     @Singleton
     fun provideDatabase(@ApplicationContext context: Context): AivoDatabase =
         Room.databaseBuilder(context, AivoDatabase::class.java, "aivo.db")
-            .addMigrations(AivoDatabase.MIGRATION_1_2, AivoDatabase.MIGRATION_2_3, AivoDatabase.MIGRATION_3_4)
+            .addMigrations(
+                AivoDatabase.MIGRATION_1_2,
+                AivoDatabase.MIGRATION_2_3,
+                AivoDatabase.MIGRATION_3_4,
+                AivoDatabase.MIGRATION_4_5
+            )
             .fallbackToDestructiveMigration(dropAllTables = true)
             .build()
 

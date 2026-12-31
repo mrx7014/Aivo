@@ -58,6 +58,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -69,9 +70,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -81,13 +85,15 @@ import com.mrx7014.aivo.core.preferences.AppIconVariant
 import com.mrx7014.aivo.domain.model.ChatFolder
 import com.mrx7014.aivo.domain.model.Conversation
 import com.mrx7014.aivo.ui.components.AivoIconPreview
+import com.mrx7014.aivo.ui.components.ChatListModelAvatar
+import com.mrx7014.aivo.ui.components.ChatListModelBadgeResolver
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
+import com.mrx7014.aivo.ui.theme.DarkwebBorder
 import com.mrx7014.aivo.ui.theme.DarkwebCrimson
 import com.mrx7014.aivo.ui.theme.DarkwebCrimsonBright
 import com.mrx7014.aivo.ui.theme.DarkwebSurface
+import com.mrx7014.aivo.ui.theme.DarkwebTextMuted
 import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
-import java.text.DateFormat
-import java.util.Date
 
 private val FOLDER_COLOR_PALETTE = listOf(
     0xFF00A896L,
@@ -381,10 +387,14 @@ fun ChatsScreen(
                             )
                         }
                         items(state.pinned, key = { "pin_${it.id}" }) { conv ->
+                            val resolvedProviderName = conv.lastModelProviderName?.takeIf { it.isNotBlank() }
+                                ?: conv.providerId?.let { state.providerNamesById[it] }
                             ConversationRow(
                                 conversation = conv,
+                                providerName = resolvedProviderName,
                                 folder = conv.folderId?.let { foldersById[it] },
                                 isSelected = conv.id == selectedConversationId,
+                                isUncensored = isUncensored,
                                 onClick = { onOpenConversation(conv.id) },
                                 onTogglePin = { viewModel.togglePin(conv) },
                                 onMoveToFolder = { movingConv = conv },
@@ -406,10 +416,14 @@ fun ChatsScreen(
                             )
                         }
                         items(state.recent, key = { it.id }) { conv ->
+                            val resolvedProviderName = conv.lastModelProviderName?.takeIf { it.isNotBlank() }
+                                ?: conv.providerId?.let { state.providerNamesById[it] }
                             ConversationRow(
                                 conversation = conv,
+                                providerName = resolvedProviderName,
                                 folder = conv.folderId?.let { foldersById[it] },
                                 isSelected = conv.id == selectedConversationId,
+                                isUncensored = isUncensored,
                                 onClick = { onOpenConversation(conv.id) },
                                 onTogglePin = { viewModel.togglePin(conv) },
                                 onMoveToFolder = { movingConv = conv },
@@ -665,8 +679,10 @@ private fun FolderEditorDialog(
 @Composable
 private fun ConversationRow(
     conversation: Conversation,
+    providerName: String?,
     folder: ChatFolder?,
     isSelected: Boolean,
+    isUncensored: Boolean,
     onClick: () -> Unit,
     onTogglePin: () -> Unit,
     onMoveToFolder: () -> Unit,
@@ -676,180 +692,189 @@ private fun ConversationRow(
     onDelete: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
-    val dateLabel = remember(conversation.updatedAt) {
-        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-            .format(Date(conversation.updatedAt))
+    val outerLayoutDirection = LocalLayoutDirection.current
+    val modelDisplayName = remember(conversation.modelId, providerName) {
+        ChatListModelBadgeResolver.resolve(conversation.modelId, providerName).displayName
+    }
+
+    val containerColor = when {
+        isUncensored && isSelected -> DarkwebBlood.copy(alpha = 0.72f)
+        isUncensored -> DarkwebSurface.copy(alpha = 0.88f)
+        isSelected -> MaterialTheme.colorScheme.secondaryContainer
+        else -> MaterialTheme.colorScheme.surfaceContainerLow
+    }
+    val cardBorder = if (isUncensored) {
+        BorderStroke(1.dp, if (isSelected) DarkwebCrimson else DarkwebBorder)
+    } else {
+        null
     }
 
     Card(
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.secondaryContainer
-            } else {
-                MaterialTheme.colorScheme.surfaceContainerLow
-            }
-        ),
+        shape = RoundedCornerShape(if (isUncensored) 10.dp else 20.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor),
+        border = cardBorder,
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick)
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+        // Keep the 40dp circular model logo pinned to the physical left in both LTR and RTL,
+        // while restoring the active LayoutDirection inside the text column so Arabic renders
+        // and aligns naturally.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (conversation.isPinned) {
-                        Icon(
-                            imageVector = Icons.Rounded.PushPin,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Text(
-                        text = conversation.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (folder != null) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = Color(folder.colorHex.toInt()).copy(alpha = 0.18f)
+                ChatListModelAvatar(
+                    modelId = conversation.modelId,
+                    providerName = providerName,
+                    isUncensored = isUncensored,
+                    size = 40.dp
+                )
+
+                CompositionLocalProvider(LocalLayoutDirection provides outerLayoutDirection) {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.Start,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(6.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(folder.colorHex.toInt()))
-                                )
-                                Text(
-                                    text = folder.name,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
+                            if (conversation.isPinned) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PushPin,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(14.dp),
+                                    tint = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.primary
                                 )
                             }
+                            Text(
+                                text = conversation.title,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    textDirection = TextDirection.Content
+                                ),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f, fill = false)
+                            )
+                            if (folder != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color(folder.colorHex.toInt()).copy(alpha = 0.18f)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(folder.colorHex.toInt()))
+                                        )
+                                        Text(
+                                            text = folder.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (modelDisplayName.isNotBlank()) {
+                            Text(
+                                text = modelDisplayName,
+                                style = MaterialTheme.typography.bodySmall.copy(
+                                    textDirection = TextDirection.Content
+                                ),
+                                color = if (isUncensored) DarkwebTextMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
                     }
                 }
-                val cleanPreview = remember(conversation.lastMessagePreview) {
-                    com.mrx7014.aivo.core.markdown.MarkdownPlainText.toPlainPreview(conversation.lastMessagePreview, maxLen = 140)
-                }
-                if (cleanPreview.isNotBlank()) {
-                    Text(
-                        text = cleanPreview,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            textDirection = androidx.compose.ui.text.style.TextDirection.Content
-                        ),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = dateLabel,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (!conversation.modelId.isNullOrBlank()) {
-                        Text(
-                            text = "· ${conversation.modelId}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Icon(
+                            imageVector = Icons.Rounded.MoreVert,
+                            contentDescription = stringResource(R.string.action_more_options)
                         )
                     }
-                }
-            }
-
-            Box {
-                IconButton(onClick = { menuExpanded = true }) {
-                    Icon(
-                        imageVector = Icons.Rounded.MoreVert,
-                        contentDescription = stringResource(R.string.action_more_options)
-                    )
-                }
-                DropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false }
-                ) {
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(
-                                    if (conversation.isPinned) R.string.chats_unpin
-                                    else R.string.chats_pin
-                                )
+                    CompositionLocalProvider(LocalLayoutDirection provides outerLayoutDirection) {
+                        DropdownMenu(
+                            expanded = menuExpanded,
+                            onDismissRequest = { menuExpanded = false }
+                        ) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        stringResource(
+                                            if (conversation.isPinned) R.string.chats_unpin
+                                            else R.string.chats_pin
+                                        )
+                                    )
+                                },
+                                leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onTogglePin()
+                                }
                             )
-                        },
-                        leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onTogglePin()
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.folder_move_action)) },
+                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onMoveToFolder()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chats_rename)) },
+                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onRename()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chats_export_md)) },
+                                leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onExportMd()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.chats_export_json)) },
+                                leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onExportJson()
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.action_delete)) },
+                                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
+                                onClick = {
+                                    menuExpanded = false
+                                    onDelete()
+                                }
+                            )
                         }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.folder_move_action)) },
-                        leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onMoveToFolder()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chats_rename)) },
-                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onRename()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chats_export_md)) },
-                        leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onExportMd()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.chats_export_json)) },
-                        leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onExportJson()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.action_delete)) },
-                        leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onDelete()
-                        }
-                    )
+                    }
                 }
             }
         }

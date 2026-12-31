@@ -29,7 +29,7 @@ import com.mrx7014.aivo.data.local.entity.ProviderEntity
         PersonaEntity::class,
         MemoryEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class AivoDatabase : RoomDatabase() {
@@ -75,6 +75,49 @@ abstract class AivoDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE messages ADD COLUMN searchSourcesJson TEXT NOT NULL DEFAULT '[]'")
                 db.execSQL("ALTER TABLE messages ADD COLUMN isInterrupted INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE conversations ADD COLUMN lastModelProviderName TEXT")
+                db.execSQL(
+                    """
+                    UPDATE conversations
+                    SET modelId = COALESCE(
+                        (
+                            SELECT m.modelId FROM messages m
+                            WHERE m.conversationId = conversations.id
+                              AND m.role = 'ASSISTANT'
+                              AND m.isSelectedBranch = 1
+                              AND m.isError = 0
+                              AND m.modelId IS NOT NULL
+                              AND TRIM(m.modelId) != ''
+                            ORDER BY m.createdAt DESC
+                            LIMIT 1
+                        ),
+                        modelId
+                    ),
+                    lastModelProviderName = COALESCE(
+                        (
+                            SELECT m.providerName FROM messages m
+                            WHERE m.conversationId = conversations.id
+                              AND m.role = 'ASSISTANT'
+                              AND m.isSelectedBranch = 1
+                              AND m.isError = 0
+                              AND m.providerName IS NOT NULL
+                              AND TRIM(m.providerName) != ''
+                            ORDER BY m.createdAt DESC
+                            LIMIT 1
+                        ),
+                        (
+                            SELECT p.name FROM providers p
+                            WHERE p.id = conversations.providerId
+                            LIMIT 1
+                        )
+                    )
+                    """.trimIndent()
+                )
             }
         }
     }

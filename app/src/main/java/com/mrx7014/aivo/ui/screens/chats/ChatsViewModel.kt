@@ -27,6 +27,7 @@ data class ChatsUiState(
     val selectedFolderId: String? = null,
     val pinned: List<Conversation> = emptyList(),
     val recent: List<Conversation> = emptyList(),
+    val providerNamesById: Map<String, String> = emptyMap(),
     val exportedShareText: Pair<String, String>? = null
 )
 
@@ -57,13 +58,23 @@ class ChatsViewModel @Inject constructor(
         chatRepository.observeConversations(query = q, isUncensored = uncensored)
     }
 
-    val uiState: StateFlow<ChatsUiState> = combine(
+    private val providerNamesFlow = providerRepository.observeProviders()
+        .map { providers -> providers.associate { it.id to it.name } }
+
+    private val filterBundleFlow = combine(
         searchQuery,
         foldersFlow,
-        selectedFolderId,
+        selectedFolderId
+    ) { query, folders, activeFolder ->
+        Triple(query, folders, activeFolder)
+    }
+
+    val uiState: StateFlow<ChatsUiState> = combine(
+        filterBundleFlow,
         conversationsFlow,
+        providerNamesFlow,
         pendingExport
-    ) { query, folders, activeFolder, all, export ->
+    ) { (query, folders, activeFolder), all, providerNames, export ->
         val validFolder = activeFolder?.takeIf { id -> folders.any { it.id == id } }
         val filtered = if (validFolder == null) all else all.filter { it.folderId == validFolder }
         ChatsUiState(
@@ -72,6 +83,7 @@ class ChatsViewModel @Inject constructor(
             selectedFolderId = validFolder,
             pinned = filtered.filter { it.isPinned },
             recent = filtered.filter { !it.isPinned },
+            providerNamesById = providerNames,
             exportedShareText = export
         )
     }.stateIn(
@@ -121,13 +133,25 @@ class ChatsViewModel @Inject constructor(
             val settings = preferences.settingsFlow.first()
             val providers = providerRepository.getAllProviders()
             val active = providers.firstOrNull { it.id == settings.activeProviderId } ?: providers.firstOrNull()
+            val selectedModelId = if (settings.uncensoredMode) {
+                settings.activeUncensoredModel.name
+            } else {
+                active?.defaultModel?.takeIf { it.isNotBlank() }
+                    ?: active?.preset?.suggestedDefaultModel?.takeIf { it.isNotBlank() }
+            }
+            val selectedProviderName = if (settings.uncensoredMode) {
+                settings.activeUncensoredModel.name
+            } else {
+                active?.name
+            }
             val conv = chatRepository.createConversation(
                 title = defaultTitle,
                 providerId = if (settings.uncensoredMode) null else active?.id,
-                modelId = if (settings.uncensoredMode) settings.activeUncensoredModel.name else active?.defaultModel?.takeIf { it.isNotBlank() },
+                modelId = selectedModelId,
                 personaId = settings.activePersonaId,
                 folderId = selectedFolderId.value,
-                isUncensored = settings.uncensoredMode
+                isUncensored = settings.uncensoredMode,
+                providerName = selectedProviderName
             )
             onCreated(conv.id)
         }
