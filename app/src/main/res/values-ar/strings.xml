@@ -731,4 +731,92 @@
     <string name="gemini_grounding_retry_webview">إعادة المحاولة عبر بحث DuckDuckGo</string>
     <string name="gemini_grounding_billing_settings_title">بحث Google المدمج (Grounding) لـ Gemini</string>
     <string name="gemini_grounding_billing_settings_body">عند تفعيل البحث مع نموذج متصل مباشرةً بـ Google Gemini API، يستخدم Aivo أداة Grounding with Google Search المدمجة. أما النماذج الأخرى (مثل OpenRouter) فتستخدم بحث DuckDuckGo مع بدائل تلقائية من ويكيبيديا والأخبار بدون كابتشا Google. قد تُحتسب عمليات بحث Gemini على مفتاح API الخاص بك وفق تسعير Google، ولا يتم حفظ روابط البحث أو اقتراحات بحث Google على الجهاز، وتُحفظ نصوص الردود المدعومة بالبحث في سجل المحادثة لمدة أقصاها سنتان فقط.</string>
+
+    <!-- Placeholders extracted from chat & chats dialogs -->
+    <string name="folder_name_placeholder">عمل / برمجة / دراسة</string>
+    <string name="slash_templates_cmd_placeholder">/email</string>
+    <string name="slash_templates_name_placeholder">تحسين البريد الإلكتروني</string>
+    <string name="slash_templates_prompt_placeholder">أعد صياغة البريد الإلكتروني التالي بأسلوب احترافي:\n\n</string>
+
+    <!-- Phase 2: Quick model picker bottom sheet -->
+    <string name="model_picker_title">اختر النموذج</string>
+    <string name="model_picker_this_chat_only">يُطبّق على هذه المحادثة فقط</string>
+    <string name="model_picker_search_hint">ابحث عن نموذج أو مزوّد…</string>
+    <string name="model_picker_section_favorites">المفضلة</string>
+    <string name="model_picker_section_recent">الأحدث</string>
+    <string name="model_picker_empty_search">لا توجد نماذج مطابقة</string>
+    <string name="model_picker_use_custom">استخدام \"%1$s\" عبر %2$s</string>
+    <string name="model_picker_default_badge">الافتراضي</string>
+    <string name="model_picker_favorite_add">إضافة إلى المفضلة</string>
+    <string name="model_picker_favorite_remove">إزالة من المفضلة</string>
+
+    <!-- Phase 4A: App Shortcuts & Home Screen Widget -->
+    <string name="shortcut_new_chat_short">محادثة جديدة</string>
+    <string name="shortcut_new_chat_long">بدء محادثة جديدة</string>
+    <string name="shortcut_voice_chat_short">محادثة صوتية</string>
+    <string name="shortcut_voice_chat_long">بدء محادثة صوتية بدون لمس</string>
+    <string name="shortcut_private_chat_short">محادثة خاصة</string>
+    <string name="shortcut_private_chat_long">بدء محادثة خاصة</string>
+    <string name="widget_quick_actions_label">اختصارات Aivo السريعة</string>
+    <string name="widget_quick_actions_desc">ابدأ محادثة جديدة أو صوتية أو خاصة مباشرةً من الشاشة الرئيسية بدون عرض أي محتوى محادثات.</string>
+
+    <!-- Phase 4B: Hands-Free Voice Conversation -->
+    <string name="voice_mode_title">محادثة صوتية</string>
+    <string name="voice_mode_open_desc">فتح المحادثة الصوتية بدون لمس</string>
+    <string name="voice_mode_state_listening">أستمع إليك…</string>
+    <string name="voice_mode_state_processing">جارٍ الفهم…</string>
+    <string name="voice_mode_state_thinking">جارٍ التفكير…</string>
+    <string name="voice_mode_state_speaking">يتحدث…</string>
+    <string name="voice_mode_state_paused">متوقف مؤقتاً</string>
+    <string name="voice_mode_state_muted">الميكروفون مكتوم</string>
+    <string name="voice_mode_state_error">تعذر المتابعة</string>
+    <string name="voice_mode_hint_tap_interrupt">اضغط على الدائرة في أي وقت لمقاطعة الرد والتحدث</string>
+    <string name="voice_mode_hint_listening">تحدث بحرية بالعربية أو الإنجليزية — يُرسل تلقائياً</string>
+    <string name="voice_mode_hint_silence_paused">تم الإيقاف المؤقت بعد صمت طويل. اضغط متابعة للاستمرار.</string>
+    <string name="voice_mode_hint_call_paused">تم الإيقاف المؤقت بسبب مكالمة هاتفية أو تطبيق صوتي آخر.</string>
+    <string name="voice_mode_hint_no_provider">أضف مزوّد خدمة من الإعدادات أولاً لبدء المحادثة الصوتية.</string>
+    <string name="voice_mode_action_mute">كتم</string>
+    <string name="voice_mode_action_unmute">إلغاء الكتم</string>
+    <string name="voice_mode_action_resume">متابعة</string>
+    <string name="voice_mode_action_interrupt">مقاطعة</string>
+    <string name="voice_mode_action_end">إنهاء</string>
+    <string name="voice_mode_saved_note">تُحفظ كمحادثة عادية · %1$d رسائل</string>
+
+    <!-- Phase 4C: Usage Counter & Rate Limits -->
+    <string name="settings_usage_title">الاستخدام والحدود</string>
+    <string name="settings_usage_subtitle">الطلبات وتوكنات الإدخال والإخراج والحدود اليومية</string>
+    <string name="usage_range_today">اليوم</string>
+    <string name="usage_range_7d">٧ أيام</string>
+    <string name="usage_range_30d">٣٠ يوماً</string>
+    <string name="usage_total_requests">الطلبات</string>
+    <string name="usage_input_tokens">توكنات الإدخال</string>
+    <string name="usage_output_tokens">توكنات الإخراج</string>
+    <string name="usage_api_reported_badge">من الـ API</string>
+    <string name="usage_estimated_badge">تقديري</string>
+    <string name="usage_mixed_badge">يشمل تقديرات</string>
+    <string name="usage_local_privacy_note">يُحفظ محلياً فقط ويُدرج في النسخ الاحتياطي المشفّر. المحادثات الخاصة تُحسب في الإجماليات بدون حفظ أي محتوى.</string>
+    <string name="usage_empty_title">لا يوجد استخدام مسجّل بعد</string>
+    <string name="usage_empty_subtitle">أرسل رسالة لبدء تتبع الطلبات والتوكنات لكل مزوّد ونموذج.</string>
+    <string name="usage_by_provider_model">حسب المزوّد والنموذج</string>
+    <string name="usage_provider_limits_section">حدود المزوّدين</string>
+    <string name="usage_set_daily_limit">تعيين حد يومي</string>
+    <string name="usage_edit_daily_limit">تعديل الحد اليومي</string>
+    <string name="usage_limit_dialog_title">الحد اليومي لـ %1$s</string>
+    <string name="usage_limit_dialog_subtitle">حدود الباقات المجانية تختلف وتتغير باستمرار. اترك الحقل فارغاً لإزالة الحد المخصص؛ ولرؤوس حدود المعدل من الـ API الأولوية عند توفرها.</string>
+    <string name="usage_limit_requests_label">حد الطلبات اليومي (اختياري)</string>
+    <string name="usage_limit_tokens_label">حد إجمالي التوكنات اليومي (اختياري)</string>
+    <string name="usage_limit_source_header">من رؤوس الـ API</string>
+    <string name="usage_limit_source_custom">حد يومي مخصص</string>
+    <string name="usage_limit_not_set">لا يوجد حد محدد — اضغط للتعيين</string>
+    <string name="usage_limit_progress_requests">%1$d / %2$d طلب (%3$d%%)</string>
+    <string name="usage_limit_progress_tokens">%1$s / %2$s توكن (%3$d%%)</string>
+    <string name="usage_limit_warning_banner">وصل %1$s إلى %2$d%% من الحد المعروف (%3$s).</string>
+    <string name="usage_limit_reached_banner">وصل %1$s إلى الحد الأقصى المعروف (%2$s). انتظر إعادة التعيين أو بدّل النموذج.</string>
+    <string name="usage_limit_reset_hint">إعادة التعيين: %1$s</string>
+    <string name="usage_reset_btn">إعادة ضبط الاستخدام</string>
+    <string name="usage_reset_title">إعادة ضبط عدادات الاستخدام؟</string>
+    <string name="usage_reset_body">سيتم مسح جميع إجماليات الطلبات والتوكنات المسجّلة محلياً، مع الإبقاء على حدودك المخصصة للمزوّدين.</string>
+    <string name="usage_reset_done">تمت إعادة ضبط عدادات الاستخدام</string>
+    <string name="usage_tokens_pair">إدخال %1$s · إخراج %2$s</string>
+    <string name="usage_requests_count">%1$d طلب</string>
 </resources>

@@ -16,6 +16,7 @@ import com.mrx7014.aivo.core.preferences.AppColorPalette
 import com.mrx7014.aivo.core.preferences.ThemeMode
 
 val LocalUncensoredMode = staticCompositionLocalOf { false }
+val LocalAmoledMode = staticCompositionLocalOf { false }
 
 @Composable
 fun AivoTheme(
@@ -33,6 +34,7 @@ fun AivoTheme(
         ThemeMode.LIGHT -> false
         ThemeMode.DARK, ThemeMode.AMOLED -> true
     }
+    val isAmoled = !uncensoredMode && themeMode == ThemeMode.AMOLED
 
     val context = LocalContext.current
     val baseScheme = when {
@@ -43,7 +45,7 @@ fun AivoTheme(
         else -> aivoColorSchemeFor(colorPalette, useDark)
     }
 
-    val colorScheme = if (!uncensoredMode && themeMode == ThemeMode.AMOLED) {
+    val colorScheme = if (isAmoled) {
         baseScheme.toAmoled()
     } else {
         baseScheme
@@ -57,6 +59,7 @@ fun AivoTheme(
 
     CompositionLocalProvider(
         LocalUncensoredMode provides uncensoredMode,
+        LocalAmoledMode provides isAmoled,
         LocalDensity provides customDensity
     ) {
         MaterialTheme(

@@ -33,6 +33,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
+import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
@@ -126,6 +127,7 @@ import kotlin.math.roundToInt
 
 private enum class SettingsSubScreen {
     PROVIDERS,
+    USAGE,
     APPEARANCE,
     VOICE,
     MEMORY_PRIVACY,
@@ -150,9 +152,9 @@ fun SettingsScreen(
 
     var currentSubScreen by rememberSaveable { mutableStateOf<SettingsSubScreen?>(null) }
 
-    // If entering Aivo Dark while inside Providers sub-screen, return cleanly to Settings home
+    // If entering Aivo Dark while inside Providers or Usage sub-screen, return cleanly to Settings home
     LaunchedEffect(isUncensored) {
-        if (isUncensored && currentSubScreen == SettingsSubScreen.PROVIDERS) {
+        if (isUncensored && (currentSubScreen == SettingsSubScreen.PROVIDERS || currentSubScreen == SettingsSubScreen.USAGE)) {
             currentSubScreen = null
         }
     }
@@ -208,6 +210,7 @@ fun SettingsScreen(
 
     val subScreenTitle = when (currentSubScreen) {
         SettingsSubScreen.PROVIDERS -> stringResource(R.string.settings_cat_providers)
+        SettingsSubScreen.USAGE -> stringResource(R.string.settings_usage_title)
         SettingsSubScreen.APPEARANCE -> stringResource(R.string.settings_cat_appearance)
         SettingsSubScreen.VOICE -> stringResource(R.string.settings_cat_voice)
         SettingsSubScreen.MEMORY_PRIVACY -> stringResource(R.string.settings_cat_memory_privacy)
@@ -304,6 +307,20 @@ fun SettingsScreen(
                 onSetActive = viewModel::setActiveProvider,
                 onTestProvider = viewModel::checkProviderHealth,
                 onDeleteProvider = viewModel::deleteProvider
+            )
+
+            SettingsSubScreen.USAGE -> UsageSubScreen(
+                summary = state.usageSummary,
+                selectedRange = state.usageRange,
+                providers = state.providers,
+                innerPadding = innerPadding,
+                contentPadding = listContentPadding,
+                onSelectRange = viewModel::selectUsageRange,
+                onSaveDailyLimit = viewModel::setProviderDailyLimits,
+                onResetUsage = {
+                    viewModel.resetUsageCounters()
+                    Toast.makeText(context, resources.getString(R.string.usage_reset_done), Toast.LENGTH_SHORT).show()
+                }
             )
 
             SettingsSubScreen.APPEARANCE -> AppearanceSubScreen(
@@ -546,6 +563,15 @@ private fun SettingsHomeList(
                     subtitle = providersSubtitle,
                     isUncensored = false,
                     onClick = { onOpenSubScreen(SettingsSubScreen.PROVIDERS) }
+                )
+            }
+            item {
+                SettingsCategoryRow(
+                    icon = Icons.Rounded.BarChart,
+                    title = stringResource(R.string.settings_usage_title),
+                    subtitle = stringResource(R.string.settings_usage_subtitle),
+                    isUncensored = false,
+                    onClick = { onOpenSubScreen(SettingsSubScreen.USAGE) }
                 )
             }
         }

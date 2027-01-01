@@ -6,6 +6,9 @@ package com.mrx7014.aivo.core.markdown
  */
 object MarkdownPlainText {
 
+    private val BLOCK_DOLLAR_MATH_REGEX = Regex("\\$\\$([\\s\\S]+?)\\$\\$")
+    private val BLOCK_BRACKET_MATH_REGEX = Regex("\\\\\\[([\\s\\S]+?)\\\\\\]")
+    private val INLINE_PAREN_MATH_REGEX = Regex("\\\\\\((.+?)\\\\\\)")
     private val FENCED_CODE_REGEX = Regex("```[^\\n]*\\n?([\\s\\S]*?)```")
     private val IMAGE_REGEX = Regex("!\\[([^\\]]*)]\\([^)]+\\)")
     private val LINK_REGEX = Regex("\\[([^\\]]+)]\\([^)]+\\)")
@@ -28,6 +31,15 @@ object MarkdownPlainText {
             .replace(FENCED_CODE_REGEX) { match ->
                 val inner = match.groupValues.getOrNull(1).orEmpty().trim()
                 if (inner.isBlank()) " " else " ${inner.lineSequence().firstOrNull().orEmpty().trim()} "
+            }
+            .replace(BLOCK_DOLLAR_MATH_REGEX) { match ->
+                " ${LatexMathParser.toPlainText(match.groupValues[1])} "
+            }
+            .replace(BLOCK_BRACKET_MATH_REGEX) { match ->
+                " ${LatexMathParser.toPlainText(match.groupValues[1])} "
+            }
+            .replace(INLINE_PAREN_MATH_REGEX) { match ->
+                LatexMathParser.toPlainText(match.groupValues[1])
             }
             .replace(IMAGE_REGEX) { match ->
                 val alt = match.groupValues.getOrNull(1).orEmpty().trim()
@@ -77,6 +89,7 @@ object MarkdownPlainText {
                 is InlineSpan.BoldItalic -> append(s.text)
                 is InlineSpan.Strikethrough -> append(s.text)
                 is InlineSpan.Code -> append(s.code)
+                is InlineSpan.Math -> append(LatexMathParser.toPlainText(s.latex))
                 is InlineSpan.Link -> append(s.label)
             }
         }

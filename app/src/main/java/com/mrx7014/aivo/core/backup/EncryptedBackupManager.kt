@@ -8,12 +8,15 @@ import com.mrx7014.aivo.data.local.dao.FolderDao
 import com.mrx7014.aivo.data.local.dao.MemoryDao
 import com.mrx7014.aivo.data.local.dao.MessageDao
 import com.mrx7014.aivo.data.local.dao.SpaceDao
+import com.mrx7014.aivo.data.local.dao.UsageDao
 import com.mrx7014.aivo.data.local.entity.ArenaVoteEntity
 import com.mrx7014.aivo.data.local.entity.ConversationEntity
 import com.mrx7014.aivo.data.local.entity.FolderEntity
 import com.mrx7014.aivo.data.local.entity.MemoryEntity
 import com.mrx7014.aivo.data.local.entity.MessageEntity
 import com.mrx7014.aivo.data.local.entity.SpaceEntity
+import com.mrx7014.aivo.data.local.entity.UsageLimitEntity
+import com.mrx7014.aivo.data.local.entity.UsageRecordEntity
 import com.mrx7014.aivo.data.remote.GeminiGroundingSessionCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -139,8 +142,32 @@ data class BackupMemoryDto(
 )
 
 @Serializable
+data class BackupUsageRecordDto(
+    val dateKey: String,
+    val providerId: String,
+    val modelId: String,
+    val providerName: String,
+    val requestCount: Int = 0,
+    val reportedRequestCount: Int = 0,
+    val estimatedRequestCount: Int = 0,
+    val inputTokens: Long = 0L,
+    val outputTokens: Long = 0L,
+    val estimatedInputTokens: Long = 0L,
+    val estimatedOutputTokens: Long = 0L,
+    val updatedAt: Long = 0L
+)
+
+@Serializable
+data class BackupUsageLimitDto(
+    val providerId: String,
+    val providerName: String,
+    val userDailyRequestLimit: Int? = null,
+    val userDailyTokenLimit: Long? = null
+)
+
+@Serializable
 data class AivoBackupPayload(
-    val formatVersion: Int = 4,
+    val formatVersion: Int = 5,
     val exportedAt: Long = System.currentTimeMillis(),
     val folders: List<BackupFolderDto> = emptyList(),
     val spaces: List<BackupSpaceDto> = emptyList(),
@@ -148,7 +175,9 @@ data class AivoBackupPayload(
     val conversations: List<BackupConversationDto> = emptyList(),
     val messages: List<BackupMessageDto> = emptyList(),
     val memories: List<BackupMemoryDto> = emptyList(),
-    val customPromptTemplates: List<PromptTemplate> = emptyList()
+    val customPromptTemplates: List<PromptTemplate> = emptyList(),
+    val usageRecords: List<BackupUsageRecordDto> = emptyList(),
+    val usageLimits: List<BackupUsageLimitDto> = emptyList()
 )
 
 data class BackupImportSummary(
@@ -158,7 +187,8 @@ data class BackupImportSummary(
     val memoriesCount: Int,
     val templatesCount: Int,
     val spacesCount: Int = 0,
-    val arenaVotesCount: Int = 0
+    val arenaVotesCount: Int = 0,
+    val usageRecordsCount: Int = 0
 )
 
 /**
@@ -240,6 +270,7 @@ class EncryptedBackupManager @Inject constructor(
     private val memoryDao: MemoryDao,
     private val spaceDao: SpaceDao,
     private val arenaVoteDao: ArenaVoteDao,
+    private val usageDao: UsageDao,
     private val preferences: AppPreferences,
     private val json: Json
 ) {
@@ -352,6 +383,30 @@ class EncryptedBackupManager @Inject constructor(
                 BackupMemoryDto(it.id, it.content, it.category, it.isEnabled, it.createdAt, it.updatedAt)
             }
             val customTemplates = settings.promptTemplates.filterNot { it.isBuiltIn }
+            val usageRecords = usageDao.getAllRecords().map { u ->
+                BackupUsageRecordDto(
+                    dateKey = u.dateKey,
+                    providerId = u.providerId,
+                    modelId = u.modelId,
+                    providerName = u.providerName,
+                    requestCount = u.requestCount,
+                    reportedRequestCount = u.reportedRequestCount,
+                    estimatedRequestCount = u.estimatedRequestCount,
+                    inputTokens = u.inputTokens,
+                    outputTokens = u.outputTokens,
+                    estimatedInputTokens = u.estimatedInputTokens,
+                    estimatedOutputTokens = u.estimatedOutputTokens,
+                    updatedAt = u.updatedAt
+                )
+            }
+            val usageLimits = usageDao.getAllLimits().map { l ->
+                BackupUsageLimitDto(
+                    providerId = l.providerId,
+                    providerName = l.providerName,
+                    userDailyRequestLimit = l.userDailyRequestLimit,
+                    userDailyTokenLimit = l.userDailyTokenLimit
+                )
+            }
             val payload = AivoBackupPayload(
                 folders = folders,
                 spaces = spaces,
@@ -359,7 +414,9 @@ class EncryptedBackupManager @Inject constructor(
                 conversations = conversations,
                 messages = messages,
                 memories = memories,
-                customPromptTemplates = customTemplates
+                customPromptTemplates = customTemplates,
+                usageRecords = usageRecords,
+                usageLimits = usageLimits
             )
             val serialized = json.encodeToString(payload)
             BackupCrypto.encrypt(serialized, passphrase)
@@ -512,6 +569,36 @@ class EncryptedBackupManager @Inject constructor(
             payload.customPromptTemplates.forEach { tpl ->
                 preferences.addPromptTemplate(tpl.command, tpl.title, tpl.promptText)
             }
+            if (payload.usageRecords.isNotEmpty()) {
+                usageDao.upsertRecords(
+                    payload.usageRecords.map { u ->
+                        UsageRecordEntity(
+                            dateKey = u.dateKey,
+                            providerId = u.providerId,
+                            modelId = u.modelId,
+                            providerName = u.providerName,
+                            requestCount = u.requestCount,
+                            reportedRequestCount = u.reportedRequestCount,
+                            estimatedRequestCount = u.estimatedRequestCount,
+                            inputTokens = u.inputTokens,
+                            outputTokens = u.outputTokens,
+                            estimatedInputTokens = u.estimatedInputTokens,
+                            estimatedOutputTokens = u.estimatedOutputTokens,
+                            updatedAt = u.updatedAt
+                        )
+                    }
+                )
+            }
+            payload.usageLimits.forEach { l ->
+                val existing = usageDao.getLimit(l.providerId)
+                usageDao.upsertLimit(
+                    (existing ?: UsageLimitEntity(providerId = l.providerId, providerName = l.providerName)).copy(
+                        providerName = l.providerName,
+                        userDailyRequestLimit = l.userDailyRequestLimit ?: existing?.userDailyRequestLimit,
+                        userDailyTokenLimit = l.userDailyTokenLimit ?: existing?.userDailyTokenLimit
+                    )
+                )
+            }
 
             BackupImportSummary(
                 foldersCount = payload.folders.size,
@@ -520,7 +607,8 @@ class EncryptedBackupManager @Inject constructor(
                 memoriesCount = payload.memories.size,
                 templatesCount = payload.customPromptTemplates.size,
                 spacesCount = payload.spaces.size,
-                arenaVotesCount = payload.arenaVotes.size
+                arenaVotesCount = payload.arenaVotes.size,
+                usageRecordsCount = payload.usageRecords.size
             )
         }
     }

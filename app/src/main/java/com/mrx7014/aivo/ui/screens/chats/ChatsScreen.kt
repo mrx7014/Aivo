@@ -648,7 +648,7 @@ private fun FolderEditorDialog(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.folder_name_label)) },
-                    placeholder = { Text("Work / Coding / Study") },
+                    placeholder = { Text(stringResource(R.string.folder_name_placeholder)) },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

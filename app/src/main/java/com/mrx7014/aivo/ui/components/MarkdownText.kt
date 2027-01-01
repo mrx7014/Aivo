@@ -31,12 +31,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalUriHandler
@@ -52,17 +54,24 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.markdown.CodeHighlightPalette
+import com.mrx7014.aivo.core.markdown.CodeSyntaxHighlighter
 import com.mrx7014.aivo.core.markdown.InlineSpan
 import com.mrx7014.aivo.core.markdown.MarkdownBlock
 import com.mrx7014.aivo.core.markdown.MarkdownParser
 import com.mrx7014.aivo.core.markdown.MarkdownPlainText
+import com.mrx7014.aivo.ui.theme.LocalAmoledMode
+import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 @Composable
 private fun rememberSpansDirection(spans: List<InlineSpan>): LayoutDirection {
@@ -131,6 +140,14 @@ fun MarkdownText(
                         CodeBlockCard(
                             language = block.language,
                             code = block.code
+                        )
+                    }
+
+                    is MarkdownBlock.MathBlock -> {
+                        MathFormulaBlock(
+                            latex = block.latex,
+                            rawFallback = block.rawFallback,
+                            textColor = textColor
                         )
                     }
 
@@ -296,6 +313,15 @@ private fun InlineMarkdownText(
                     ) {
                         append(" ${span.code} ")
                     }
+                    is InlineSpan.Math -> {
+                        appendInlineLatexMath(
+                            latex = span.latex,
+                            rawFallback = span.rawFallback,
+                            baseFontSize = style.fontSize,
+                            mathColor = style.color,
+                            operatorColor = primary
+                        )
+                    }
                     is InlineSpan.Link -> {
                         val safeUrl = span.url.trim()
                         if (safeUrl.startsWith("http://") || safeUrl.startsWith("https://")) {
@@ -341,6 +367,42 @@ private fun CodeBlockCard(
     var showPreview by remember { mutableStateOf(false) }
     val canPreview = remember(language, code) { isPreviewableCodeBlock(language, code) }
 
+    val isUncensored = LocalUncensoredMode.current
+    val isAmoled = LocalAmoledMode.current
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val palette = remember(isDark, isAmoled, isUncensored) {
+        CodeHighlightPalette.forTheme(
+            isDark = isDark,
+            isAmoled = isAmoled,
+            isUncensored = isUncensored
+        )
+    }
+
+    // Check LRU cache synchronously so completed blocks never flicker or re-tokenize during streaming;
+    // uncached (e.g. actively streaming) blocks are highlighted off the main thread on Dispatchers.Default.
+    val cachedHighlighted = remember(code, language, palette) {
+        CodeSyntaxHighlighter.getCached(code, language, palette)
+    }
+    val highlightedText by produceState(
+        initialValue = cachedHighlighted ?: AnnotatedString(code),
+        key1 = code,
+        key2 = language,
+        key3 = palette
+    ) {
+        val hit = CodeSyntaxHighlighter.getCached(code, language, palette)
+        if (hit != null) {
+            value = hit
+        } else {
+            value = withContext(Dispatchers.Default) {
+                CodeSyntaxHighlighter.highlight(code, language, palette)
+            }
+        }
+    }
+
+    val languageLabel = remember(language) {
+        if (language.isBlank()) "" else CodeSyntaxHighlighter.displayLabel(language)
+    }
+
     LaunchedEffect(copied) {
         if (copied) {
             delay(1800)
@@ -356,35 +418,42 @@ private fun CodeBlockCard(
         )
     }
 
+    val cornerShape = RoundedCornerShape(if (isUncensored) 10.dp else 16.dp)
+
     // Code blocks always render LTR even inside Arabic RTL chat messages
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            tonalElevation = 2.dp
+            shape = cornerShape,
+            color = palette.background
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .border(
                         width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        shape = RoundedCornerShape(16.dp)
+                        color = palette.border,
+                        shape = cornerShape
                     )
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .background(palette.headerBackground)
                         .padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = language.ifBlank { stringResource(R.string.chat_code_language_default) },
-                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = languageLabel.ifBlank { stringResource(R.string.chat_code_language_default) },
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = palette.comment,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if (canPreview) {
@@ -427,13 +496,13 @@ private fun CodeBlockCard(
                         .padding(12.dp)
                 ) {
                     Text(
-                        text = code,
+                        text = highlightedText,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 13.sp,
                             lineHeight = 20.sp
                         ),
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = palette.plain
                     )
                 }
             }

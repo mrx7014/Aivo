@@ -43,7 +43,11 @@ data class ModelsFetchResult(
 )
 
 sealed interface ChatStreamEvent {
-    data class Connected(val httpStatus: Int, val ttfbMs: Long) : ChatStreamEvent
+    data class Connected(
+        val httpStatus: Int,
+        val ttfbMs: Long,
+        val rateLimit: RateLimitHeaderSnapshot? = null
+    ) : ChatStreamEvent
     data class QueueStatus(val state: String, val position: Int? = null) : ChatStreamEvent
     data class ContentDelta(val text: String) : ChatStreamEvent
     data class ReasoningDelta(val text: String) : ChatStreamEvent
@@ -58,7 +62,8 @@ sealed interface ChatStreamEvent {
         val httpStatus: Int?,
         val message: String,
         val isRetryable: Boolean,
-        val latencyMs: Long
+        val latencyMs: Long,
+        val rateLimit: RateLimitHeaderSnapshot? = null
     ) : ChatStreamEvent
 }
 
@@ -551,6 +556,7 @@ class OpenAiCompatibleClient @Inject constructor(
             override fun onResponse(call: Call, response: Response) {
                 response.use { resp ->
                     val ttfbMs = (System.nanoTime() - startNs) / 1_000_000L
+                    val rateLimit = RateLimitHeaderParser.parse(resp.headers)
                     if (!resp.isSuccessful) {
                         val errBody = runCatching { resp.body.string() }.getOrDefault("")
                         val safeMsg = SecretRedactor.redact(
@@ -563,14 +569,15 @@ class OpenAiCompatibleClient @Inject constructor(
                                 httpStatus = resp.code,
                                 message = safeMsg,
                                 isRetryable = retryable,
-                                latencyMs = ttfbMs
+                                latencyMs = ttfbMs,
+                                rateLimit = rateLimit
                             )
                         )
                         close()
                         return
                     }
 
-                    trySend(ChatStreamEvent.Connected(resp.code, ttfbMs))
+                    trySend(ChatStreamEvent.Connected(resp.code, ttfbMs, rateLimit))
                     val body = resp.body
 
                     val contentType = resp.header("Content-Type").orEmpty()

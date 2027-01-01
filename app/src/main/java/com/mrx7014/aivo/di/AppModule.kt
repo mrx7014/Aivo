@@ -17,6 +17,7 @@ import com.mrx7014.aivo.data.local.dao.MessageDao
 import com.mrx7014.aivo.data.local.dao.PersonaDao
 import com.mrx7014.aivo.data.local.dao.ProviderDao
 import com.mrx7014.aivo.data.local.dao.SpaceDao
+import com.mrx7014.aivo.data.local.dao.UsageDao
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -77,7 +78,8 @@ object AppModule {
                 AivoDatabase.MIGRATION_4_5,
                 AivoDatabase.MIGRATION_5_6,
                 AivoDatabase.MIGRATION_6_7,
-                AivoDatabase.MIGRATION_7_8
+                AivoDatabase.MIGRATION_7_8,
+                AivoDatabase.MIGRATION_8_9
             )
             .build()
 
@@ -107,4 +109,7 @@ object AppModule {
 
     @Provides
     fun provideArenaVoteDao(db: AivoDatabase): ArenaVoteDao = db.arenaVoteDao()
+
+    @Provides
+    fun provideUsageDao(db: AivoDatabase): UsageDao = db.usageDao()
 }

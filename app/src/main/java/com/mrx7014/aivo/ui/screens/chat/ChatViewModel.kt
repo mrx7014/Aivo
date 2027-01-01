@@ -1,5 +1,9 @@
 package com.mrx7014.aivo.ui.screens.chat
 
+import com.mrx7014.aivo.data.remote.UsageLimitEvaluation
+import com.mrx7014.aivo.data.remote.UsageLimitSeverity
+import com.mrx7014.aivo.data.repository.UsageRepository
+
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -8,18 +12,22 @@ import com.mrx7014.aivo.core.chat.ChatTitleGenerator
 import com.mrx7014.aivo.core.preferences.AppPreferences
 import com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
 import com.mrx7014.aivo.core.preferences.PromptTemplate
+import com.mrx7014.aivo.core.preferences.RecentModelEntry
 import com.mrx7014.aivo.core.preferences.UserSettings
+import com.mrx7014.aivo.data.VerifiedFreeModels
 import com.mrx7014.aivo.data.remote.EndpointTestResult
 import com.mrx7014.aivo.data.remote.EndpointTester
 import com.mrx7014.aivo.data.remote.GeminiNativeClient
 import com.mrx7014.aivo.data.repository.ActivityLogStore
 import com.mrx7014.aivo.data.repository.ChatRepository
 import com.mrx7014.aivo.data.repository.MemoryRepository
+import com.mrx7014.aivo.data.repository.ModelMapper
 import com.mrx7014.aivo.data.repository.ModelRepository
 import com.mrx7014.aivo.data.repository.PersonaRepository
 import com.mrx7014.aivo.data.repository.ProviderRepository
 import com.mrx7014.aivo.data.repository.SpaceRepository
 import com.mrx7014.aivo.domain.model.ActivityEvent
+import com.mrx7014.aivo.domain.model.AiModel
 import com.mrx7014.aivo.domain.model.ChatMessage
 import com.mrx7014.aivo.domain.model.Conversation
 import com.mrx7014.aivo.domain.model.MessageAttachment
@@ -36,6 +44,7 @@ import com.mrx7014.aivo.service.GenerationManager
 import com.mrx7014.aivo.service.SpaceRuntimeFeedback
 import com.mrx7014.aivo.tools.TermuxLaunchResult
 import com.mrx7014.aivo.tools.TermuxRunner
+import com.mrx7014.aivo.ui.components.FriendlyModelName
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -71,6 +80,9 @@ data class ChatUiState(
     val promptTemplates: List<PromptTemplate> = emptyList(),
     val providers: List<ProviderConfig> = emptyList(),
     val openAiSpaces: List<SpaceConfig> = emptyList(),
+    val favoriteModels: List<AiModel> = emptyList(),
+    val recentModels: List<RecentModelEntry> = emptyList(),
+    val liveModelsByProviderId: Map<String, List<AiModel>> = emptyMap(),
     val activeSpace: SpaceConfig? = null,
     val spaceFeedback: SpaceRuntimeFeedback? = null,
     val isDirectGeminiActive: Boolean = false,
@@ -96,7 +108,8 @@ data class ChatUiState(
     val isStreaming: Boolean = false,
     val notice: ChatNotice? = null,
     val customNoticeText: String? = null,
-    val autoSpeakCandidate: ChatMessage? = null
+    val autoSpeakCandidate: ChatMessage? = null,
+    val activeProviderLimitWarning: UsageLimitEvaluation? = null
 )
 
 private data class ChatConfigBundle(
@@ -104,7 +117,10 @@ private data class ChatConfigBundle(
     val personas: List<Persona>,
     val settings: UserSettings,
     val allSpaces: List<SpaceConfig>,
-    val openAiSpaces: List<SpaceConfig>
+    val openAiSpaces: List<SpaceConfig>,
+    val favoriteModels: List<AiModel> = emptyList(),
+    val liveModelsByProviderId: Map<String, List<AiModel>> = emptyMap(),
+    val providerLimitEvaluations: Map<String, UsageLimitEvaluation> = emptyMap()
 )
 
 private data class ChatEphemeralState(
@@ -121,7 +137,8 @@ private data class GenerationSessionBundle(
     val activeStates: Map<String, ActiveGenerationState>,
     val spaceFeedbackByConv: Map<String, SpaceRuntimeFeedback>,
     val geminiGroundingFailures: Map<String, GeminiGroundingFailure>,
-    val pendingSpaceId: String?
+    val pendingSpaceId: String?,
+    val pendingModelOverride: Pair<String, String>? = null
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -133,6 +150,7 @@ class ChatViewModel @Inject constructor(
     private val modelRepository: ModelRepository,
     private val memoryRepository: MemoryRepository,
     private val spaceRepository: SpaceRepository,
+    private val usageRepository: UsageRepository,
     private val attachmentProcessor: AttachmentProcessor,
     private val generationManager: GenerationManager,
     private val activityLogStore: ActivityLogStore,
@@ -146,6 +164,8 @@ class ChatViewModel @Inject constructor(
     private val conversationIdFlow = MutableStateFlow<String?>(null)
     private val isGhostModeFlow = MutableStateFlow(false)
     private val pendingSpaceIdFlow = MutableStateFlow<String?>(null)
+    private val pendingModelOverrideFlow = MutableStateFlow<Pair<String, String>?>(null)
+    private val liveModelsByProviderFlow = MutableStateFlow<Map<String, List<AiModel>>>(emptyMap())
     private val ephemeralFlow = MutableStateFlow(ChatEphemeralState())
 
     init {
@@ -183,31 +203,56 @@ class ChatViewModel @Inject constructor(
         spaceFb to geminiFailures
     }
 
+    private val pendingSelectionFlow = combine(
+        pendingSpaceIdFlow,
+        pendingModelOverrideFlow
+    ) { spaceId, modelOverride ->
+        spaceId to modelOverride
+    }
+
     private val generationBundleFlow = combine(
         isGhostModeFlow,
         generationManager.ghostMessages,
         generationManager.activeStates,
         runtimeFeedbackFlow,
-        pendingSpaceIdFlow
-    ) { isGhost, ghostMsgs, activeStates, feedbackPair, pendingSpaceId ->
+        pendingSelectionFlow
+    ) { isGhost, ghostMsgs, activeStates, feedbackPair, pendingPair ->
         GenerationSessionBundle(
             isGhost = isGhost,
             ghostMessages = ghostMsgs,
             activeStates = activeStates,
             spaceFeedbackByConv = feedbackPair.first,
             geminiGroundingFailures = feedbackPair.second,
-            pendingSpaceId = pendingSpaceId
+            pendingSpaceId = pendingPair.first,
+            pendingModelOverride = pendingPair.second
         )
+    }
+
+    private val modelPickerCatalogFlow = combine(
+        modelRepository.observeFavorites(),
+        liveModelsByProviderFlow,
+        usageRepository.observeTodayProviderEvaluations()
+    ) { favorites, liveMap, limitEvals ->
+        Triple(favorites, liveMap, limitEvals)
     }
 
     private val configBundleFlow = combine(
         providerRepository.observeProviders(),
         personaRepository.observePersonas(),
         preferences.settingsFlow,
-        spaceRepository.observeSpaces(),
-        spaceRepository.observeOpenAiSpaces()
-    ) { providers, personas, settings, allSpaces, openAiSpaces ->
-        ChatConfigBundle(providers, personas, settings, allSpaces, openAiSpaces)
+        combine(spaceRepository.observeSpaces(), spaceRepository.observeOpenAiSpaces()) { a, b -> a to b },
+        modelPickerCatalogFlow
+    ) { providers, personas, settings, spacesPair, pickerCatalog ->
+        ChatConfigBundle(
+            providers = providers,
+            personas = personas,
+            settings = settings,
+            allSpaces = spacesPair.first,
+            openAiSpaces = spacesPair.second,
+            favoriteModels = pickerCatalog.first,
+            liveModelsByProviderId = pickerCatalog.second,
+            providerLimitEvaluations = pickerCatalog.third
+        )
     }
 
     val uiState: StateFlow<ChatUiState> = combine(
@@ -234,7 +279,13 @@ class ChatViewModel @Inject constructor(
             resolvedSpaceId?.let { spacesById[it] }
         }
 
-        val selectedProvider = providers.firstOrNull { it.id == (conv?.providerId ?: settings.activeProviderId) }
+        val overridePair = genBundle.pendingModelOverride
+        val resolvedProviderId = when {
+            isGhost -> overridePair?.first ?: settings.activeProviderId
+            conv?.providerId != null -> conv.providerId
+            else -> overridePair?.first ?: settings.activeProviderId
+        }
+        val selectedProvider = providers.firstOrNull { it.id == resolvedProviderId }
             ?: providers.firstOrNull()
         val isDirectGemini = !settings.uncensoredMode &&
             activeSpace == null &&
@@ -242,7 +293,12 @@ class ChatViewModel @Inject constructor(
         val selectedModel = if (activeSpace != null) {
             activeSpace.openaiModelId?.takeIf { it.isNotBlank() } ?: activeSpace.name
         } else {
-            conv?.modelId?.takeIf { it.isNotBlank() }
+            val convOrOverrideModel = when {
+                isGhost -> overridePair?.second
+                conv?.modelId?.isNotBlank() == true -> conv.modelId
+                else -> overridePair?.second
+            }
+            convOrOverrideModel?.takeIf { it.isNotBlank() }
                 ?: selectedProvider?.defaultModel?.takeIf { it.isNotBlank() }
                 ?: selectedProvider?.preset?.suggestedDefaultModel.orEmpty()
         }
@@ -269,6 +325,16 @@ class ChatViewModel @Inject constructor(
             baseMessages
         }
 
+        val activeLimitWarning = if (settings.uncensoredMode || activeSpace != null) {
+            null
+        } else {
+            selectedProvider?.id?.let { pid ->
+                config.providerLimitEvaluations[pid]?.takeIf { eval ->
+                    eval.severity == UsageLimitSeverity.WARNING_80 || eval.severity == UsageLimitSeverity.REACHED
+                }
+            }
+        }
+
         ChatUiState(
             conversation = if (isGhost) null else conv,
             messages = mergedMessages,
@@ -276,6 +342,9 @@ class ChatViewModel @Inject constructor(
             promptTemplates = settings.promptTemplates,
             providers = providers,
             openAiSpaces = config.openAiSpaces,
+            favoriteModels = config.favoriteModels,
+            recentModels = settings.recentModels,
+            liveModelsByProviderId = config.liveModelsByProviderId,
             activeSpace = activeSpace,
             spaceFeedback = activeFeedback,
             isDirectGeminiActive = isDirectGemini,
@@ -300,7 +369,8 @@ class ChatViewModel @Inject constructor(
             isStreaming = activeGen != null,
             notice = ephemeral.notice,
             customNoticeText = ephemeral.customNoticeText,
-            autoSpeakCandidate = ephemeral.autoSpeakCandidate
+            autoSpeakCandidate = ephemeral.autoSpeakCandidate,
+            activeProviderLimitWarning = activeLimitWarning
         )
     }.stateIn(
         scope = viewModelScope,
@@ -344,6 +414,7 @@ class ChatViewModel @Inject constructor(
         }
         if (conversationIdFlow.value != conversationId) {
             pendingSpaceIdFlow.value = null
+            pendingModelOverrideFlow.value = null
             conversationIdFlow.value = conversationId
         }
     }
@@ -392,14 +463,75 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Switches the provider & model for the CURRENT chat only (never overwrites the global
+     * default provider in Settings) and records the pick in recent models.
+     */
     fun selectProviderAndModel(providerId: String, modelId: String) {
+        val cleanModel = modelId.trim()
+        if (providerId.isBlank() || cleanModel.isBlank()) return
         viewModelScope.launch {
             pendingSpaceIdFlow.value = null
-            preferences.setActiveProviderId(providerId)
+            preferences.recordRecentModel(providerId, cleanModel)
             val convId = conversationIdFlow.value
             val currentConv = convId?.let { chatRepository.getConversation(it) }
             if (convId != null && !isGhostModeFlow.value && currentConv?.spaceId == null) {
-                chatRepository.updateModelSelection(convId, providerId, modelId)
+                pendingModelOverrideFlow.value = null
+                chatRepository.updateModelSelection(convId, providerId, cleanModel)
+            } else {
+                pendingModelOverrideFlow.value = providerId to cleanModel
+            }
+        }
+    }
+
+    fun toggleFavoriteModel(provider: ProviderConfig, modelId: String) {
+        val cleanId = modelId.trim()
+        if (cleanId.isEmpty()) return
+        viewModelScope.launch {
+            val currentFavs = uiState.value.favoriteModels
+            val existing = currentFavs.firstOrNull {
+                it.providerPreset == provider.preset && it.id.equals(cleanId, ignoreCase = true)
+            }
+            if (existing != null) {
+                modelRepository.toggleFavorite(existing)
+            } else {
+                val verified = VerifiedFreeModels.find(provider.preset, cleanId)
+                modelRepository.toggleFavorite(
+                    AiModel(
+                        id = cleanId,
+                        displayName = verified?.displayName ?: FriendlyModelName.format(cleanId),
+                        providerPreset = provider.preset,
+                        providerId = provider.id,
+                        contextLength = verified?.contextLength,
+                        supportsVision = verified?.supportsVision == true,
+                        supportsTools = verified?.supportsTools == true,
+                        supportsReasoning = verified?.supportsReasoning == true,
+                        isFreeConfirmed = verified != null,
+                        verifiedDate = verified?.verifiedDate,
+                        modelPageUrl = verified?.modelPageUrl ?: VerifiedFreeModels.modelPageUrl(provider.preset, cleanId),
+                        isFavorite = false
+                    )
+                )
+            }
+        }
+    }
+
+    fun refreshProviderCatalogsForPicker() {
+        val providers = uiState.value.providers
+        if (providers.isEmpty()) return
+        val favKeys = uiState.value.favoriteModels
+            .map { ModelMapper.favoriteKey(it.providerPreset, it.id) }
+            .toSet()
+        providers.forEach { provider ->
+            if (liveModelsByProviderFlow.value.containsKey(provider.id)) return@forEach
+            viewModelScope.launch {
+                modelRepository.fetchModelsForProvider(provider.id, favKeys).onSuccess { list ->
+                    if (list.isNotEmpty()) {
+                        liveModelsByProviderFlow.update { current ->
+                            current + (provider.id to list.take(80))
+                        }
+                    }
+                }
             }
         }
     }
@@ -773,6 +905,9 @@ class ChatViewModel @Inject constructor(
                     else -> state.selectedModelId.ifBlank { null }
                 }
                 val persona = state.selectedPersona
+                if (!isGhostModeFlow.value && !providerId.isNullOrBlank() && !modelId.isNullOrBlank()) {
+                    preferences.recordRecentModel(providerId, modelId)
+                }
 
                 if (isGhostModeFlow.value) {
                     val userMsg = ChatMessage(

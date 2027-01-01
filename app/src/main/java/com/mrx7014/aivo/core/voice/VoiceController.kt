@@ -73,7 +73,10 @@ private data class QueuedTtsChunk(
  */
 class VoiceController(
     private val context: Context,
-    private val onFinalTranscript: (String) -> Unit
+    private val onFinalTranscript: (String) -> Unit,
+    private val onTtsFinished: (messageId: String) -> Unit = {},
+    private val onTtsFailed: (messageId: String, error: VoiceErrorType) -> Unit = { _, _ -> },
+    private val onRecognitionError: (error: VoiceErrorType) -> Unit = {}
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val _state = MutableStateFlow(VoiceState())
@@ -299,6 +302,7 @@ class VoiceController(
                         errorType = mappedError
                     )
                 }
+                onRecognitionError(mappedError)
             }
 
             override fun onResults(results: Bundle?) {
@@ -491,8 +495,15 @@ class VoiceController(
      * for mixed Arabic/English replies and automatic chunking within [TextToSpeech.getMaxSpeechInputLength].
      */
     fun speak(messageId: String, markdownText: String) {
+        // Never allow microphone to run while TTS speaks so the app cannot hear itself
+        if (speechRecognizer != null || _state.value.isListening || _state.value.isProcessing) {
+            cancelListening()
+        }
         val clean = VoiceLanguageDetector.toPlainSpeechText(markdownText)
-        if (clean.isBlank()) return
+        if (clean.isBlank()) {
+            onTtsFinished(messageId)
+            return
+        }
 
         _state.update { it.copy(errorType = null, missingTtsLanguage = null) }
 
@@ -518,11 +529,15 @@ class VoiceController(
                     errorType = VoiceErrorType.TTS_INIT_FAILED
                 )
             }
+            onTtsFailed(messageId, VoiceErrorType.TTS_INIT_FAILED)
             return
         }
 
         val segments = VoiceLanguageDetector.splitIntoLanguageSegments(cleanText)
-        if (segments.isEmpty()) return
+        if (segments.isEmpty()) {
+            onTtsFinished(messageId)
+            return
+        }
 
         // Verify Arabic voice availability BEFORE speaking if the reply contains Arabic text.
         // Never fall back to English for Arabic text!
@@ -537,6 +552,7 @@ class VoiceController(
                     errorType = VoiceErrorType.TTS_ARABIC_VOICE_MISSING
                 )
             }
+            onTtsFailed(messageId, VoiceErrorType.TTS_ARABIC_VOICE_MISSING)
             return
         }
 
@@ -551,6 +567,7 @@ class VoiceController(
                     errorType = VoiceErrorType.TTS_LANGUAGE_MISSING
                 )
             }
+            onTtsFailed(messageId, VoiceErrorType.TTS_LANGUAGE_MISSING)
             return
         }
 
@@ -579,7 +596,10 @@ class VoiceController(
                 )
             }
         }
-        if (chunks.isEmpty()) return
+        if (chunks.isEmpty()) {
+            onTtsFinished(messageId)
+            return
+        }
 
         runCatching { tts.stop() }
         ttsQueue.clear()
@@ -600,20 +620,22 @@ class VoiceController(
         val tts = textToSpeech
         val chunk = ttsQueue.getOrNull(index)
         if (tts == null || chunk == null) {
-            finishTtsPlayback()
+            finishTtsPlayback(notifyCompleted = true)
             return
         }
 
         val langRes = runCatching { tts.setLanguage(chunk.locale) }.getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
         if (langRes == TextToSpeech.LANG_MISSING_DATA || langRes == TextToSpeech.LANG_NOT_SUPPORTED) {
             if (chunk.isArabic) {
-                finishTtsPlayback()
+                val msgId = chunk.messageId
+                finishTtsPlayback(notifyCompleted = false)
                 _state.update {
                     it.copy(
                         missingTtsLanguage = "ar",
                         errorType = VoiceErrorType.TTS_ARABIC_VOICE_MISSING
                     )
                 }
+                onTtsFailed(msgId, VoiceErrorType.TTS_ARABIC_VOICE_MISSING)
                 return
             }
         }
@@ -623,8 +645,10 @@ class VoiceController(
         }.getOrDefault(TextToSpeech.ERROR)
 
         if (speakResult == TextToSpeech.ERROR) {
-            finishTtsPlayback()
+            val msgId = chunk.messageId
+            finishTtsPlayback(notifyCompleted = false)
             _state.update { it.copy(errorType = VoiceErrorType.TTS_SPEAK_FAILED) }
+            onTtsFailed(msgId, VoiceErrorType.TTS_SPEAK_FAILED)
         }
     }
 
@@ -636,22 +660,30 @@ class VoiceController(
             activeTtsIndex = next
             speakChunkAt(next)
         } else {
-            finishTtsPlayback()
+            finishTtsPlayback(notifyCompleted = true)
         }
     }
 
     private fun handleTtsPlaybackError(expectedUtteranceId: String?) {
         val current = ttsQueue.getOrNull(activeTtsIndex)
         if (expectedUtteranceId != null && current != null && current.utteranceId != expectedUtteranceId) return
-        finishTtsPlayback()
+        val failedMsgId = current?.messageId ?: activeTtsMessageId
+        finishTtsPlayback(notifyCompleted = false)
         _state.update { it.copy(errorType = VoiceErrorType.TTS_SPEAK_FAILED) }
+        if (failedMsgId != null) {
+            onTtsFailed(failedMsgId, VoiceErrorType.TTS_SPEAK_FAILED)
+        }
     }
 
-    private fun finishTtsPlayback() {
+    private fun finishTtsPlayback(notifyCompleted: Boolean = false) {
+        val completedId = activeTtsMessageId
         ttsQueue.clear()
         activeTtsMessageId = null
         activeTtsIndex = -1
         _state.update { it.copy(speakingMessageId = null) }
+        if (notifyCompleted && completedId != null) {
+            onTtsFinished(completedId)
+        }
     }
 
     private fun resolveAvailableArabicLocale(tts: TextToSpeech): Locale? {

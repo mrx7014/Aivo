@@ -39,7 +39,11 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 sealed interface GeminiStreamEvent {
-    data class Connected(val httpStatus: Int, val ttfbMs: Long) : GeminiStreamEvent
+    data class Connected(
+        val httpStatus: Int,
+        val ttfbMs: Long,
+        val rateLimit: RateLimitHeaderSnapshot? = null
+    ) : GeminiStreamEvent
     data class ContentDelta(val text: String) : GeminiStreamEvent
     data class ReasoningDelta(val text: String) : GeminiStreamEvent
     data class GroundingUpdate(
@@ -56,7 +60,8 @@ sealed interface GeminiStreamEvent {
         val httpStatus: Int?,
         val message: String,
         val isThinkingConfigRejected: Boolean = false,
-        val latencyMs: Long = 0L
+        val latencyMs: Long = 0L,
+        val rateLimit: RateLimitHeaderSnapshot? = null
     ) : GeminiStreamEvent
 }
 
@@ -132,6 +137,7 @@ class GeminiNativeClient @Inject constructor(
             override fun onResponse(call: Call, response: Response) {
                 response.use { resp ->
                     val ttfbMs = (System.nanoTime() - startNs) / 1_000_000L
+                    val rateLimit = RateLimitHeaderParser.parse(resp.headers)
                     if (!resp.isSuccessful) {
                         val errorBody = runCatching { resp.body.string() }.getOrDefault("")
                         val parsedErr = parseGeminiErrorMessage(errorBody, resp.code)
@@ -145,14 +151,15 @@ class GeminiNativeClient @Inject constructor(
                                 httpStatus = resp.code,
                                 message = safeMsg,
                                 isThinkingConfigRejected = isThinkingRejected,
-                                latencyMs = ttfbMs
+                                latencyMs = ttfbMs,
+                                rateLimit = rateLimit
                             )
                         )
                         close()
                         return
                     }
 
-                    trySend(GeminiStreamEvent.Connected(resp.code, ttfbMs))
+                    trySend(GeminiStreamEvent.Connected(resp.code, ttfbMs, rateLimit))
                     val reader = resp.body.charStream().buffered()
                     var latestUsage: ParsedUsage? = null
                     var latestFinishReason: String? = null

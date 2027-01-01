@@ -19,13 +19,18 @@ import com.mrx7014.aivo.data.remote.EndpointTestResult
 import com.mrx7014.aivo.data.remote.EndpointTester
 import com.mrx7014.aivo.data.remote.LocalNetworkScanner
 import com.mrx7014.aivo.data.repository.ProviderRepository
+import com.mrx7014.aivo.data.repository.UsageRepository
+import com.mrx7014.aivo.data.repository.UsageSummarySnapshot
+import com.mrx7014.aivo.data.repository.UsageTimeRange
 import com.mrx7014.aivo.domain.model.ProviderConfig
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -38,7 +43,9 @@ data class SettingsUiState(
     val discoveredServers: List<DiscoveredLocalServer> = emptyList(),
     val isScanningLan: Boolean = false,
     val hasScannedLan: Boolean = false,
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    val usageRange: UsageTimeRange = UsageTimeRange.TODAY,
+    val usageSummary: UsageSummarySnapshot = UsageSummarySnapshot(range = UsageTimeRange.TODAY)
 )
 
 private data class LanScanState(
@@ -47,9 +54,11 @@ private data class LanScanState(
     val hasScanned: Boolean = false
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val providerRepository: ProviderRepository,
+    private val usageRepository: UsageRepository,
     private val endpointTester: EndpointTester,
     private val backupManager: EncryptedBackupManager,
     private val localNetworkScanner: LocalNetworkScanner,
@@ -59,8 +68,13 @@ class SettingsViewModel @Inject constructor(
     private val checkingIds = MutableStateFlow<Set<String>>(emptySet())
     private val lanState = MutableStateFlow(LanScanState())
     private val statusMsg = MutableStateFlow<String?>(null)
+    private val usageRangeFlow = MutableStateFlow(UsageTimeRange.TODAY)
 
-    val uiState: StateFlow<SettingsUiState> = combine(
+    private val usageBundleFlow = usageRangeFlow.flatMapLatest { range ->
+        usageRepository.observeSummary(range)
+    }
+
+    private val baseSettingsFlow = combine(
         providerRepository.observeProviders(),
         preferences.settingsFlow,
         checkingIds,
@@ -76,11 +90,48 @@ class SettingsViewModel @Inject constructor(
             hasScannedLan = lan.hasScanned,
             statusMessage = msg
         )
+    }
+
+    val uiState: StateFlow<SettingsUiState> = combine(
+        baseSettingsFlow,
+        usageRangeFlow,
+        usageBundleFlow
+    ) { base, range, summary ->
+        base.copy(
+            usageRange = range,
+            usageSummary = summary
+        )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = SettingsUiState()
     )
+
+    fun selectUsageRange(range: UsageTimeRange) {
+        usageRangeFlow.value = range
+    }
+
+    fun setProviderDailyLimits(
+        providerId: String,
+        providerName: String,
+        dailyRequestLimit: Int?,
+        dailyTokenLimit: Long?
+    ) {
+        viewModelScope.launch {
+            usageRepository.setUserDailyLimits(
+                providerId = providerId,
+                providerName = providerName,
+                dailyRequestLimit = dailyRequestLimit,
+                dailyTokenLimit = dailyTokenLimit
+            )
+        }
+    }
+
+    fun resetUsageCounters() {
+        viewModelScope.launch {
+            usageRepository.resetAllUsage()
+        }
+    }
 
     fun scanLocalNetwork() {
         if (lanState.value.isScanning) return

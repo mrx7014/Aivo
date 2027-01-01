@@ -13,6 +13,7 @@ import com.mrx7014.aivo.data.local.dao.MessageDao
 import com.mrx7014.aivo.data.local.dao.PersonaDao
 import com.mrx7014.aivo.data.local.dao.ProviderDao
 import com.mrx7014.aivo.data.local.dao.SpaceDao
+import com.mrx7014.aivo.data.local.dao.UsageDao
 import com.mrx7014.aivo.data.local.entity.ArenaVoteEntity
 import com.mrx7014.aivo.data.local.entity.ConversationEntity
 import com.mrx7014.aivo.data.local.entity.FavoriteModelEntity
@@ -22,6 +23,8 @@ import com.mrx7014.aivo.data.local.entity.MessageEntity
 import com.mrx7014.aivo.data.local.entity.PersonaEntity
 import com.mrx7014.aivo.data.local.entity.ProviderEntity
 import com.mrx7014.aivo.data.local.entity.SpaceEntity
+import com.mrx7014.aivo.data.local.entity.UsageLimitEntity
+import com.mrx7014.aivo.data.local.entity.UsageRecordEntity
 
 @Database(
     entities = [
@@ -33,9 +36,11 @@ import com.mrx7014.aivo.data.local.entity.SpaceEntity
         PersonaEntity::class,
         MemoryEntity::class,
         SpaceEntity::class,
-        ArenaVoteEntity::class
+        ArenaVoteEntity::class,
+        UsageRecordEntity::class,
+        UsageLimitEntity::class
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 abstract class AivoDatabase : RoomDatabase() {
@@ -48,6 +53,7 @@ abstract class AivoDatabase : RoomDatabase() {
     abstract fun memoryDao(): MemoryDao
     abstract fun spaceDao(): SpaceDao
     abstract fun arenaVoteDao(): ArenaVoteDao
+    abstract fun usageDao(): UsageDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -199,6 +205,49 @@ abstract class AivoDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE messages ADD COLUMN isGeminiGrounded INTEGER NOT NULL DEFAULT 0")
                 db.execSQL("ALTER TABLE messages ADD COLUMN groundingExpiresAt INTEGER")
+            }
+        }
+
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `usage_records` (
+                        `dateKey` TEXT NOT NULL,
+                        `providerId` TEXT NOT NULL,
+                        `modelId` TEXT NOT NULL,
+                        `providerName` TEXT NOT NULL,
+                        `requestCount` INTEGER NOT NULL,
+                        `reportedRequestCount` INTEGER NOT NULL,
+                        `estimatedRequestCount` INTEGER NOT NULL,
+                        `inputTokens` INTEGER NOT NULL,
+                        `outputTokens` INTEGER NOT NULL,
+                        `estimatedInputTokens` INTEGER NOT NULL,
+                        `estimatedOutputTokens` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`dateKey`, `providerId`, `modelId`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_usage_records_dateKey` ON `usage_records` (`dateKey`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_usage_records_providerId` ON `usage_records` (`providerId`)")
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `usage_limits` (
+                        `providerId` TEXT NOT NULL,
+                        `providerName` TEXT NOT NULL,
+                        `headerRequestsLimit` INTEGER,
+                        `headerRequestsRemaining` INTEGER,
+                        `headerTokensLimit` INTEGER,
+                        `headerTokensRemaining` INTEGER,
+                        `headerResetText` TEXT,
+                        `headerUpdatedAt` INTEGER,
+                        `userDailyRequestLimit` INTEGER,
+                        `userDailyTokenLimit` INTEGER,
+                        PRIMARY KEY(`providerId`)
+                    )
+                    """.trimIndent()
+                )
             }
         }
     }

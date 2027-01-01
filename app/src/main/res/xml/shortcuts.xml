@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new_chat"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_new_chat"
+        android:shortcutShortLabel="@string/shortcut_new_chat_short"
+        android:shortcutLongLabel="@string/shortcut_new_chat_long">
+        <intent
+            android:action="com.mrx7014.aivo.ACTION_SHORTCUT_NEW_CHAT"
+            android:targetPackage="com.mrx7014.aivo"
+            android:targetClass="com.mrx7014.aivo.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="voice_chat"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_voice_chat"
+        android:shortcutShortLabel="@string/shortcut_voice_chat_short"
+        android:shortcutLongLabel="@string/shortcut_voice_chat_long">
+        <intent
+            android:action="com.mrx7014.aivo.ACTION_SHORTCUT_VOICE_CHAT"
+            android:targetPackage="com.mrx7014.aivo"
+            android:targetClass="com.mrx7014.aivo.MainActivity" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="private_chat"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_private_chat"
+        android:shortcutShortLabel="@string/shortcut_private_chat_short"
+        android:shortcutLongLabel="@string/shortcut_private_chat_long">
+        <intent
+            android:action="com.mrx7014.aivo.ACTION_SHORTCUT_PRIVATE_CHAT"
+            android:targetPackage="com.mrx7014.aivo"
+            android:targetClass="com.mrx7014.aivo.MainActivity" />
+    </shortcut>
+</shortcuts>

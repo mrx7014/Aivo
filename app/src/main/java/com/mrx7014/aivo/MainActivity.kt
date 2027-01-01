@@ -134,6 +134,15 @@ class MainActivity : AppCompatActivity() {
                 previousUncensoredModelId = currentModelId
             }
 
+            // Never expose Uncensored mode or chats when launched externally from shortcuts/widget/tile.
+            // Safely switch back to normal mode so the Uncensored vault stays locked & isolated.
+            LaunchedEffect(loadedSettings?.uncensoredMode, incomingAction?.id) {
+                val action = incomingAction ?: return@LaunchedEffect
+                if (action.isExternalShortcut && loadedSettings?.uncensoredMode == true) {
+                    preferences.setUncensoredMode(false)
+                }
+            }
+
             AivoTheme(
                 themeMode = settings.themeMode,
                 dynamicColor = settings.dynamicColor,
@@ -179,10 +188,26 @@ class MainActivity : AppCompatActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
-            ACTION_QUICK_CHAT -> {
+            ACTION_QUICK_CHAT,
+            ACTION_SHORTCUT_NEW_CHAT -> {
                 incomingActionFlow.value = IncomingLaunchAction(
                     id = System.nanoTime(),
-                    openNewChat = true
+                    openNewChat = true,
+                    isExternalShortcut = true
+                )
+            }
+            ACTION_SHORTCUT_VOICE_CHAT -> {
+                incomingActionFlow.value = IncomingLaunchAction(
+                    id = System.nanoTime(),
+                    openVoiceChat = true,
+                    isExternalShortcut = true
+                )
+            }
+            ACTION_SHORTCUT_PRIVATE_CHAT -> {
+                incomingActionFlow.value = IncomingLaunchAction(
+                    id = System.nanoTime(),
+                    openPrivateChat = true,
+                    isExternalShortcut = true
                 )
             }
             Intent.ACTION_PROCESS_TEXT -> {
@@ -191,7 +216,8 @@ class MainActivity : AppCompatActivity() {
                     incomingActionFlow.value = IncomingLaunchAction(
                         id = System.nanoTime(),
                         sharedText = selected,
-                        openNewChat = true
+                        openNewChat = true,
+                        isExternalShortcut = true
                     )
                 }
             }
@@ -209,7 +235,8 @@ class MainActivity : AppCompatActivity() {
                     if (spaceLink != null) {
                         incomingActionFlow.value = IncomingLaunchAction(
                             id = System.nanoTime(),
-                            sharedSpaceLink = spaceLink.canonicalPageUrl ?: spaceLink.directUrl
+                            sharedSpaceLink = spaceLink.canonicalPageUrl ?: spaceLink.directUrl,
+                            isExternalShortcut = true
                         )
                         return
                     }
@@ -219,7 +246,8 @@ class MainActivity : AppCompatActivity() {
                         incomingActionFlow.value = IncomingLaunchAction(
                             id = System.nanoTime(),
                             sharedText = text,
-                            sharedNonSpaceUrl = firstUrl
+                            sharedNonSpaceUrl = firstUrl,
+                            isExternalShortcut = true
                         )
                         return
                     }
@@ -230,7 +258,8 @@ class MainActivity : AppCompatActivity() {
                         sharedText = text,
                         sharedUri = streamUri,
                         sharedMime = intent.type,
-                        openNewChat = true
+                        openNewChat = true,
+                        isExternalShortcut = true
                     )
                 }
             }
@@ -239,5 +268,8 @@ class MainActivity : AppCompatActivity() {
 
     companion object {
         const val ACTION_QUICK_CHAT = "com.mrx7014.aivo.ACTION_QUICK_CHAT"
+        const val ACTION_SHORTCUT_NEW_CHAT = "com.mrx7014.aivo.ACTION_SHORTCUT_NEW_CHAT"
+        const val ACTION_SHORTCUT_VOICE_CHAT = "com.mrx7014.aivo.ACTION_SHORTCUT_VOICE_CHAT"
+        const val ACTION_SHORTCUT_PRIVATE_CHAT = "com.mrx7014.aivo.ACTION_SHORTCUT_PRIVATE_CHAT"
     }
 }

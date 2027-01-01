@@ -731,4 +731,92 @@
     <string name="gemini_grounding_retry_webview">Retry with DuckDuckGo search</string>
     <string name="gemini_grounding_billing_settings_title">Gemini Grounding with Google Search</string>
     <string name="gemini_grounding_billing_settings_body">When Search is enabled on a direct Google Gemini API model, Aivo uses Gemini\'s built-in Google Search grounding tool. Other models (such as OpenRouter) use DuckDuckGo search with automatic Wikipedia and News fallbacks. Grounded Gemini searches may be billed to your Gemini API key per Google\'s pricing. Grounding links and Search Suggestions are never stored on disk, and grounded reply text is retained in chat history for up to 2 years.</string>
+
+    <!-- Placeholders extracted from chat & chats dialogs -->
+    <string name="folder_name_placeholder">Work / Coding / Study</string>
+    <string name="slash_templates_cmd_placeholder">/email</string>
+    <string name="slash_templates_name_placeholder">Polish Email</string>
+    <string name="slash_templates_prompt_placeholder">Rewrite the following email professionally:\n\n</string>
+
+    <!-- Phase 2: Quick model picker bottom sheet -->
+    <string name="model_picker_title">Choose model</string>
+    <string name="model_picker_this_chat_only">Applies to this chat only</string>
+    <string name="model_picker_search_hint">Search models or providers…</string>
+    <string name="model_picker_section_favorites">Favorites</string>
+    <string name="model_picker_section_recent">Recent</string>
+    <string name="model_picker_empty_search">No matching models found</string>
+    <string name="model_picker_use_custom">Use \"%1$s\" on %2$s</string>
+    <string name="model_picker_default_badge">Default</string>
+    <string name="model_picker_favorite_add">Add to favorites</string>
+    <string name="model_picker_favorite_remove">Remove from favorites</string>
+
+    <!-- Phase 4A: App Shortcuts & Home Screen Widget -->
+    <string name="shortcut_new_chat_short">New chat</string>
+    <string name="shortcut_new_chat_long">Start a new chat</string>
+    <string name="shortcut_voice_chat_short">Voice chat</string>
+    <string name="shortcut_voice_chat_long">Start hands-free voice chat</string>
+    <string name="shortcut_private_chat_short">Private chat</string>
+    <string name="shortcut_private_chat_long">Start a private chat</string>
+    <string name="widget_quick_actions_label">Aivo Quick Actions</string>
+    <string name="widget_quick_actions_desc">Quickly launch a new chat, voice chat, or private chat without displaying any chat content.</string>
+
+    <!-- Phase 4B: Hands-Free Voice Conversation -->
+    <string name="voice_mode_title">Voice Conversation</string>
+    <string name="voice_mode_open_desc">Open hands-free voice conversation</string>
+    <string name="voice_mode_state_listening">Listening…</string>
+    <string name="voice_mode_state_processing">Understanding…</string>
+    <string name="voice_mode_state_thinking">Thinking…</string>
+    <string name="voice_mode_state_speaking">Speaking…</string>
+    <string name="voice_mode_state_paused">Paused</string>
+    <string name="voice_mode_state_muted">Muted</string>
+    <string name="voice_mode_state_error">Couldn\'t continue</string>
+    <string name="voice_mode_hint_tap_interrupt">Tap anywhere on the orb to interrupt and speak</string>
+    <string name="voice_mode_hint_listening">Speak naturally in Arabic or English — sends automatically</string>
+    <string name="voice_mode_hint_silence_paused">Paused after silence. Tap Resume to continue.</string>
+    <string name="voice_mode_hint_call_paused">Paused for a phone call or another audio app.</string>
+    <string name="voice_mode_hint_no_provider">Configure a provider in Settings before starting voice conversation.</string>
+    <string name="voice_mode_action_mute">Mute</string>
+    <string name="voice_mode_action_unmute">Unmute</string>
+    <string name="voice_mode_action_resume">Resume</string>
+    <string name="voice_mode_action_interrupt">Interrupt</string>
+    <string name="voice_mode_action_end">End</string>
+    <string name="voice_mode_saved_note">Saved as a normal chat · %1$d turns</string>
+
+    <!-- Phase 4C: Usage Counter & Rate Limits -->
+    <string name="settings_usage_title">Usage &amp; limits</string>
+    <string name="settings_usage_subtitle">Requests, input/output tokens, and daily limits</string>
+    <string name="usage_range_today">Today</string>
+    <string name="usage_range_7d">7 days</string>
+    <string name="usage_range_30d">30 days</string>
+    <string name="usage_total_requests">Requests</string>
+    <string name="usage_input_tokens">Input tokens</string>
+    <string name="usage_output_tokens">Output tokens</string>
+    <string name="usage_api_reported_badge">API reported</string>
+    <string name="usage_estimated_badge">Estimated</string>
+    <string name="usage_mixed_badge">Includes estimates</string>
+    <string name="usage_local_privacy_note">Stored locally only and included in encrypted backups. Private chats count in totals without storing any content.</string>
+    <string name="usage_empty_title">No usage recorded yet</string>
+    <string name="usage_empty_subtitle">Send a message to start tracking requests and tokens per provider and model.</string>
+    <string name="usage_by_provider_model">By provider &amp; model</string>
+    <string name="usage_provider_limits_section">Provider limits</string>
+    <string name="usage_set_daily_limit">Set daily limit</string>
+    <string name="usage_edit_daily_limit">Edit daily limit</string>
+    <string name="usage_limit_dialog_title">Daily limit for %1$s</string>
+    <string name="usage_limit_dialog_subtitle">Free-tier quotas vary and change frequently. Leave blank to clear a custom limit; live API rate-limit headers take priority when returned.</string>
+    <string name="usage_limit_requests_label">Daily requests limit (optional)</string>
+    <string name="usage_limit_tokens_label">Daily total tokens limit (optional)</string>
+    <string name="usage_limit_source_header">From API headers</string>
+    <string name="usage_limit_source_custom">Custom daily limit</string>
+    <string name="usage_limit_not_set">No limit set — tap to configure</string>
+    <string name="usage_limit_progress_requests">%1$d / %2$d requests (%3$d%%)</string>
+    <string name="usage_limit_progress_tokens">%1$s / %2$s tokens (%3$d%%)</string>
+    <string name="usage_limit_warning_banner">%1$s is at %2$d%% of its known limit (%3$s).</string>
+    <string name="usage_limit_reached_banner">%1$s reached its known limit (%2$s). Wait for reset or switch models.</string>
+    <string name="usage_limit_reset_hint">Resets: %1$s</string>
+    <string name="usage_reset_btn">Reset usage</string>
+    <string name="usage_reset_title">Reset usage counters?</string>
+    <string name="usage_reset_body">This clears all locally recorded request and token totals. Your custom provider limits will be kept.</string>
+    <string name="usage_reset_done">Usage counters reset</string>
+    <string name="usage_tokens_pair">In %1$s · Out %2$s</string>
+    <string name="usage_requests_count">%1$d req</string>
 </resources>

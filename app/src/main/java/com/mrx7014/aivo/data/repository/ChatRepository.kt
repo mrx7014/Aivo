@@ -23,6 +23,7 @@ import com.mrx7014.aivo.data.remote.GeminiStreamEvent
 import com.mrx7014.aivo.data.remote.GradioSpaceClient
 import com.mrx7014.aivo.data.remote.GradioStreamEvent
 import com.mrx7014.aivo.data.remote.OpenAiCompatibleClient
+import com.mrx7014.aivo.data.remote.RateLimitHeaderSnapshot
 import com.mrx7014.aivo.data.remote.ToolCallAccumulator
 import com.mrx7014.aivo.data.remote.dto.ChatCompletionRequestDto
 import com.mrx7014.aivo.data.remote.dto.ChatMessageDto
@@ -109,6 +110,7 @@ class ChatRepository @Inject constructor(
     private val personaDao: PersonaDao,
     private val memoryDao: MemoryDao,
     private val providerRepository: ProviderRepository,
+    private val usageRepository: UsageRepository,
     private val spaceRepository: SpaceRepository,
     private val apiClient: OpenAiCompatibleClient,
     private val geminiNativeClient: GeminiNativeClient,
@@ -590,8 +592,12 @@ class ChatRepository @Inject constructor(
 
                 while (true) {
                     roundError = null
+                    var roundRateLimit: RateLimitHeaderSnapshot? = null
                     val roundContent = StringBuilder()
                     val roundReasoning = StringBuilder()
+                    val estimatedPromptTokens = wireMessages.sumOf { msg ->
+                        estimateTokens(msg.content?.toString().orEmpty())
+                    }
 
                     val requestDto = ChatCompletionRequestDto(
                         model = modelId,
@@ -618,6 +624,10 @@ class ChatRepository @Inject constructor(
                     ).collect { event ->
                         when (event) {
                             is ChatStreamEvent.Connected -> {
+                                event.rateLimit?.let { rl ->
+                                    roundRateLimit = rl
+                                    usageRepository.recordRateLimitHeaders(cfg.id, cfg.name, rl)
+                                }
                                 activityLog.record(
                                     type = ActivityEventType.RESPONSE,
                                     title = "Stream connected (${cfg.name} / $modelId)",
@@ -698,6 +708,15 @@ class ChatRepository @Inject constructor(
                                 event.usage?.completionTokens?.takeIf { it > 0 }?.let { comp ->
                                     reportedCompletionTokens = (reportedCompletionTokens ?: 0) + comp
                                 }
+                                usageRepository.recordCompletion(
+                                    providerId = cfg.id,
+                                    providerName = cfg.name,
+                                    modelId = modelId,
+                                    reportedUsage = event.usage,
+                                    estimatedPromptTokens = estimatedPromptTokens,
+                                    estimatedOutputTokens = estimateTokens(roundContent.toString()) + estimateTokens(roundReasoning.toString()),
+                                    rateLimit = roundRateLimit
+                                )
                                 providerRepository.updateHealthFromChat(
                                     providerId = cfg.id,
                                     status = HealthStatus.HEALTHY,
@@ -732,6 +751,9 @@ class ChatRepository @Inject constructor(
                                 roundSucceeded = true
                             }
                             is ChatStreamEvent.Failed -> {
+                                event.rateLimit?.let { rl ->
+                                    usageRepository.recordRateLimitHeaders(cfg.id, cfg.name, rl)
+                                }
                                 roundError = event
                             }
                         }
@@ -1759,12 +1781,19 @@ class ChatRepository @Inject constructor(
             stream = true
         )
 
+        var arenaRateLimit: RateLimitHeaderSnapshot? = null
         apiClient.streamChat(
             baseUrl = baseUrl,
             apiKey = apiKey,
             requestDto = dto
         ).collect { ev ->
             when (ev) {
+                is ChatStreamEvent.Connected -> {
+                    ev.rateLimit?.let { rl ->
+                        arenaRateLimit = rl
+                        usageRepository.recordRateLimitHeaders(providerId, displayProviderName, rl)
+                    }
+                }
                 is ChatStreamEvent.ReasoningDelta -> {
                     reasoningBuf.append(ev.text)
                     val elapsed = max(1L, System.currentTimeMillis() - startMs)
@@ -1800,8 +1829,20 @@ class ChatRepository @Inject constructor(
                 is ChatStreamEvent.Completed -> {
                     latencyMs = ev.totalLatencyMs
                     reportedTokens = ev.usage?.completionTokens?.takeIf { it > 0 }
+                    usageRepository.recordCompletion(
+                        providerId = providerId,
+                        providerName = displayProviderName,
+                        modelId = dto.model,
+                        reportedUsage = ev.usage,
+                        estimatedPromptTokens = estimateTokens(prompt),
+                        estimatedOutputTokens = estimateTokens(contentBuf.toString()) + estimateTokens(reasoningBuf.toString()),
+                        rateLimit = arenaRateLimit
+                    )
                 }
                 is ChatStreamEvent.Failed -> {
+                    ev.rateLimit?.let { rl ->
+                        usageRepository.recordRateLimitHeaders(providerId, displayProviderName, rl)
+                    }
                     latencyMs = ev.latencyMs
                     errorMsg = ev.message
                 }
@@ -2031,6 +2072,10 @@ class ChatRepository @Inject constructor(
                 knownSecrets = secretList
             )
 
+            var geminiRateLimit: RateLimitHeaderSnapshot? = null
+            val estimatedGeminiPromptTokens = estimateTokens(systemPrompt) +
+                historyMessages.sumOf { estimateTokens(it.content) }
+
             geminiNativeClient.streamGroundedGenerateContent(
                 apiKey = providerWithSecret.apiKey,
                 modelId = modelId,
@@ -2041,6 +2086,10 @@ class ChatRepository @Inject constructor(
             ).collect { event ->
                 when (event) {
                     is GeminiStreamEvent.Connected -> {
+                        event.rateLimit?.let { rl ->
+                            geminiRateLimit = rl
+                            usageRepository.recordRateLimitHeaders(cfg.id, cfg.name, rl)
+                        }
                         activityLog.record(
                             type = ActivityEventType.RESPONSE,
                             title = "Gemini grounded stream connected ($modelId)",
@@ -2147,6 +2196,15 @@ class ChatRepository @Inject constructor(
                         event.usage?.completionTokens?.takeIf { it > 0 }?.let {
                             reportedCompletionTokens = it
                         }
+                        usageRepository.recordCompletion(
+                            providerId = cfg.id,
+                            providerName = cfg.name,
+                            modelId = modelId,
+                            reportedUsage = event.usage,
+                            estimatedPromptTokens = estimatedGeminiPromptTokens,
+                            estimatedOutputTokens = estimateTokens(collectedContent.toString()) + estimateTokens(collectedReasoning.toString()),
+                            rateLimit = geminiRateLimit
+                        )
                         providerRepository.updateHealthFromChat(
                             providerId = cfg.id,
                             status = HealthStatus.HEALTHY,
@@ -2170,6 +2228,9 @@ class ChatRepository @Inject constructor(
                         streamSucceeded = true
                     }
                     is GeminiStreamEvent.Failed -> {
+                        event.rateLimit?.let { rl ->
+                            usageRepository.recordRateLimitHeaders(cfg.id, cfg.name, rl)
+                        }
                         failedEvent = event
                     }
                 }

@@ -12,11 +12,19 @@ import com.mrx7014.aivo.core.crypto.UncensoredPasswordHasher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+
+@Serializable
+data class RecentModelEntry(
+    val providerId: String,
+    val modelId: String,
+    val lastUsedAt: Long = System.currentTimeMillis()
+)
 
 enum class ThemeMode {
     SYSTEM,
@@ -83,7 +91,8 @@ data class UserSettings(
     val uncensoredBiometricEnabled: Boolean = false,
     val uncensoredAutoLockOnBackground: Boolean = true,
     val hasPlayedDarkBootIntro: Boolean = false,
-    val promptTemplates: List<PromptTemplate> = PromptTemplatesDefaults.DEFAULT_LIST
+    val promptTemplates: List<PromptTemplate> = PromptTemplatesDefaults.DEFAULT_LIST,
+    val recentModels: List<RecentModelEntry> = emptyList()
 ) {
     val activeUncensoredModel: UncensoredModel
         get() = uncensoredModels.firstOrNull { it.id == activeUncensoredModelId }
@@ -134,6 +143,7 @@ class AppPreferences @Inject constructor(
         val UNCENSORED_AUTO_LOCK_BG = booleanPreferencesKey("uncensored_auto_lock_bg")
         val HAS_PLAYED_DARK_BOOT_INTRO = booleanPreferencesKey("has_played_dark_boot_intro")
         val PROMPT_TEMPLATES_JSON = stringPreferencesKey("prompt_templates_json")
+        val RECENT_MODELS_JSON = stringPreferencesKey("recent_models_json")
     }
 
     private fun decodeUncensoredModels(raw: String?): List<UncensoredModel> {
@@ -148,6 +158,11 @@ class AppPreferences @Inject constructor(
         return PromptTemplatesDefaults.DEFAULT_LIST + custom.filterNot { it.isBuiltIn }
     }
 
+    private fun decodeRecentModels(raw: String?): List<RecentModelEntry> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching { json.decodeFromString<List<RecentModelEntry>>(raw) }.getOrDefault(emptyList())
+    }
+
     val settingsFlow: Flow<UserSettings> = dataStore.data.map { prefs ->
         val models = decodeUncensoredModels(prefs[Keys.UNCENSORED_MODELS_JSON])
         val savedActiveId = prefs[Keys.ACTIVE_UNCENSORED_MODEL_ID]
@@ -156,6 +171,7 @@ class AppPreferences @Inject constructor(
         val hasPassword = !prefs[Keys.UNCENSORED_PASS_HASH].isNullOrBlank() &&
             !prefs[Keys.UNCENSORED_PASS_SALT].isNullOrBlank()
         val templates = decodePromptTemplates(prefs[Keys.PROMPT_TEMPLATES_JSON])
+        val recentModels = decodeRecentModels(prefs[Keys.RECENT_MODELS_JSON])
 
         UserSettings(
             themeMode = prefs[Keys.THEME_MODE]?.let {
@@ -194,7 +210,8 @@ class AppPreferences @Inject constructor(
             uncensoredBiometricEnabled = hasPassword && (prefs[Keys.UNCENSORED_BIOMETRIC_ENABLED] ?: false),
             uncensoredAutoLockOnBackground = prefs[Keys.UNCENSORED_AUTO_LOCK_BG] ?: true,
             hasPlayedDarkBootIntro = prefs[Keys.HAS_PLAYED_DARK_BOOT_INTRO] ?: false,
-            promptTemplates = templates
+            promptTemplates = templates,
+            recentModels = recentModels
         )
     }
 
@@ -516,6 +533,24 @@ class AppPreferences @Inject constructor(
                 json.decodeFromString<List<PromptTemplate>>(prefs[Keys.PROMPT_TEMPLATES_JSON].orEmpty())
             }.getOrDefault(emptyList()).filterNot { it.id == templateId }
             prefs[Keys.PROMPT_TEMPLATES_JSON] = json.encodeToString(currentCustom)
+        }
+    }
+
+    suspend fun recordRecentModel(providerId: String, modelId: String) {
+        val cleanProvider = providerId.trim()
+        val cleanModel = modelId.trim()
+        if (cleanProvider.isEmpty() || cleanModel.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = decodeRecentModels(prefs[Keys.RECENT_MODELS_JSON])
+            val updated = buildList {
+                add(RecentModelEntry(providerId = cleanProvider, modelId = cleanModel, lastUsedAt = System.currentTimeMillis()))
+                current.forEach { entry ->
+                    if (!(entry.providerId == cleanProvider && entry.modelId.equals(cleanModel, ignoreCase = true))) {
+                        add(entry)
+                    }
+                }
+            }.take(10)
+            prefs[Keys.RECENT_MODELS_JSON] = json.encodeToString(updated)
         }
     }
 }

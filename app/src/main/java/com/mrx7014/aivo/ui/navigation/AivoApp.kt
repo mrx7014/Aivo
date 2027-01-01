@@ -84,6 +84,7 @@ import com.mrx7014.aivo.ui.screens.spaces.SpacePreviewDialog
 import com.mrx7014.aivo.ui.screens.spaces.SpaceWebViewScreen
 import com.mrx7014.aivo.ui.screens.spaces.SpacesViewModel
 import com.mrx7014.aivo.ui.screens.uncensored.UncensoredScreen
+import com.mrx7014.aivo.ui.screens.voice.VoiceConversationScreen
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebBorder
 import com.mrx7014.aivo.ui.theme.DarkwebCrimson
@@ -100,7 +101,10 @@ data class IncomingLaunchAction(
     val sharedMime: String? = null,
     val sharedSpaceLink: String? = null,
     val sharedNonSpaceUrl: String? = null,
-    val openNewChat: Boolean = false
+    val openNewChat: Boolean = false,
+    val openPrivateChat: Boolean = false,
+    val openVoiceChat: Boolean = false,
+    val isExternalShortcut: Boolean = false
 )
 
 enum class TopDestination(
@@ -149,6 +153,7 @@ fun AivoApp(
     var inMemoryManager by rememberSaveable { mutableStateOf(false) }
     var inAboutScreen by rememberSaveable { mutableStateOf(false) }
     var inArenaScreen by rememberSaveable { mutableStateOf(false) }
+    var inVoiceConversation by rememberSaveable { mutableStateOf(false) }
     var arenaPresetModelId by rememberSaveable { mutableStateOf<String?>(null) }
     var uncensoredUnlocked by rememberSaveable { mutableStateOf(false) }
     var activeSpaceWebViewId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -166,15 +171,47 @@ fun AivoApp(
         }
     }
 
-    // Handle Android Share (ACTION_SEND / ACTION_PROCESS_TEXT) & Quick Settings Tile launches
-    LaunchedEffect(incomingAction?.id) {
+    // Handle Android Share, App Shortcuts, Home Screen Widget, and Quick Settings Tile launches
+    // Wait for initial preferences to load and ensure external launches never expose Uncensored mode.
+    LaunchedEffect(incomingAction?.id, isStartupLoading, isUncensored) {
         val action = incomingAction ?: return@LaunchedEffect
+        if (isStartupLoading) return@LaunchedEffect
+        if (action.isExternalShortcut && isUncensored) return@LaunchedEffect
+
         when {
             !action.sharedSpaceLink.isNullOrBlank() -> {
+                inVoiceConversation = false
                 spacesViewModel.startPreviewFromInput(action.sharedSpaceLink)
             }
             !action.sharedNonSpaceUrl.isNullOrBlank() -> {
+                inVoiceConversation = false
                 nonSpaceShareDialog = action.sharedNonSpaceUrl to (action.sharedText ?: action.sharedNonSpaceUrl)
+            }
+            action.openVoiceChat -> {
+                activeSpaceWebViewId = null
+                activeSpaceWebViewConvId = null
+                currentTab = TopDestination.CHATS
+                activeConversationId = null
+                isGhostSession = false
+                inArenaScreen = false
+                inMemoryManager = false
+                inAboutScreen = false
+                inVoiceConversation = true
+            }
+            action.openPrivateChat -> {
+                pendingSharedText = null
+                pendingSharedUri = null
+                pendingSharedMime = null
+                activeSpaceWebViewId = null
+                activeSpaceWebViewConvId = null
+                currentTab = TopDestination.CHATS
+                activeConversationId = null
+                isGhostSession = true
+                inArenaScreen = false
+                inMemoryManager = false
+                inAboutScreen = false
+                inVoiceConversation = false
+                if (!isExpanded) inPhoneChatDetail = true
             }
             else -> {
                 pendingSharedText = action.sharedText
@@ -188,6 +225,7 @@ fun AivoApp(
                 inArenaScreen = false
                 inMemoryManager = false
                 inAboutScreen = false
+                inVoiceConversation = false
                 if (!isExpanded) inPhoneChatDetail = true
             }
         }
@@ -199,6 +237,7 @@ fun AivoApp(
         activeConversationId = null
         isGhostSession = false
         inPhoneChatDetail = false
+        inVoiceConversation = false
         if (isUncensored) {
             activeSpaceWebViewId = null
             activeSpaceWebViewConvId = null
@@ -454,6 +493,12 @@ fun AivoApp(
                                                 onBack = {},
                                                 onOpenSettings = openSettings,
                                                 onOpenModels = openModels,
+                                                onOpenVoiceMode = {
+                                                    if (!isUncensored) {
+                                                        isGhostSession = false
+                                                        inVoiceConversation = true
+                                                    }
+                                                },
                                                 onOpenSpaceWebView = openSpaceWebView,
                                                 onConversationCreated = { activeConversationId = it },
                                                 isGhostSession = isGhostSession,
@@ -474,6 +519,12 @@ fun AivoApp(
                                         },
                                         onOpenSettings = openSettings,
                                         onOpenModels = openModels,
+                                        onOpenVoiceMode = {
+                                            if (!isUncensored) {
+                                                isGhostSession = false
+                                                inVoiceConversation = true
+                                            }
+                                        },
                                         onOpenSpaceWebView = openSpaceWebView,
                                         onConversationCreated = { activeConversationId = it },
                                         isGhostSession = isGhostSession,
@@ -566,6 +617,12 @@ fun AivoApp(
                     },
                     onOpenSettings = openSettings,
                     onOpenModels = openModels,
+                    onOpenVoiceMode = {
+                        if (!isUncensored) {
+                            isGhostSession = false
+                            inVoiceConversation = true
+                        }
+                    },
                     onOpenSpaceWebView = openSpaceWebView,
                     onConversationCreated = { activeConversationId = it },
                     isGhostSession = isGhostSession,
@@ -711,6 +768,28 @@ fun AivoApp(
                     }
                 }
             }
+        }
+
+        if (inVoiceConversation && !isUncensored) {
+            VoiceConversationScreen(
+                conversationId = activeConversationId,
+                onConversationCreated = { newId ->
+                    activeConversationId = newId
+                },
+                onEndSession = { savedId ->
+                    inVoiceConversation = false
+                    if (!savedId.isNullOrBlank()) {
+                        activeConversationId = savedId
+                        currentTab = TopDestination.CHATS
+                        isGhostSession = false
+                        if (!isExpanded) inPhoneChatDetail = true
+                    }
+                },
+                onOpenSettings = {
+                    inVoiceConversation = false
+                    openSettings()
+                }
+            )
         }
 
         if (isUncensored) {
