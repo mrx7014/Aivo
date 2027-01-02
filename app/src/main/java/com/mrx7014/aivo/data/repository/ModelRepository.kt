@@ -8,10 +8,12 @@ import com.mrx7014.aivo.data.remote.dto.RemoteModelDto
 import com.mrx7014.aivo.data.remote.dto.RemoteModelPricingDto
 import com.mrx7014.aivo.domain.model.ActivityEventType
 import com.mrx7014.aivo.domain.model.AiModel
+import com.mrx7014.aivo.domain.model.ModelPricingTier
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.math.BigDecimal
+import java.util.Locale
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,6 +22,8 @@ import javax.inject.Singleton
  * Never labels a model free unless pricing is confirmed zero or it matches a verified free entry.
  */
 object ModelMapper {
+    private val ONE_MILLION = BigDecimal("1000000")
+
     fun favoriteKey(preset: ProviderPreset, modelId: String): String = "${preset.name}::${modelId.trim()}"
 
     fun isPricingZero(pricing: RemoteModelPricingDto?): Boolean {
@@ -27,6 +31,56 @@ object ModelMapper {
         val prompt = pricing.prompt?.trim()?.toBigDecimalOrNull() ?: return false
         val completion = pricing.completion?.trim()?.toBigDecimalOrNull() ?: return false
         return prompt.compareTo(BigDecimal.ZERO) == 0 && completion.compareTo(BigDecimal.ZERO) == 0
+    }
+
+    /**
+     * Classifies a remote pricing block strictly:
+     * - Both prompt and completion == 0 -> [ModelPricingTier.FREE]
+     * - Either prompt > 0 or completion > 0 -> [ModelPricingTier.PAID]
+     * - Missing, negative, or unparseable pricing -> [ModelPricingTier.UNKNOWN] (never guessed Free)
+     */
+    fun classifyPricing(pricing: RemoteModelPricingDto?): ModelPricingTier {
+        if (pricing == null) return ModelPricingTier.UNKNOWN
+        val prompt = pricing.prompt?.trim()?.toBigDecimalOrNull()
+        val completion = pricing.completion?.trim()?.toBigDecimalOrNull()
+        if (prompt == null && completion == null) return ModelPricingTier.UNKNOWN
+        if ((prompt != null && prompt < BigDecimal.ZERO) || (completion != null && completion < BigDecimal.ZERO)) {
+            return ModelPricingTier.UNKNOWN
+        }
+        val promptPositive = prompt != null && prompt > BigDecimal.ZERO
+        val completionPositive = completion != null && completion > BigDecimal.ZERO
+        if (promptPositive || completionPositive) return ModelPricingTier.PAID
+        if (prompt != null && completion != null &&
+            prompt.compareTo(BigDecimal.ZERO) == 0 &&
+            completion.compareTo(BigDecimal.ZERO) == 0
+        ) {
+            return ModelPricingTier.FREE
+        }
+        return ModelPricingTier.UNKNOWN
+    }
+
+    /**
+     * Formats per-token USD pricing into a compact per-1M-tokens label (e.g. "$0.15 / $0.60 per 1M").
+     */
+    fun formatPricingSummary(pricing: RemoteModelPricingDto?): String? {
+        if (classifyPricing(pricing) != ModelPricingTier.PAID || pricing == null) return null
+        val promptPerM = pricing.prompt?.trim()?.toBigDecimalOrNull()?.multiply(ONE_MILLION)
+        val completionPerM = pricing.completion?.trim()?.toBigDecimalOrNull()?.multiply(ONE_MILLION)
+        fun fmt(v: BigDecimal): String {
+            val d = v.toDouble()
+            return when {
+                d >= 10.0 -> String.format(Locale.US, "$%.1f", d)
+                d >= 0.01 -> String.format(Locale.US, "$%.2f", d)
+                else -> String.format(Locale.US, "$%.4f", d)
+            }
+        }
+        return when {
+            promptPerM != null && completionPerM != null ->
+                "${fmt(promptPerM)} / ${fmt(completionPerM)} per 1M"
+            promptPerM != null -> "${fmt(promptPerM)}/1M in"
+            completionPerM != null -> "${fmt(completionPerM)}/1M out"
+            else -> null
+        }
     }
 
     fun supportsVision(dto: RemoteModelDto): Boolean {
@@ -56,30 +110,45 @@ object ModelMapper {
         favoriteKeys: Set<String>
     ): AiModel {
         val verified = VerifiedFreeModels.find(preset, dto.id)
-        val hasLivePricing = dto.pricing != null
-        val liveFree = hasLivePricing && isPricingZero(dto.pricing)
+        val liveTier = classifyPricing(dto.pricing)
 
+        val pricingTier: ModelPricingTier
         val isFreeConfirmed: Boolean
         val verifiedDate: String?
         val freeTierNote: String?
+        val pricingSummary: String?
 
-        if (hasLivePricing) {
-            // Trust live pricing directly: never label free if live API reports non-zero cost.
-            isFreeConfirmed = liveFree
-            verifiedDate = if (liveFree) "live" else null
-            freeTierNote = if (liveFree) {
-                verified?.freeTierNote ?: "Confirmed \$0 prompt & completion pricing from live /models."
-            } else {
-                null
+        when (liveTier) {
+            ModelPricingTier.FREE -> {
+                pricingTier = ModelPricingTier.FREE
+                isFreeConfirmed = true
+                verifiedDate = "live"
+                freeTierNote = verified?.freeTierNote ?: "Confirmed \$0 prompt & completion pricing from live /models."
+                pricingSummary = null
             }
-        } else if (verified != null) {
-            isFreeConfirmed = true
-            verifiedDate = verified.verifiedDate
-            freeTierNote = verified.freeTierNote
-        } else {
-            isFreeConfirmed = false
-            verifiedDate = null
-            freeTierNote = null
+            ModelPricingTier.PAID -> {
+                // Trust live pricing directly: never label free if live API reports non-zero cost.
+                pricingTier = ModelPricingTier.PAID
+                isFreeConfirmed = false
+                verifiedDate = null
+                freeTierNote = null
+                pricingSummary = formatPricingSummary(dto.pricing)
+            }
+            ModelPricingTier.UNKNOWN -> {
+                if (verified != null) {
+                    pricingTier = ModelPricingTier.FREE
+                    isFreeConfirmed = true
+                    verifiedDate = verified.verifiedDate
+                    freeTierNote = verified.freeTierNote
+                    pricingSummary = null
+                } else {
+                    pricingTier = ModelPricingTier.UNKNOWN
+                    isFreeConfirmed = false
+                    verifiedDate = null
+                    freeTierNote = null
+                    pricingSummary = null
+                }
+            }
         }
 
         val vision = supportsVision(dto) || (verified?.supportsVision == true)
@@ -96,6 +165,8 @@ object ModelMapper {
             supportsTools = tools,
             supportsReasoning = reasoning,
             isFreeConfirmed = isFreeConfirmed,
+            pricingTier = pricingTier,
+            pricingSummary = pricingSummary,
             verifiedDate = verifiedDate,
             freeTierNote = freeTierNote,
             modelPageUrl = verified?.modelPageUrl ?: VerifiedFreeModels.modelPageUrl(preset, dto.id),

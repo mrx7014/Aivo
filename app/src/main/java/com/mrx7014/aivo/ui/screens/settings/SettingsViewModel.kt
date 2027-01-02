@@ -18,10 +18,13 @@ import com.mrx7014.aivo.data.remote.DiscoveredLocalServer
 import com.mrx7014.aivo.data.remote.EndpointTestResult
 import com.mrx7014.aivo.data.remote.EndpointTester
 import com.mrx7014.aivo.data.remote.LocalNetworkScanner
+import com.mrx7014.aivo.data.repository.PersonaRepository
 import com.mrx7014.aivo.data.repository.ProviderRepository
 import com.mrx7014.aivo.data.repository.UsageRepository
 import com.mrx7014.aivo.data.repository.UsageSummarySnapshot
 import com.mrx7014.aivo.data.repository.UsageTimeRange
+import com.mrx7014.aivo.domain.model.AllowedTool
+import com.mrx7014.aivo.domain.model.Persona
 import com.mrx7014.aivo.domain.model.ProviderConfig
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -38,6 +41,7 @@ import javax.inject.Inject
 
 data class SettingsUiState(
     val providers: List<ProviderConfig> = emptyList(),
+    val personas: List<Persona> = emptyList(),
     val settings: UserSettings = UserSettings(),
     val checkingProviderIds: Set<String> = emptySet(),
     val discoveredServers: List<DiscoveredLocalServer> = emptyList(),
@@ -58,6 +62,7 @@ private data class LanScanState(
 @HiltViewModel
 class SettingsViewModel @Inject constructor(
     private val providerRepository: ProviderRepository,
+    private val personaRepository: PersonaRepository,
     private val usageRepository: UsageRepository,
     private val endpointTester: EndpointTester,
     private val backupManager: EncryptedBackupManager,
@@ -95,9 +100,11 @@ class SettingsViewModel @Inject constructor(
     val uiState: StateFlow<SettingsUiState> = combine(
         baseSettingsFlow,
         usageRangeFlow,
-        usageBundleFlow
-    ) { base, range, summary ->
+        usageBundleFlow,
+        personaRepository.observePersonas()
+    ) { base, range, summary, personas ->
         base.copy(
+            personas = personas,
             usageRange = range,
             usageSummary = summary
         )
@@ -106,6 +113,54 @@ class SettingsViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = SettingsUiState()
     )
+
+    init {
+        viewModelScope.launch {
+            personaRepository.ensureDefaultPersonas()
+        }
+    }
+
+    fun selectPersona(persona: Persona) {
+        viewModelScope.launch {
+            personaRepository.setActivePersona(persona.id)
+        }
+    }
+
+    fun savePersona(
+        id: String?,
+        name: String,
+        avatar: String,
+        systemPrompt: String,
+        preferredProviderId: String?,
+        preferredModelId: String?
+    ) {
+        viewModelScope.launch {
+            personaRepository.savePersona(
+                id = id,
+                name = name,
+                avatar = avatar,
+                identity = systemPrompt,
+                userInfo = "",
+                abilities = "",
+                allowedTools = setOf(
+                    AllowedTool.CALCULATOR,
+                    AllowedTool.WEB_SEARCH,
+                    AllowedTool.URL_READER,
+                    AllowedTool.MEMORY_PROPOSE
+                ),
+                temperature = 0.6f,
+                preferredProviderId = preferredProviderId,
+                preferredModelId = preferredModelId,
+                setAsActive = id == null
+            )
+        }
+    }
+
+    fun deletePersona(personaId: String) {
+        viewModelScope.launch {
+            personaRepository.deletePersona(personaId)
+        }
+    }
 
     fun selectUsageRange(range: UsageTimeRange) {
         usageRangeFlow.value = range
@@ -318,6 +373,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setAutoSpeakReplies(enabled: Boolean) {
         viewModelScope.launch { preferences.setAutoSpeakReplies(enabled) }
+    }
+
+    fun setFollowUpSuggestionsEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setFollowUpSuggestionsEnabled(enabled) }
     }
 
     fun setUncensoredPassword(

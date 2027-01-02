@@ -82,6 +82,7 @@ internal fun ChatModelPickerSheet(
     liveModelsByProviderId: Map<String, List<AiModel>>,
     selectedProviderId: String?,
     selectedModelId: String,
+    titleOverride: String? = null,
     onSelectModel: (providerId: String, modelId: String) -> Unit,
     onSelectOpenAiSpace: (SpaceConfig) -> Unit,
     onToggleFavorite: (provider: ProviderConfig, modelId: String) -> Unit,
@@ -103,6 +104,7 @@ internal fun ChatModelPickerSheet(
             liveModelsByProviderId = liveModelsByProviderId,
             selectedProviderId = selectedProviderId,
             selectedModelId = selectedModelId,
+            titleOverride = titleOverride,
             onSelectModel = onSelectModel,
             onSelectOpenAiSpace = onSelectOpenAiSpace,
             onToggleFavorite = onToggleFavorite,
@@ -120,6 +122,7 @@ internal fun ChatModelPickerSheetContent(
     liveModelsByProviderId: Map<String, List<AiModel>>,
     selectedProviderId: String?,
     selectedModelId: String,
+    titleOverride: String? = null,
     onSelectModel: (providerId: String, modelId: String) -> Unit,
     onSelectOpenAiSpace: (SpaceConfig) -> Unit,
     onToggleFavorite: (provider: ProviderConfig, modelId: String) -> Unit,
@@ -252,7 +255,7 @@ internal fun ChatModelPickerSheetContent(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.model_picker_title),
+                    text = titleOverride ?: stringResource(R.string.model_picker_title),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,

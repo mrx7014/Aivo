@@ -1,9 +1,22 @@
 package com.mrx7014.aivo.ui.screens.chat
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.mrx7014.aivo.ui.components.ChatListModelAvatar
+import com.mrx7014.aivo.ui.components.aivoSharedBounds
+import com.mrx7014.aivo.ui.components.aivoSharedElement
+import com.mrx7014.aivo.ui.components.sharedChatLogoKey
+import com.mrx7014.aivo.ui.components.sharedChatTitleKey
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -17,28 +30,43 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DataUsage
+import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -82,6 +110,21 @@ internal fun ChatHeader(
     showBackButton: Boolean,
     canOpenModelPicker: Boolean,
     darkCursorVisible: Boolean,
+    searchActive: Boolean,
+    searchQuery: String,
+    searchMatchIndex: Int,
+    searchMatchCount: Int,
+    onSearchQueryChange: (String) -> Unit,
+    onSearchPrev: () -> Unit,
+    onSearchNext: () -> Unit,
+    onCloseSearch: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenUsageOverlay: () -> Unit,
+    onOpenContextMeter: () -> Unit,
+    onOpenSavedLibrary: () -> Unit,
+    onOpenPersonas: () -> Unit = {},
+    onOpenAskThree: () -> Unit = {},
+    onOpenExportChat: () -> Unit = {},
     onBack: () -> Unit,
     onOpenModelPicker: () -> Unit,
     onToggleGhostMode: () -> Unit,
@@ -95,6 +138,8 @@ internal fun ChatHeader(
     onDismissGeminiGroundingFailure: () -> Unit,
     onRetryWithWebViewSearch: () -> Unit
 ) {
+    var moreMenuExpanded by remember { mutableStateOf(false) }
+
     Column {
         TopAppBar(
             colors = if (isUncensored) {
@@ -138,6 +183,7 @@ internal fun ChatHeader(
                     }
                 } else if (activeSpace != null) {
                     // Hugging Face Space chats keep their own dedicated header without the API model picker
+                    val convId = state.conversation?.id
                     Column {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -146,7 +192,9 @@ internal fun ChatHeader(
                             Image(
                                 painter = painterResource(R.drawable.ic_brand_huggingface),
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier
+                                    .aivoSharedElement(convId?.let(::sharedChatLogoKey))
+                                    .size(22.dp)
                             )
                             Text(
                                 text = activeSpace.name,
@@ -156,7 +204,9 @@ internal fun ChatHeader(
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f, fill = false)
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .aivoSharedBounds(convId?.let(::sharedChatTitleKey))
                             )
                         }
                         Row(
@@ -174,6 +224,7 @@ internal fun ChatHeader(
                         }
                     }
                 } else {
+                    val convId = if (state.isGhostMode) null else state.conversation?.id
                     val shortModelName = remember(state.selectedModelId, state.selectedProvider?.name) {
                         when {
                             state.selectedModelId.isNotBlank() -> FriendlyModelName.format(state.selectedModelId)
@@ -182,58 +233,73 @@ internal fun ChatHeader(
                         }
                     }
                     val switchModelCd = stringResource(R.string.chat_switch_model_cd)
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = if (state.isGhostMode) {
-                                stringResource(R.string.ghost_mode_title)
-                            } else {
-                                state.conversation?.title ?: stringResource(R.string.app_name)
-                            },
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                textDirection = TextDirection.Content
-                            ),
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        // Model name button in header opening the per-chat quick model picker sheet
-                        Surface(
-                            onClick = onOpenModelPicker,
-                            enabled = canOpenModelPicker,
-                            shape = RoundedCornerShape(99.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                            modifier = Modifier.semantics {
-                                role = Role.Button
-                                contentDescription = switchModelCd
-                            }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (!state.isGhostMode) {
+                            ChatListModelAvatar(
+                                modelId = state.selectedModelId.ifBlank { state.conversation?.modelId },
+                                providerName = state.selectedProvider?.name ?: state.conversation?.lastModelProviderName,
+                                isUncensored = false,
+                                size = 30.dp,
+                                modifier = Modifier.aivoSharedElement(convId?.let(::sharedChatLogoKey))
+                            )
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f, fill = false),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .heightIn(min = 28.dp)
-                                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                state.selectedProvider?.let { prov ->
-                                    ProviderLogoBadge(preset = prov.preset, size = 14.dp)
+                            Text(
+                                text = if (state.isGhostMode) {
+                                    stringResource(R.string.ghost_mode_title)
+                                } else {
+                                    state.conversation?.title ?: stringResource(R.string.app_name)
+                                },
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    textDirection = TextDirection.Content
+                                ),
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.aivoSharedBounds(convId?.let(::sharedChatTitleKey))
+                            )
+                            // Model name button in header opening the per-chat quick model picker sheet
+                            Surface(
+                                onClick = onOpenModelPicker,
+                                enabled = canOpenModelPicker,
+                                shape = RoundedCornerShape(99.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                modifier = Modifier.semantics {
+                                    role = Role.Button
+                                    contentDescription = switchModelCd
                                 }
-                                Text(
-                                    text = shortModelName.ifBlank { stringResource(R.string.chat_no_provider_title) },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f, fill = false)
-                                )
-                                if (canOpenModelPicker) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.KeyboardArrowDown,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(16.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .heightIn(min = 26.dp)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    Text(
+                                        text = shortModelName.ifBlank { stringResource(R.string.chat_no_provider_title) },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
                                     )
+                                    if (canOpenModelPicker) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -241,6 +307,14 @@ internal fun ChatHeader(
                 }
             },
             actions = {
+                // Usage ring in the chat header (never on home screen)
+                if (!isUncensored && activeSpace == null) {
+                    ChatHeaderUsageRingButton(
+                        evaluation = state.activeProviderLimitEvaluation,
+                        onClick = onOpenUsageOverlay
+                    )
+                }
+
                 // Labelled Private / Ghost mode control
                 Surface(
                     onClick = onToggleGhostMode,
@@ -266,12 +340,12 @@ internal fun ChatHeader(
                             else -> MaterialTheme.colorScheme.outlineVariant
                         }
                     ),
-                    modifier = Modifier.padding(end = 4.dp)
+                    modifier = Modifier.padding(end = 2.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .heightIn(min = 36.dp)
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -291,24 +365,192 @@ internal fun ChatHeader(
                         )
                     }
                 }
-                IconButton(onClick = onOpenActivitySheet) {
+
+                // Overflow action opens a thumb-reachable ModalBottomSheet (Item 28)
+                IconButton(onClick = { moreMenuExpanded = true }) {
                     Icon(
-                        imageVector = Icons.Rounded.Terminal,
-                        contentDescription = stringResource(R.string.chat_activity_button),
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(R.string.chat_more_actions_cd),
                         tint = if (isUncensored) DarkwebCrimson else MaterialTheme.colorScheme.onSurface
                     )
                 }
-                if (isUncensored) {
-                    IconButton(onClick = onOpenSettings) {
-                        Icon(
-                            imageVector = Icons.Rounded.Settings,
-                            contentDescription = stringResource(R.string.chat_open_settings),
-                            tint = DarkwebTextMuted
+            }
+        )
+
+        if (moreMenuExpanded) {
+            ChatMoreActionsSheet(
+                state = state,
+                isUncensored = isUncensored,
+                activeSpace = activeSpace,
+                onDismiss = { moreMenuExpanded = false },
+                onOpenSearch = {
+                    moreMenuExpanded = false
+                    onOpenSearch()
+                },
+                onOpenPersonas = {
+                    moreMenuExpanded = false
+                    onOpenPersonas()
+                },
+                onOpenAskThree = {
+                    moreMenuExpanded = false
+                    onOpenAskThree()
+                },
+                onOpenContextMeter = {
+                    moreMenuExpanded = false
+                    onOpenContextMeter()
+                },
+                onOpenExportChat = {
+                    moreMenuExpanded = false
+                    onOpenExportChat()
+                },
+                onOpenSavedLibrary = {
+                    moreMenuExpanded = false
+                    onOpenSavedLibrary()
+                },
+                onOpenActivitySheet = {
+                    moreMenuExpanded = false
+                    onOpenActivitySheet()
+                },
+                onOpenSettings = {
+                    moreMenuExpanded = false
+                    onOpenSettings()
+                }
+            )
+        }
+
+        // Ask 3 models live progress banner
+        val askThreeDone = state.askThreeCompletedCount
+        AnimatedVisibility(visible = askThreeDone != null && !isUncensored) {
+            if (askThreeDone != null) {
+                Surface(
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ask_three_streaming_banner, askThreeDone),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                        LinearProgressIndicator(
+                            progress = { (askThreeDone / 3f).coerceIn(0.12f, 1f) },
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                 }
             }
-        )
+        }
+
+        // Inline in-chat Search bar with match count and Prev / Next arrows
+        AnimatedVisibility(visible = searchActive) {
+            Surface(
+                color = if (isUncensored) DarkwebSurfaceLow else MaterialTheme.colorScheme.surfaceContainerHigh,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    OutlinedTextField(
+                        value = searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        placeholder = {
+                            Text(
+                                text = stringResource(R.string.chat_search_placeholder),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (searchQuery.isNotBlank()) {
+                        Text(
+                            text = if (searchMatchCount > 0) {
+                                stringResource(R.string.chat_search_counter, searchMatchIndex + 1, searchMatchCount)
+                            } else {
+                                stringResource(R.string.chat_search_no_matches)
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = onSearchPrev,
+                        enabled = searchMatchCount > 0
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowUp,
+                            contentDescription = stringResource(R.string.chat_search_prev_cd)
+                        )
+                    }
+                    IconButton(
+                        onClick = onSearchNext,
+                        enabled = searchMatchCount > 0
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.chat_search_next_cd)
+                        )
+                    }
+                    IconButton(onClick = onCloseSearch) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = stringResource(R.string.action_close)
+                        )
+                    }
+                }
+            }
+        }
+
+        // Context window near-limit banner (>= 70%) inviting Summarize & continue
+        AnimatedVisibility(
+            visible = !isUncensored && activeSpace == null && !state.isGhostMode &&
+                state.contextEstimate.isNearLimit && !searchActive
+        ) {
+            Surface(
+                onClick = onOpenContextMeter,
+                color = MaterialTheme.colorScheme.secondaryContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.DataUsage,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.context_meter_near_limit_warning,
+                            state.contextEstimate.percentFull
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
         AnimatedVisibility(visible = state.isGhostMode) {
             Surface(
                 color = if (isUncensored) DarkwebBlood.copy(alpha = 0.72f) else MaterialTheme.colorScheme.tertiaryContainer,
@@ -602,5 +844,125 @@ internal fun ChatHeader(
                 }
             }
         }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ChatMoreActionsSheet(
+    state: ChatUiState,
+    isUncensored: Boolean,
+    activeSpace: SpaceConfig?,
+    onDismiss: () -> Unit,
+    onOpenSearch: () -> Unit,
+    onOpenPersonas: () -> Unit,
+    onOpenAskThree: () -> Unit,
+    onOpenContextMeter: () -> Unit,
+    onOpenExportChat: () -> Unit,
+    onOpenSavedLibrary: () -> Unit,
+    onOpenActivitySheet: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.chat_actions_sheet_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+            HorizontalDivider(modifier = Modifier.padding(bottom = 4.dp))
+
+            ChatHeaderSheetRow(
+                icon = Icons.Rounded.Search,
+                label = stringResource(R.string.chat_search_action),
+                onClick = onOpenSearch
+            )
+            if (!isUncensored && activeSpace == null) {
+                ChatHeaderSheetRow(
+                    icon = Icons.Rounded.Face,
+                    label = "${stringResource(R.string.personas_menu_action)} · ${state.selectedPersona?.name ?: "Aivo"}",
+                    onClick = onOpenPersonas
+                )
+                if (state.providers.isNotEmpty() && !state.isGhostMode) {
+                    ChatHeaderSheetRow(
+                        icon = Icons.Rounded.AutoAwesome,
+                        label = stringResource(R.string.ask_three_menu_label),
+                        onClick = onOpenAskThree
+                    )
+                }
+                ChatHeaderSheetRow(
+                    icon = Icons.Rounded.DataUsage,
+                    label = "${stringResource(R.string.context_meter_menu_label)} (${state.contextEstimate.percentFull}%)",
+                    onClick = onOpenContextMeter
+                )
+            }
+            if (!isUncensored && !state.isGhostMode && state.messages.isNotEmpty()) {
+                ChatHeaderSheetRow(
+                    icon = Icons.Rounded.Share,
+                    label = stringResource(R.string.export_chat_menu_action),
+                    onClick = onOpenExportChat
+                )
+            }
+            if (!isUncensored) {
+                ChatHeaderSheetRow(
+                    icon = Icons.Rounded.Bookmarks,
+                    label = stringResource(R.string.saved_library_title),
+                    onClick = onOpenSavedLibrary
+                )
+            }
+            ChatHeaderSheetRow(
+                icon = Icons.Rounded.Terminal,
+                label = stringResource(R.string.chat_activity_button),
+                onClick = onOpenActivitySheet
+            )
+            if (isUncensored) {
+                ChatHeaderSheetRow(
+                    icon = Icons.Rounded.Settings,
+                    label = stringResource(R.string.chat_open_settings),
+                    onClick = onOpenSettings
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatHeaderSheetRow(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
     }
 }

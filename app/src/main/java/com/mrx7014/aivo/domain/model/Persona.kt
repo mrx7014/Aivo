@@ -18,6 +18,8 @@ data class Persona(
     val allowedTools: Set<AllowedTool>,
     val temperature: Float = 0.7f,
     val isDefault: Boolean = false,
+    val preferredProviderId: String? = null,
+    val preferredModelId: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 )
 

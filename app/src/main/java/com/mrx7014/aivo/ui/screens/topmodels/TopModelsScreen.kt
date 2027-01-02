@@ -84,7 +84,7 @@ fun TopModelsScreen(
                             Icon(
                                 imageVector = Icons.Rounded.EmojiEvents,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(22.dp)
                             )
                             Text(
@@ -127,6 +127,7 @@ fun TopModelsContent(
     onOpenArena: (presetModelId: String?) -> Unit,
     extraBottomPadding: Dp = 0.dp,
     onShowToast: ((String) -> Unit)? = null,
+    onVisibleCountChanged: ((Int) -> Unit)? = null,
     viewModel: TopModelsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -134,6 +135,10 @@ fun TopModelsContent(
     var setupEntry by remember { mutableStateOf<RankedModelEntry?>(null) }
     var detailsEntry by remember { mutableStateOf<RankedModelEntry?>(null) }
     val copiedMsg = stringResource(R.string.models_copied_id)
+
+    androidx.compose.runtime.LaunchedEffect(state.entries.size) {
+        onVisibleCountChanged?.invoke(state.entries.size)
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -145,12 +150,12 @@ fun TopModelsContent(
         ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Arena Compare Hero Card (kept as the single clear Arena entry point)
+        // Arena Compare Hero Card (neutral container so primary highlights the main CTA button)
         item(key = "arena_hero") {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -162,14 +167,14 @@ fun TopModelsContent(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(16.dp),
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.surfaceContainerHighest,
                         modifier = Modifier.size(48.dp)
                     ) {
                         Box(contentAlignment = Alignment.Center) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.CompareArrows,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
+                                tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(24.dp)
                             )
                         }
@@ -179,12 +184,12 @@ fun TopModelsContent(
                             text = stringResource(R.string.arena_banner_title),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = stringResource(R.string.arena_banner_subtitle),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Button(

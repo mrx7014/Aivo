@@ -24,6 +24,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class ChatsUiState(
+    val isLoaded: Boolean = false,
     val searchQuery: String = "",
     val folders: List<ChatFolder> = emptyList(),
     val selectedFolderId: String? = null,
@@ -86,6 +87,7 @@ class ChatsViewModel @Inject constructor(
         val validFolder = activeFolder?.takeIf { id -> folders.any { it.id == id } }
         val filtered = if (validFolder == null) all else all.filter { it.folderId == validFolder }
         ChatsUiState(
+            isLoaded = true,
             searchQuery = query,
             folders = folders,
             selectedFolderId = validFolder,

@@ -1,23 +1,30 @@
 package com.mrx7014.aivo.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Key
@@ -27,7 +34,6 @@ import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -41,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -50,13 +57,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.preferences.ApiKeyProviderDetector
 import com.mrx7014.aivo.data.VerifiedFreeModels
 import com.mrx7014.aivo.data.remote.EndpointTestResult
 import com.mrx7014.aivo.domain.model.ProviderConfig
 import com.mrx7014.aivo.domain.model.ProviderPreset
+import kotlinx.coroutines.launch
 
 /**
  * Formats a raw provider model ID into a short, readable friendly name for compact UI slots.
@@ -84,15 +94,19 @@ object FriendlyModelName {
     }
 }
 
+private sealed interface PresetCardItem {
+    data class Provider(val preset: ProviderPreset) : PresetCardItem
+    data object Space : PresetCardItem
+}
+
 /**
  * Reusable provider creation/editing dialog shared by Settings, Models, Top Models, and Chat empty states.
  *
- * - In Settings Add flow: shows preset selector chips + full provider fields.
- * - In in-place Quick Setup mode (`quickSetupModelId != null`): prefills preset, base URL, and model ID
- *   so the user only needs to paste their API key, with a "Get API key" link, live Test button,
- *   and optional expandable advanced fields.
+ * - In Add flow: shows a horizontally scrolling, snapping row of provider logo cards with the next
+ *   card visibly peeking, plus API key prefix auto-detection (never overriding a manual choice silently).
+ * - In Quick Setup mode (`quickSetupModelId != null`): prefills preset, base URL, and model ID so
+ *   only the API key needs pasting.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ProviderEditorDialog(
     initial: ProviderConfig?,
@@ -123,12 +137,30 @@ fun ProviderEditorDialog(
 ) {
     val isQuickSetup = !quickSetupModelId.isNullOrBlank()
     val uriHandler = LocalUriHandler.current
+    val coroutineScope = rememberCoroutineScope()
+
+    val presetItems = remember(onOpenSpacePreview != null) {
+        buildList {
+            ProviderPreset.entries.forEach { add(PresetCardItem.Provider(it)) }
+            if (onOpenSpacePreview != null) add(PresetCardItem.Space)
+        }
+    }
+    val initialIndex = remember(initial?.preset, initialPreset) {
+        val target = initial?.preset ?: initialPreset
+        ProviderPreset.entries.indexOf(target).coerceAtLeast(0)
+    }
+    val presetListState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
+    val snapFling = rememberSnapFlingBehavior(lazyListState = presetListState)
 
     var isSpacePresetSelected by remember { mutableStateOf(false) }
     var spaceLinkInput by remember { mutableStateOf("") }
     var spaceLinkError by remember { mutableStateOf(false) }
 
     var preset by remember { mutableStateOf(initial?.preset ?: initialPreset) }
+    var userManuallyPickedPreset by remember { mutableStateOf(false) }
+    var autoDetectedBannerPreset by remember { mutableStateOf<ProviderPreset?>(null) }
+    var switchSuggestionPreset by remember { mutableStateOf<ProviderPreset?>(null) }
+
     var name by remember { mutableStateOf(initial?.name ?: initialPreset.displayName) }
     var baseUrl by remember { mutableStateOf(initial?.baseUrl ?: initialPreset.defaultBaseUrl) }
     var defaultModel by remember {
@@ -147,6 +179,28 @@ fun ProviderEditorDialog(
 
     var isTesting by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<EndpointTestResult?>(null) }
+
+    fun applyPreset(target: ProviderPreset, isManual: Boolean) {
+        val previousPreset = preset
+        isSpacePresetSelected = false
+        preset = target
+        if (name.isBlank() || name == previousPreset.displayName) {
+            name = target.displayName
+        } else if (isManual) {
+            name = target.displayName
+        }
+        baseUrl = target.defaultBaseUrl
+        testResult = null
+        if (target.suggestedDefaultModel.isNotBlank() &&
+            (isManual || defaultModel.isBlank() || defaultModel == previousPreset.suggestedDefaultModel)
+        ) {
+            defaultModel = target.suggestedDefaultModel
+        }
+        val idx = ProviderPreset.entries.indexOf(target)
+        if (idx >= 0) {
+            coroutineScope.launch { presetListState.animateScrollToItem(idx) }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -193,7 +247,9 @@ fun ProviderEditorDialog(
                                     ?: FriendlyModelName.format(defaultModel),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = stringResource(R.string.provider_quick_setup_subtitle, preset.displayName),
@@ -203,54 +259,67 @@ fun ProviderEditorDialog(
                         }
                     }
                 } else if (initial == null) {
-                    // Preset chips shown ONLY inside the Add flow
+                    // Horizontally scrolling, snapping row of logo cards with next card peeking
                     Text(
                         text = stringResource(R.string.settings_provider_presets),
-                        style = MaterialTheme.typography.labelMedium
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    LazyRow(
+                        state = presetListState,
+                        flingBehavior = snapFling,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        contentPadding = PaddingValues(end = 36.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        ProviderPreset.entries.forEach { p ->
-                            FilterChip(
-                                selected = !isSpacePresetSelected && preset == p,
-                                onClick = {
-                                    isSpacePresetSelected = false
-                                    preset = p
-                                    name = p.displayName
-                                    baseUrl = p.defaultBaseUrl
-                                    testResult = null
-                                    if (p.suggestedDefaultModel.isNotBlank()) {
-                                        defaultModel = p.suggestedDefaultModel
-                                    }
-                                },
-                                leadingIcon = { ProviderLogoBadge(preset = p, size = 16.dp) },
-                                label = { Text(p.displayName, style = MaterialTheme.typography.labelSmall) }
-                            )
-                        }
-                        if (onOpenSpacePreview != null) {
-                            FilterChip(
-                                selected = isSpacePresetSelected,
-                                onClick = {
-                                    isSpacePresetSelected = true
-                                    spaceLinkError = false
-                                    testResult = null
-                                },
-                                leadingIcon = { ProviderLogoBadge(preset = ProviderPreset.HUGGINGFACE, size = 16.dp) },
-                                label = {
-                                    Text(
-                                        text = stringResource(R.string.spaces_preset_name),
-                                        style = MaterialTheme.typography.labelSmall
+                        itemsIndexed(
+                            items = presetItems,
+                            key = { _, item ->
+                                when (item) {
+                                    is PresetCardItem.Provider -> item.preset.name
+                                    PresetCardItem.Space -> "HF_SPACES"
+                                }
+                            }
+                        ) { index, item ->
+                            when (item) {
+                                is PresetCardItem.Provider -> {
+                                    val selected = !isSpacePresetSelected && preset == item.preset
+                                    ProviderPresetLogoCard(
+                                        preset = item.preset,
+                                        label = item.preset.displayName,
+                                        selected = selected,
+                                        onClick = {
+                                            userManuallyPickedPreset = true
+                                            autoDetectedBannerPreset = null
+                                            switchSuggestionPreset = null
+                                            applyPreset(item.preset, isManual = true)
+                                            coroutineScope.launch { presetListState.animateScrollToItem(index) }
+                                        }
                                     )
                                 }
-                            )
+                                PresetCardItem.Space -> {
+                                    ProviderPresetLogoCard(
+                                        preset = ProviderPreset.HUGGINGFACE,
+                                        label = stringResource(R.string.spaces_preset_name),
+                                        selected = isSpacePresetSelected,
+                                        onClick = {
+                                            userManuallyPickedPreset = true
+                                            autoDetectedBannerPreset = null
+                                            switchSuggestionPreset = null
+                                            isSpacePresetSelected = true
+                                            spaceLinkError = false
+                                            testResult = null
+                                            coroutineScope.launch { presetListState.animateScrollToItem(index) }
+                                        }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
 
                 if (isSpacePresetSelected && onOpenSpacePreview != null) {
-                    // Task 2.2: Hugging Face (Spaces) preset shows ONLY a "Space link" field (no base URL or model ID)
+                    // Hugging Face (Spaces) preset shows ONLY a "Space link" field (no base URL or model ID)
                     OutlinedTextField(
                         value = spaceLinkInput,
                         onValueChange = {
@@ -267,13 +336,35 @@ fun ProviderEditorDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                 } else {
-                    // API Key input + Get API key link right up front
+                    // API Key input + auto-detect provider by prefix without ever logging keys
                     OutlinedTextField(
                         value = apiKeyInput,
-                        onValueChange = {
-                            apiKeyInput = it
+                        onValueChange = { newValue ->
+                            apiKeyInput = newValue
                             apiKeyTouched = true
                             testResult = null
+                            if (initial == null && !isQuickSetup) {
+                                val detected = ApiKeyProviderDetector.detect(newValue)
+                                when {
+                                    detected == null -> {
+                                        autoDetectedBannerPreset = null
+                                        switchSuggestionPreset = null
+                                    }
+                                    detected == preset -> {
+                                        switchSuggestionPreset = null
+                                    }
+                                    !userManuallyPickedPreset -> {
+                                        switchSuggestionPreset = null
+                                        autoDetectedBannerPreset = detected
+                                        applyPreset(detected, isManual = false)
+                                    }
+                                    else -> {
+                                        // Never silently override a manual choice: offer a one-tap switch
+                                        autoDetectedBannerPreset = null
+                                        switchSuggestionPreset = detected
+                                    }
+                                }
+                            }
                         },
                         label = { Text(stringResource(R.string.settings_provider_api_key)) },
                         placeholder = { Text(preset.apiKeyPlaceholder) },
@@ -295,6 +386,78 @@ fun ProviderEditorDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
+
+                    // Confirmation banner when provider was auto-selected from key prefix
+                    AnimatedVisibility(visible = autoDetectedBannerPreset != null) {
+                        autoDetectedBannerPreset?.let { detected ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.provider_key_autodetected, detected.displayName),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Non-intrusive switch suggestion when user manually picked another preset
+                    AnimatedVisibility(visible = switchSuggestionPreset != null) {
+                        switchSuggestionPreset?.let { suggested ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(
+                                            R.string.provider_key_switch_suggestion,
+                                            suggested.displayName
+                                        ),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        onClick = {
+                                            switchSuggestionPreset = null
+                                            autoDetectedBannerPreset = suggested
+                                            applyPreset(suggested, isManual = true)
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.provider_key_switch_action))
+                                    }
+                                }
+                            }
+                        }
+                    }
 
                     if (preset.getApiKeyUrl.isNotBlank()) {
                         TextButton(
@@ -483,4 +646,56 @@ fun ProviderEditorDialog(
             }
         }
     )
+}
+
+@Composable
+internal fun ProviderPresetLogoCard(
+    preset: ProviderPreset,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = RoundedCornerShape(16.dp),
+        color = if (selected) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = if (selected) 1.5.dp else 1.dp,
+            color = if (selected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+            }
+        ),
+        modifier = Modifier
+            .width(104.dp)
+            .heightIn(min = 84.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ProviderLogoBadge(preset = preset, size = 30.dp)
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
+                textAlign = TextAlign.Center,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }

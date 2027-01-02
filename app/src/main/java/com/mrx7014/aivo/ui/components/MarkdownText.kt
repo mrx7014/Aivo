@@ -17,11 +17,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -61,6 +63,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.chat.ChatSearchMatcher
 import com.mrx7014.aivo.core.markdown.CodeHighlightPalette
 import com.mrx7014.aivo.core.markdown.CodeSyntaxHighlighter
 import com.mrx7014.aivo.core.markdown.InlineSpan
@@ -90,7 +93,9 @@ private fun rememberSpansDirection(spans: List<InlineSpan>): LayoutDirection {
 fun MarkdownText(
     markdown: String,
     modifier: Modifier = Modifier,
-    textColor: Color = MaterialTheme.colorScheme.onSurface
+    textColor: Color = MaterialTheme.colorScheme.onSurface,
+    highlightQuery: String = "",
+    onBookmarkCodeBlock: ((language: String, code: String) -> Unit)? = null
 ) {
     val blocks = remember(markdown) { MarkdownParser.parse(markdown) }
     val uriHandler = LocalUriHandler.current
@@ -115,6 +120,7 @@ fun MarkdownText(
                                     fontWeight = FontWeight.Bold,
                                     textDirection = TextDirection.Content
                                 ),
+                                highlightQuery = highlightQuery,
                                 modifier = Modifier.fillMaxWidth(),
                                 onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
                             )
@@ -130,6 +136,7 @@ fun MarkdownText(
                                     color = textColor,
                                     textDirection = TextDirection.Content
                                 ),
+                                highlightQuery = highlightQuery,
                                 modifier = Modifier.fillMaxWidth(),
                                 onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
                             )
@@ -139,7 +146,11 @@ fun MarkdownText(
                     is MarkdownBlock.CodeBlock -> {
                         CodeBlockCard(
                             language = block.language,
-                            code = block.code
+                            code = block.code,
+                            highlightQuery = highlightQuery,
+                            onBookmark = onBookmarkCodeBlock?.let { cb ->
+                                { cb(block.language, block.code) }
+                            }
                         )
                     }
 
@@ -176,6 +187,7 @@ fun MarkdownText(
                                         fontStyle = FontStyle.Italic,
                                         textDirection = TextDirection.Content
                                     ),
+                                    highlightQuery = highlightQuery,
                                     modifier = Modifier.weight(1f),
                                     onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
                                 )
@@ -204,6 +216,7 @@ fun MarkdownText(
                                                 color = textColor,
                                                 textDirection = TextDirection.Content
                                             ),
+                                            highlightQuery = highlightQuery,
                                             modifier = Modifier.weight(1f),
                                             onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
                                         )
@@ -234,6 +247,7 @@ fun MarkdownText(
                                                 color = textColor,
                                                 textDirection = TextDirection.Content
                                             ),
+                                            highlightQuery = highlightQuery,
                                             modifier = Modifier.weight(1f),
                                             onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
                                         )
@@ -248,6 +262,7 @@ fun MarkdownText(
                             headers = block.headers,
                             rows = block.rows,
                             textColor = textColor,
+                            highlightQuery = highlightQuery,
                             onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
                         )
                     }
@@ -275,15 +290,18 @@ fun MarkdownText(
 private fun InlineMarkdownText(
     spans: List<InlineSpan>,
     style: TextStyle,
+    highlightQuery: String = "",
     modifier: Modifier = Modifier,
     onOpenUrl: (String) -> Unit
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val codeBg = MaterialTheme.colorScheme.surfaceContainerHighest
     val codeFg = MaterialTheme.colorScheme.onSurface
+    val highlightBg = MaterialTheme.colorScheme.tertiaryContainer
+    val highlightFg = MaterialTheme.colorScheme.onTertiaryContainer
 
-    val annotated = remember(spans, primary, codeBg, codeFg) {
-        buildAnnotatedString {
+    val annotated = remember(spans, primary, codeBg, codeFg, highlightQuery, highlightBg, highlightFg) {
+        val base = buildAnnotatedString {
             spans.forEach { span ->
                 when (span) {
                     is InlineSpan.Text -> append(span.text)
@@ -347,6 +365,12 @@ private fun InlineMarkdownText(
                 }
             }
         }
+        ChatSearchMatcher.highlightAnnotatedString(
+            source = base,
+            query = highlightQuery,
+            highlightBg = highlightBg,
+            highlightFg = highlightFg
+        )
     }
 
     Text(
@@ -359,11 +383,14 @@ private fun InlineMarkdownText(
 @Composable
 private fun CodeBlockCard(
     language: String,
-    code: String
+    code: String,
+    highlightQuery: String = "",
+    onBookmark: (() -> Unit)? = null
 ) {
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
     var copied by remember { mutableStateOf(false) }
+    var bookmarked by remember { mutableStateOf(false) }
     var showPreview by remember { mutableStateOf(false) }
     val canPreview = remember(language, code) { isPreviewableCodeBlock(language, code) }
 
@@ -377,6 +404,8 @@ private fun CodeBlockCard(
             isUncensored = isUncensored
         )
     }
+    val highlightBg = MaterialTheme.colorScheme.tertiaryContainer
+    val highlightFg = MaterialTheme.colorScheme.onTertiaryContainer
 
     // Check LRU cache synchronously so completed blocks never flicker or re-tokenize during streaming;
     // uncached (e.g. actively streaming) blocks are highlighted off the main thread on Dispatchers.Default.
@@ -397,6 +426,14 @@ private fun CodeBlockCard(
                 CodeSyntaxHighlighter.highlight(code, language, palette)
             }
         }
+    }
+    val displayCode = remember(highlightedText, highlightQuery, highlightBg, highlightFg) {
+        ChatSearchMatcher.highlightAnnotatedString(
+            source = highlightedText,
+            query = highlightQuery,
+            highlightBg = highlightBg,
+            highlightFg = highlightFg
+        )
     }
 
     val languageLabel = remember(language) {
@@ -470,6 +507,21 @@ private fun CodeBlockCard(
                                 )
                             }
                         }
+                        if (onBookmark != null) {
+                            IconButton(
+                                onClick = {
+                                    onBookmark()
+                                    bookmarked = true
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = if (bookmarked) Icons.Rounded.Check else Icons.Rounded.BookmarkAdd,
+                                    contentDescription = stringResource(R.string.saved_library_code_bookmark),
+                                    tint = if (bookmarked) MaterialTheme.colorScheme.primary else palette.comment,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                         TextButton(
                             onClick = {
                                 clipboard.setText(AnnotatedString(code))
@@ -496,7 +548,7 @@ private fun CodeBlockCard(
                         .padding(12.dp)
                 ) {
                     Text(
-                        text = highlightedText,
+                        text = displayCode,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontFamily = FontFamily.Monospace,
                             fontSize = 13.sp,
@@ -515,6 +567,7 @@ private fun MarkdownTable(
     headers: List<List<InlineSpan>>,
     rows: List<List<List<InlineSpan>>>,
     textColor: Color,
+    highlightQuery: String = "",
     onOpenUrl: (String) -> Unit
 ) {
     Surface(
@@ -535,6 +588,7 @@ private fun MarkdownTable(
                     InlineMarkdownText(
                         spans = cell,
                         style = MaterialTheme.typography.labelLarge.copy(color = textColor),
+                        highlightQuery = highlightQuery,
                         modifier = Modifier.width(120.dp),
                         onOpenUrl = onOpenUrl
                     )
@@ -550,6 +604,7 @@ private fun MarkdownTable(
                         InlineMarkdownText(
                             spans = cell,
                             style = MaterialTheme.typography.bodyMedium.copy(color = textColor),
+                            highlightQuery = highlightQuery,
                             modifier = Modifier.width(120.dp),
                             onOpenUrl = onOpenUrl
                         )

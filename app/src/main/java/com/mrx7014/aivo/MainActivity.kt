@@ -188,6 +188,16 @@ class MainActivity : AppCompatActivity() {
     private fun handleIncomingIntent(intent: Intent?) {
         if (intent == null) return
         when (intent.action) {
+            ACTION_OPEN_CONVERSATION -> {
+                val convId = intent.getStringExtra(EXTRA_CONVERSATION_ID)?.takeIf { it.isNotBlank() }
+                if (convId != null) {
+                    incomingActionFlow.value = IncomingLaunchAction(
+                        id = System.nanoTime(),
+                        openConversationId = convId,
+                        isExternalShortcut = true
+                    )
+                }
+            }
             ACTION_QUICK_CHAT,
             ACTION_SHORTCUT_NEW_CHAT -> {
                 incomingActionFlow.value = IncomingLaunchAction(
@@ -271,5 +281,7 @@ class MainActivity : AppCompatActivity() {
         const val ACTION_SHORTCUT_NEW_CHAT = "com.mrx7014.aivo.ACTION_SHORTCUT_NEW_CHAT"
         const val ACTION_SHORTCUT_VOICE_CHAT = "com.mrx7014.aivo.ACTION_SHORTCUT_VOICE_CHAT"
         const val ACTION_SHORTCUT_PRIVATE_CHAT = "com.mrx7014.aivo.ACTION_SHORTCUT_PRIVATE_CHAT"
+        const val ACTION_OPEN_CONVERSATION = "com.mrx7014.aivo.ACTION_OPEN_CONVERSATION"
+        const val EXTRA_CONVERSATION_ID = "com.mrx7014.aivo.EXTRA_CONVERSATION_ID"
     }
 }

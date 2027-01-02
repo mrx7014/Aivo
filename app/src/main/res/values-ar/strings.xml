@@ -819,4 +819,207 @@
     <string name="usage_reset_done">تمت إعادة ضبط عدادات الاستخدام</string>
     <string name="usage_tokens_pair">إدخال %1$s · إخراج %2$s</string>
     <string name="usage_requests_count">%1$d طلب</string>
+
+    <!-- Round 3 Phase 1: Models filters, header, API key detection, Composer + menu -->
+    <string name="models_filter_all">الكل</string>
+    <string name="models_filter_free">مجاني</string>
+    <string name="models_filter_paid">مدفوع</string>
+    <string name="models_badge_paid">مدفوع</string>
+    <string name="models_count_pill_desc">يتم عرض %1$d نموذج</string>
+    <string name="models_providers_stack_desc">مزوّدو الذكاء الاصطناعي المدعومون</string>
+    <string name="models_provider_catalog_sync">مزامنة كتالوج المزوّدين</string>
+    <string name="models_provider_catalog_syncing">جارٍ تحميل النماذج من مزوّديك المضافين…</string>
+    <string name="models_empty_filter_paid">لا توجد نماذج مدفوعة محمّلة بعد. أضف مزوّداً يوفر بيانات التسعير (مثل OpenRouter) أو قم بمزامنة الكتالوج.</string>
+    <string name="models_empty_filter_generic">لم يتم العثور على نماذج مطابقة.</string>
+    <string name="provider_key_autodetected">تم التعرف على مفتاح %1$s</string>
+    <string name="provider_key_switch_suggestion">يبدو أنه مفتاح %1$s. هل تريد تبديل المزوّد؟</string>
+    <string name="provider_key_switch_action">تبديل</string>
+    <string name="composer_add_menu_desc">إضافة مرفق أو أداة</string>
+    <string name="composer_menu_web_search">بحث الويب</string>
+    <string name="composer_menu_thinking">التفكير</string>
+    <string name="composer_chip_remove_desc">إيقاف %1$s</string>
+    <string name="composer_active_on">مفعّل</string>
+
+    <!-- Round 3 Phase 2: Chat Experience -->
+    <string name="sources_pill_more">+%1$d</string>
+    <string name="sources_sheet_title">المصادر (%1$d)</string>
+    <string name="sources_pill_cd">عرض %1$d مصادر</string>
+    <string name="chat_usage_ring_cd">الاستخدام والحدود</string>
+    <string name="chat_usage_card_title">الاستخدام والحدود</string>
+    <string name="chat_usage_card_close">إغلاق</string>
+    <string name="chat_more_actions_cd">المزيد من خيارات المحادثة</string>
+
+    <!-- Readable Error Cards -->
+    <string name="error_title_auth">فشلت المصادقة</string>
+    <string name="error_body_auth">تم رفض مفتاح الـ API أو انتهت صلاحيته. تحقق من المفتاح في إعدادات المزوّد أو جرّب نموذجاً آخر.</string>
+    <string name="error_title_rate_limit">تم بلوغ حد المعدّل</string>
+    <string name="error_body_rate_limit">يقوم هذا المزوّد بتقييد الطلبات مؤقتاً أو انتهت حصتك المجانية. انتظر قليلاً أو بدّل النموذج.</string>
+    <string name="error_title_quota">الرصيد أو الحصة غير كافية</string>
+    <string name="error_body_quota">لا يوجد رصيد كافٍ في حسابك لهذا النموذج. جرّب نموذجاً مجانياً أو حدّث الفوترة لدى المزوّد.</string>
+    <string name="error_title_model_not_found">النموذج غير متاح</string>
+    <string name="error_body_model_not_found">معرّف النموذج المحدد غير موجود أو لم يعد متوفراً لدى هذا المزوّد. جرّب اختيار نموذج آخر.</string>
+    <string name="error_title_context_length">المحادثة طويلة جداً</string>
+    <string name="error_body_context_length">تجاوزت هذه المحادثة حد السياق للنموذج. لخّصها وتابع في محادثة جديدة أو اختر نموذجاً بسياق أكبر.</string>
+    <string name="error_title_network">مشكلة في الاتصال</string>
+    <string name="error_body_network">تعذر الوصول إلى المزوّد. تحقق من اتصالك بالإنترنت وأعد المحاولة.</string>
+    <string name="error_title_timeout">انتهت مهلة الطلب</string>
+    <string name="error_body_timeout">استغرق المزوّد وقتاً طويلاً للرد. أعد المحاولة أو بدّل إلى نموذج أسرع.</string>
+    <string name="error_title_server">خطأ مؤقت من الخادم</string>
+    <string name="error_body_server">أرجع المزوّد خطأً مؤقتاً من الخادم. أعد المحاولة بعد ثوانٍ أو بدّل النموذج.</string>
+    <string name="error_title_generic">تعذر توليد الرد</string>
+    <string name="error_body_generic">حدث خطأ أثناء التواصل مع هذا النموذج. يمكنك إعادة المحاولة أو تجربة نموذج آخر أو مراجعة إعدادات المزوّد.</string>
+    <string name="error_action_try_another_model">تجربة نموذج آخر</string>
+    <string name="error_action_provider_settings">إعدادات المزوّد</string>
+    <string name="error_technical_details">التفاصيل التقنية</string>
+    <string name="error_details_redacted_note">يتم إخفاء مفاتيح الـ API والأسرار تلقائياً.</string>
+
+    <!-- Ask About This / Quote -->
+    <string name="chat_quote_action">اسأل عن هذا</string>
+    <string name="chat_quote_sheet_title">اسأل عن جزء من هذا الرد</string>
+    <string name="chat_quote_sheet_hint">اضغط على فقرة أدناه أو عدّل المقطع الذي تريد السؤال عنه.</string>
+    <string name="chat_quote_excerpt_label">المقطع المحدد</string>
+    <string name="chat_quote_apply_btn">اقتباس في خانة الكتابة</string>
+    <string name="chat_quote_banner_label">السؤال حول</string>
+    <string name="chat_quote_clear_cd">إزالة الاقتباس</string>
+
+    <!-- Regenerate with another model -->
+    <string name="chat_regenerate_pick_model_title">إعادة التوليد بنموذج آخر</string>
+    <string name="chat_regenerate_hint_long_press">اضغط لإعادة التوليد، واضغط مطولاً لاختيار نموذج آخر</string>
+    <string name="chat_branch_swipe_hint">اسحب أو استخدم الأسهم للتبديل بين الإصدارات</string>
+
+    <!-- Search inside chat -->
+    <string name="chat_search_action">البحث في المحادثة</string>
+    <string name="chat_search_placeholder">ابحث في الرسائل…</string>
+    <string name="chat_search_counter">%1$d / %2$d</string>
+    <string name="chat_search_no_matches">٠ نتائج</string>
+    <string name="chat_search_prev_cd">النتيجة السابقة</string>
+    <string name="chat_search_next_cd">النتيجة التالية</string>
+
+    <!-- Saved Library -->
+    <string name="saved_library_title">المكتبة المحفوظة</string>
+    <string name="saved_library_subtitle">الردود ومقاطع الكود المحفوظة</string>
+    <string name="saved_library_filter_all">الكل</string>
+    <string name="saved_library_filter_replies">الردود</string>
+    <string name="saved_library_filter_code">الكود</string>
+    <string name="saved_library_search_hint">ابحث في الردود أو الأكواد المحفوظة…</string>
+    <string name="saved_library_empty_title">لا يوجد شيء محفوظ بعد</string>
+    <string name="saved_library_empty_subtitle">احفظ أي رد أو مقطع كود داخل المحادثة للرجوع إليه في أي وقت من هنا.</string>
+    <string name="saved_library_open_chat">فتح المحادثة</string>
+    <string name="saved_library_bookmark_add">حفظ الرد</string>
+    <string name="saved_library_bookmark_remove">إزالة من المحفوظات</string>
+    <string name="saved_library_code_bookmark">حفظ الكود</string>
+    <string name="saved_library_saved_toast">تم الحفظ في المكتبة</string>
+    <string name="saved_library_removed_toast">تمت الإزالة من المكتبة</string>
+    <string name="saved_library_code_badge">كود · %1$s</string>
+    <string name="saved_library_reply_badge">رد</string>
+
+    <!-- Context Meter -->
+    <string name="context_meter_title">نافذة السياق</string>
+    <string name="context_meter_menu_label">مقياس السياق</string>
+    <string name="context_meter_summary">%1$s / %2$s توكن (%3$d%%)</string>
+    <string name="context_meter_estimated_note">عدد التوكنات وحد السياق قيم تقديرية عندما لا يبلغ عنها الـ API.</string>
+    <string name="context_meter_near_limit_warning">امتلاء السياق وصل إلى %1$d%%. لخّص المحادثة للحفاظ على دقة الردود في محادثة جديدة.</string>
+    <string name="context_meter_summarize_btn">تلخيص والمتابعة في محادثة جديدة</string>
+    <string name="context_meter_summarizing">جارٍ تلخيص المحادثة…</string>
+    <string name="context_meter_summary_failed">تعذر التلخيص حالياً. تحقق من المزوّد وأعد المحاولة.</string>
+    <string name="context_meter_continued_title">%1$s (متابعة)</string>
+    <string name="context_meter_handoff_prefix">ملخص محادثتنا السابقة لنتابع منها بسلاسة:\n\n</string>
+
+    <!-- Follow-up Suggestions -->
+    <string name="settings_followups_title">اقتراحات المتابعة</string>
+    <string name="settings_followups_subtitle">عرض ٢–٣ اقتراحات سريعة أسفل آخر رد. متوقفة افتراضياً لأنها تستهلك طلباً إضافياً من حصة المزوّد.</string>
+    <string name="chat_followups_label">اقتراحات للمتابعة</string>
+
+    <!-- Chat List Swipe Actions -->
+    <string name="chats_swipe_pin">تثبيت</string>
+    <string name="chats_swipe_unpin">إلغاء التثبيت</string>
+    <string name="chats_swipe_delete">حذف</string>
+    <string name="chats_pinned_toast">تم تثبيت المحادثة</string>
+    <string name="chats_unpinned_toast">تم إلغاء تثبيت المحادثة</string>
+    <string name="chats_deleted_toast">تم حذف المحادثة</string>
+    <string name="action_undo">تراجع</string>
+
+    <!-- Round 3 Phase 3: New Features -->
+    <!-- 19: Isolated HTML/SVG Code Preview -->
+    <string name="code_preview_sandbox_badge">بيئة معزولة · بدون شبكة أو ملفات</string>
+    <string name="code_preview_reply_btn">معاينة HTML/SVG</string>
+
+    <!-- 20: Personas -->
+    <string name="personas_subtitle">مساعدون مخصصون بشعار وتوجيه نظام ونموذج مفضّل</string>
+    <string name="personas_menu_action">الشخصيات</string>
+    <string name="personas_add_btn">شخصية جديدة</string>
+    <string name="personas_edit_title">تعديل الشخصية</string>
+    <string name="personas_create_title">إنشاء شخصية</string>
+    <string name="personas_name_label">الاسم</string>
+    <string name="personas_name_placeholder">مثال: مراجع الكود</string>
+    <string name="personas_logo_label">الشعار / الرمز</string>
+    <string name="personas_prompt_label">توجيه النظام (System Prompt)</string>
+    <string name="personas_prompt_placeholder">صف الدور والأسلوب والقواعد وتنسيق الإجابة…</string>
+    <string name="personas_preferred_model_label">النموذج المفضّل (اختياري)</string>
+    <string name="personas_preferred_model_none">استخدام نموذج المحادثة الحالي</string>
+    <string name="personas_switched_toast">تم التبديل إلى شخصية %1$s</string>
+
+    <!-- 21: Ask 3 Models -->
+    <string name="ask_three_menu_label">اسأل 3 نماذج</string>
+    <string name="ask_three_sheet_title">اسأل 3 نماذج في وقت واحد</string>
+    <string name="ask_three_quota_notice">يرسل سؤالك إلى 3 نماذج معاً ويستهلك 3 طلبات من حصة المزوّد.</string>
+    <string name="ask_three_slot_label">النموذج %1$d</string>
+    <string name="ask_three_prompt_label">سؤالك</string>
+    <string name="ask_three_prompt_hint">اسأل أي شيء لمقارنة 3 ردود جنباً إلى جنب…</string>
+    <string name="ask_three_submit_btn">اسأل 3 نماذج (3 طلبات)</string>
+    <string name="ask_three_pick_slot_title">اختر النموذج %1$d</string>
+    <string name="ask_three_streaming_banner">جارٍ مقارنة 3 نماذج (اكتمل %1$d من 3)…</string>
+    <string name="ask_three_choose_continue">المتابعة بهذا الرد</string>
+    <string name="ask_three_chosen_toast">تم اختيار %1$s للمتابعة</string>
+    <string name="ask_three_need_provider">أضف مزوّداً واحداً على الأقل من الإعدادات لسؤال 3 نماذج.</string>
+
+    <!-- 22: Background Completion Notification & Inline Reply -->
+    <string name="reply_notif_channel_name">اكتمال الردود</string>
+    <string name="reply_notif_channel_desc">إشعار عند اكتمال الرد في الخلفية مع رد سريع (معطّل للوضع الخاص وغير المقيّد)</string>
+    <string name="reply_notif_public_title">Aivo</string>
+    <string name="reply_notif_public_text">رد جديد جاهز</string>
+    <string name="reply_notif_action_reply">رد</string>
+    <string name="reply_notif_reply_hint">اكتب ردك…</string>
+    <string name="reply_notif_sending">جارٍ إرسال الرد…</string>
+
+    <!-- 23: Ask from any app (Floating PROCESS_TEXT Panel) -->
+    <string name="floating_ask_title">اسأل Aivo</string>
+    <string name="floating_ask_selected_label">النص المحدد</string>
+    <string name="floating_ask_input_hint">اسأل سؤالاً حول هذا النص…</string>
+    <string name="floating_ask_chip_explain">اشرح</string>
+    <string name="floating_ask_chip_summarize">لخّص</string>
+    <string name="floating_ask_chip_translate">ترجم</string>
+    <string name="floating_ask_chip_improve">حسّن</string>
+    <string name="floating_ask_prompt_explain">اشرح هذا النص بوضوح وإيجاز:</string>
+    <string name="floating_ask_prompt_summarize">لخّص أهم النقاط في هذا النص:</string>
+    <string name="floating_ask_prompt_translate">ترجم هذا النص ترجمة طبيعية (إلى العربية إن كان بالإنجليزية، أو إلى الإنجليزية إن كان بالعربية):</string>
+    <string name="floating_ask_prompt_improve">صحّح الأخطاء اللغوية واجعل هذا النص أوضح مع الحفاظ على المعنى:</string>
+    <string name="floating_ask_replace_btn">استبدال النص</string>
+    <string name="floating_ask_open_app_btn">فتح في Aivo</string>
+    <string name="floating_ask_no_provider">لم يتم إعداد أي مزوّد بعد. افتح Aivo لإضافة مزوّد.</string>
+
+    <!-- 24: Export Chat (Image, Markdown, PDF) with Preview -->
+    <string name="export_chat_menu_action">تصدير المحادثة</string>
+    <string name="export_chat_title">تصدير المحادثة</string>
+    <string name="export_chat_format_image">صورة للمشاركة</string>
+    <string name="export_chat_format_markdown">Markdown</string>
+    <string name="export_chat_format_pdf">PDF</string>
+    <string name="export_chat_preview_label">معاينة</string>
+    <string name="export_chat_keys_redacted_note">تُخفى مفاتيح API وأي أسرار تلقائياً قبل المشاركة.</string>
+    <string name="export_chat_theme_dark">بطاقة داكنة</string>
+    <string name="export_chat_theme_light">بطاقة فاتحة</string>
+    <string name="export_chat_share_btn">مشاركة</string>
+    <string name="export_chat_rendering">جارٍ تجهيز المعاينة…</string>
+    <string name="export_chat_empty">لا توجد رسائل للتصدير بعد.</string>
+    <string name="export_chat_pdf_pages">%1$d صفحة · A4 PDF</string>
+    <string name="export_chat_failed">تعذر تصدير المحادثة حالياً.</string>
+    <string name="export_chat_more_messages">+%1$d رسائل أقدم</string>
+
+    <!-- Phase 4: Visual Polish & Typography -->
+    <string name="composer_actions_sheet_title">الأدوات والمرفقات</string>
+    <string name="chat_actions_sheet_title">خيارات المحادثة</string>
+    <string name="conversation_actions_sheet_title">إجراءات المحادثة</string>
+    <string name="about_font_license_title">الخط العربي</string>
+    <string name="about_font_license_subtitle">IBM Plex Sans Arabic · رخصة SIL OFL 1.1</string>
+    <string name="about_font_license_dialog_title">IBM Plex Sans Arabic — رخصة SIL OFL 1.1</string>
 </resources>

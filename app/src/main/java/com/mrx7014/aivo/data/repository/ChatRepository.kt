@@ -2,6 +2,7 @@ package com.mrx7014.aivo.data.repository
 
 import com.mrx7014.aivo.core.crypto.PiiScrubber
 import com.mrx7014.aivo.core.crypto.SecretRedactor
+import com.mrx7014.aivo.core.markdown.MarkdownPlainText
 import com.mrx7014.aivo.core.preferences.AppPreferences
 import com.mrx7014.aivo.core.preferences.UncensoredApiMode
 import com.mrx7014.aivo.core.preferences.UncensoredModel
@@ -23,6 +24,7 @@ import com.mrx7014.aivo.data.remote.GeminiStreamEvent
 import com.mrx7014.aivo.data.remote.GradioSpaceClient
 import com.mrx7014.aivo.data.remote.GradioStreamEvent
 import com.mrx7014.aivo.data.remote.OpenAiCompatibleClient
+import com.mrx7014.aivo.data.remote.ParsedUsage
 import com.mrx7014.aivo.data.remote.RateLimitHeaderSnapshot
 import com.mrx7014.aivo.data.remote.ToolCallAccumulator
 import com.mrx7014.aivo.data.remote.dto.ChatCompletionRequestDto
@@ -2448,11 +2450,368 @@ class ChatRepository @Inject constructor(
         spaceId = spaceId
     )
 
+    /**
+     * Generates 2–3 concise follow-up question suggestions based on the latest exchange.
+     * Caller MUST check `followUpSuggestionsEnabled` (off by default) before invoking because
+     * this performs an extra lightweight completion request.
+     */
+    suspend fun generateFollowUpSuggestions(
+        providerId: String?,
+        modelId: String?,
+        lastUserPrompt: String,
+        lastAssistantReply: String
+    ): List<String> {
+        if (lastAssistantReply.isBlank()) return emptyList()
+        val provider = resolveProviderForUtilityCall(providerId) ?: return emptyList()
+        val effectiveModel = modelId?.takeIf { it.isNotBlank() }
+            ?: provider.config.defaultModel.takeIf { it.isNotBlank() }
+            ?: provider.config.preset.suggestedDefaultModel.takeIf { it.isNotBlank() }
+            ?: return emptyList()
+
+        val sys = "Generate exactly 3 short, natural follow-up questions the user might ask next. " +
+            "Use the same language as the assistant reply. Output ONLY the 3 questions, one per line, " +
+            "without numbering, bullets, or explanations. Each question must be under 75 characters."
+        val userSnippet = "User: ${lastUserPrompt.take(500)}\n\nAssistant: ${lastAssistantReply.take(1400)}"
+        val dto = ChatCompletionRequestDto(
+            model = effectiveModel,
+            messages = listOf(
+                ChatMessageDto(role = "system", content = JsonPrimitive(sys)),
+                ChatMessageDto(role = "user", content = JsonPrimitive(userSnippet))
+            ),
+            temperature = 0.6,
+            stream = true
+        )
+        val buf = StringBuilder()
+        var failed = false
+        runCatching {
+            apiClient.streamChat(
+                baseUrl = provider.config.normalizedBaseUrl(),
+                apiKey = provider.apiKey,
+                requestDto = dto
+            ).collect { ev ->
+                when (ev) {
+                    is ChatStreamEvent.ContentDelta -> buf.append(ev.text)
+                    is ChatStreamEvent.Failed -> failed = true
+                    else -> Unit
+                }
+            }
+        }.onFailure { failed = true }
+
+        if (failed || buf.isBlank()) return emptyList()
+        return parseFollowUpLines(buf.toString())
+    }
+
+    /**
+     * Summarizes a conversation into a compact handoff brief so the user can continue in a fresh chat
+     * with a clean context window.
+     */
+    suspend fun summarizeConversationForContinuation(
+        conversationId: String,
+        providerId: String?,
+        modelId: String?
+    ): Result<String> {
+        val provider = resolveProviderForUtilityCall(providerId)
+            ?: return Result.failure(IllegalStateException("No provider configured"))
+        val effectiveModel = modelId?.takeIf { it.isNotBlank() }
+            ?: provider.config.defaultModel.takeIf { it.isNotBlank() }
+            ?: provider.config.preset.suggestedDefaultModel.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("No model selected"))
+
+        val history = getMessages(conversationId).filterNot { it.isError }
+        if (history.isEmpty()) return Result.failure(IllegalStateException("Conversation is empty"))
+
+        val transcript = buildString {
+            history.takeLast(40).forEach { msg ->
+                val who = if (msg.role == MessageRole.USER) "User" else "Assistant"
+                append(who).append(": ").append(msg.content.take(1500)).append("\n\n")
+            }
+        }.take(18_000)
+
+        val sys = "Summarize the conversation below into a clear, dense continuation handoff in the " +
+            "same language as the conversation. Include: (1) main goal, (2) key decisions and facts " +
+            "established, (3) important code/values/constraints, and (4) open questions or next steps. " +
+            "Keep it concise and directly reusable as context in a new chat."
+        val dto = ChatCompletionRequestDto(
+            model = effectiveModel,
+            messages = listOf(
+                ChatMessageDto(role = "system", content = JsonPrimitive(sys)),
+                ChatMessageDto(role = "user", content = JsonPrimitive(transcript))
+            ),
+            temperature = 0.25,
+            stream = true
+        )
+        val buf = StringBuilder()
+        var errText: String? = null
+        runCatching {
+            apiClient.streamChat(
+                baseUrl = provider.config.normalizedBaseUrl(),
+                apiKey = provider.apiKey,
+                requestDto = dto
+            ).collect { ev ->
+                when (ev) {
+                    is ChatStreamEvent.ContentDelta -> buf.append(ev.text)
+                    is ChatStreamEvent.Failed -> errText = ev.message
+                    else -> Unit
+                }
+            }
+        }.onFailure { errText = it.message }
+
+        val summary = buf.toString().trim()
+        return if (summary.isNotBlank() && errText == null) {
+            Result.success(summary)
+        } else {
+            Result.failure(IllegalStateException(errText ?: "Empty summary"))
+        }
+    }
+
+    /**
+     * Streams a lightweight standalone prompt for the floating `PROCESS_TEXT` overlay panel.
+     * Records usage accurately and never touches Uncensored settings.
+     */
+    suspend fun streamQuickOverlayPrompt(
+        providerId: String?,
+        modelId: String?,
+        prompt: String,
+        onDelta: (String) -> Unit
+    ): Result<String> {
+        val provider = resolveProviderForUtilityCall(providerId)
+            ?: return Result.failure(IllegalStateException("No provider configured"))
+        val effectiveModel = modelId?.takeIf { it.isNotBlank() }
+            ?: provider.config.defaultModel.takeIf { it.isNotBlank() }
+            ?: provider.config.preset.suggestedDefaultModel.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("No model selected"))
+
+        val sys = "You are Aivo, a concise and helpful assistant. Respond in the same language as the user's request."
+        val dto = ChatCompletionRequestDto(
+            model = effectiveModel,
+            messages = listOf(
+                ChatMessageDto(role = "system", content = JsonPrimitive(sys)),
+                ChatMessageDto(role = "user", content = JsonPrimitive(prompt))
+            ),
+            temperature = 0.4,
+            stream = true
+        )
+        val buf = StringBuilder()
+        var errText: String? = null
+        var reportedUsage: ParsedUsage? = null
+        var rateLimit: RateLimitHeaderSnapshot? = null
+        runCatching {
+            apiClient.streamChat(
+                baseUrl = provider.config.normalizedBaseUrl(),
+                apiKey = provider.apiKey,
+                requestDto = dto
+            ).collect { ev ->
+                when (ev) {
+                    is ChatStreamEvent.Connected -> ev.rateLimit?.let { rateLimit = it }
+                    is ChatStreamEvent.ContentDelta -> {
+                        buf.append(ev.text)
+                        onDelta(buf.toString())
+                    }
+                    is ChatStreamEvent.Completed -> {
+                        reportedUsage = ev.usage
+                    }
+                    is ChatStreamEvent.Failed -> errText = ev.message
+                    else -> Unit
+                }
+            }
+        }.onFailure { errText = it.message }
+
+        val finalReply = buf.toString().trim()
+        if (finalReply.isNotBlank()) {
+            runCatching {
+                usageRepository.recordCompletion(
+                    providerId = provider.config.id,
+                    providerName = provider.config.name,
+                    modelId = effectiveModel,
+                    reportedUsage = reportedUsage,
+                    estimatedPromptTokens = estimateTokens(prompt),
+                    estimatedOutputTokens = estimateTokens(finalReply),
+                    rateLimit = rateLimit
+                )
+            }
+        }
+        return if (finalReply.isNotBlank() && errText == null) {
+            Result.success(finalReply)
+        } else {
+            Result.failure(IllegalStateException(errText ?: "No response received"))
+        }
+    }
+
+    /**
+     * Generates one slot of an "Ask 3 models" comparison and saves it directly into Room as a
+     * selectable branch under [branchGroupId] so the user can swipe between all 3 replies in-chat.
+     */
+    suspend fun generateAskThreeSlot(
+        conversationId: String,
+        providerId: String,
+        modelId: String,
+        persona: Persona?,
+        historyMessages: List<ChatMessage>,
+        branchGroupId: String,
+        branchIndex: Int,
+        isSelectedInitially: Boolean,
+        createdAt: Long
+    ): ChatMessage {
+        val provider = resolveProviderForUtilityCall(providerId)
+            ?: return saveAskThreeError(
+                conversationId = conversationId,
+                providerName = null,
+                modelId = modelId,
+                branchGroupId = branchGroupId,
+                branchIndex = branchIndex,
+                isSelectedInitially = isSelectedInitially,
+                createdAt = createdAt,
+                errorText = "Provider not configured"
+            )
+
+        val sysPrompt = SystemPromptBuilder.build(persona = persona)
+        val wireMessages = buildList {
+            add(ChatMessageDto(role = "system", content = JsonPrimitive(sysPrompt)))
+            historyMessages.forEach { add(toWireMessage(it)) }
+        }
+        val dto = ChatCompletionRequestDto(
+            model = modelId,
+            messages = wireMessages,
+            temperature = persona?.temperature?.toDouble(),
+            stream = true
+        )
+
+        val startMs = System.currentTimeMillis()
+        val buf = StringBuilder()
+        val reasoningBuf = StringBuilder()
+        var errText: String? = null
+        var reportedUsage: ParsedUsage? = null
+        var rateLimit: RateLimitHeaderSnapshot? = null
+
+        runCatching {
+            apiClient.streamChat(
+                baseUrl = provider.config.normalizedBaseUrl(),
+                apiKey = provider.apiKey,
+                requestDto = dto
+            ).collect { ev ->
+                when (ev) {
+                    is ChatStreamEvent.Connected -> ev.rateLimit?.let { rateLimit = it }
+                    is ChatStreamEvent.ContentDelta -> buf.append(ev.text)
+                    is ChatStreamEvent.ReasoningDelta -> reasoningBuf.append(ev.text)
+                    is ChatStreamEvent.Completed -> {
+                        reportedUsage = ev.usage
+                    }
+                    is ChatStreamEvent.Failed -> errText = ev.message
+                    else -> Unit
+                }
+            }
+        }.onFailure { errText = it.message }
+
+        val elapsedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+        val content = buf.toString().trim()
+        val isError = content.isBlank() && errText != null
+        val outTokens = reportedUsage?.completionTokens ?: estimateTokens(content)
+        val tps = if (!isError && outTokens > 0) (outTokens * 1000f / elapsedMs.toFloat()) else null
+
+        if (!isError) {
+            runCatching {
+                usageRepository.recordCompletion(
+                    providerId = provider.config.id,
+                    providerName = provider.config.name,
+                    modelId = modelId,
+                    reportedUsage = reportedUsage,
+                    estimatedPromptTokens = wireMessages.sumOf { estimateTokens(it.content?.toString().orEmpty()) },
+                    estimatedOutputTokens = outTokens,
+                    rateLimit = rateLimit
+                )
+            }
+        }
+
+        val domain = ChatMessage(
+            id = UUID.randomUUID().toString(),
+            conversationId = conversationId,
+            role = MessageRole.ASSISTANT,
+            content = if (isError) (errText ?: "Request failed") else content,
+            reasoning = reasoningBuf.toString().trim().ifBlank { null },
+            providerName = provider.config.name,
+            modelId = modelId,
+            latencyMs = elapsedMs,
+            tokenCount = if (isError) null else outTokens,
+            tokensPerSecond = tps,
+            branchGroupId = branchGroupId,
+            branchIndex = branchIndex,
+            branchTotal = 3,
+            isError = isError,
+            createdAt = createdAt
+        )
+        messageDao.upsert(domain.toEntity().copy(isSelectedBranch = isSelectedInitially))
+        if (isSelectedInitially && !isError) {
+            conversationDao.getById(conversationId)?.let { conv ->
+                conversationDao.upsert(
+                    conv.copy(
+                        updatedAt = System.currentTimeMillis(),
+                        lastMessagePreview = MarkdownPlainText.toPlainPreview(content, maxLen = 120),
+                        modelId = modelId,
+                        lastModelProviderName = provider.config.name
+                    )
+                )
+            }
+        }
+        return domain
+    }
+
+    private suspend fun saveAskThreeError(
+        conversationId: String,
+        providerName: String?,
+        modelId: String,
+        branchGroupId: String,
+        branchIndex: Int,
+        isSelectedInitially: Boolean,
+        createdAt: Long,
+        errorText: String
+    ): ChatMessage {
+        val domain = ChatMessage(
+            id = UUID.randomUUID().toString(),
+            conversationId = conversationId,
+            role = MessageRole.ASSISTANT,
+            content = errorText,
+            providerName = providerName,
+            modelId = modelId,
+            branchGroupId = branchGroupId,
+            branchIndex = branchIndex,
+            branchTotal = 3,
+            isError = true,
+            createdAt = createdAt
+        )
+        messageDao.upsert(domain.toEntity().copy(isSelectedBranch = isSelectedInitially))
+        return domain
+    }
+
+    suspend fun updateConversationPersona(conversationId: String, personaId: String?) {
+        val existing = conversationDao.getById(conversationId) ?: return
+        conversationDao.upsert(existing.copy(personaId = personaId, updatedAt = System.currentTimeMillis()))
+    }
+
+    private suspend fun resolveProviderForUtilityCall(providerId: String?): ProviderWithSecret? {
+        if (!providerId.isNullOrBlank()) {
+            providerRepository.getProviderWithSecret(providerId)?.let { return it }
+        }
+        val first = providerRepository.getAllProviders().firstOrNull() ?: return null
+        return providerRepository.getProviderWithSecret(first.id)
+    }
+
     companion object {
         const val SPACE_PROVIDER_PREFIX = "space:"
         private const val MAX_SPACE_REPLY_CHARS = 256_000
         const val GEMINI_GROUNDED_EXPORT_PLACEHOLDER =
             "[Gemini Search-grounded reply omitted from bulk export per Gemini API Grounding Terms. View in Aivo chat history or copy individual replies manually.]"
+
+        fun parseFollowUpLines(raw: String): List<String> =
+            raw.lineSequence()
+                .map { line ->
+                    line.trim()
+                        .replace(Regex("""^(\d+[.)]\s*|[-*•]\s*)"""), "")
+                        .trim('"', '\'', '`', ' ')
+                }
+                .filter { it.length in 6..110 }
+                .distinct()
+                .take(3)
+                .toList()
     }
 
     private fun MessageEntity.toDomain(branchTotal: Int = 1): ChatMessage {

@@ -56,10 +56,32 @@ fun isPreviewableCodeBlock(language: String, code: String): Boolean {
 }
 
 /**
+ * Detects standalone raw HTML or SVG markup in an assistant reply (outside fenced code blocks)
+ * so the user can launch the isolated preview directly from the reply action bar.
+ */
+fun extractStandalonePreviewableReply(content: String): Pair<String, String>? {
+    val trimmed = content.trim()
+    if (trimmed.length < 16) return null
+    // If fenced code blocks already exist, each block already offers its own Preview button.
+    if (trimmed.contains("```")) return null
+    val lower = trimmed.lowercase()
+    if (lower.startsWith("<!doctype html") || lower.startsWith("<html")) {
+        return "html" to trimmed
+    }
+    val svgStart = lower.indexOf("<svg")
+    val svgEnd = lower.lastIndexOf("</svg>")
+    if (svgStart >= 0 && svgEnd > svgStart) {
+        return "svg" to trimmed.substring(svgStart, svgEnd + 6)
+    }
+    return null
+}
+
+/**
  * Strictly sandboxed live preview dialog for HTML, CSS, SVG, and Mermaid code blocks.
- * - File access, content access, DOM storage, and database are disabled.
- * - All external HTTP/HTTPS requests and link navigations are blocked (0 network leakage).
- * - Mermaid `flowchart`/`graph`/`sequenceDiagram` renders completely offline via an inline SVG engine.
+ * - Zero `addJavascriptInterface`.
+ * - File access, content access, geolocation, DOM storage, network images, and network loads are disabled.
+ * - Strict offline Content-Security-Policy injected into every document (`default-src 'none'`).
+ * - All external HTTP/HTTPS/file/content requests and navigations are intercepted and blocked.
  */
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
@@ -93,7 +115,10 @@ fun CodePreviewDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.Code,
                             contentDescription = null,
@@ -108,10 +133,7 @@ fun CodePreviewDialog(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = stringResource(
-                                    R.string.code_preview_subtitle,
-                                    language.ifBlank { "HTML" }.uppercase()
-                                ),
+                                text = "${stringResource(R.string.code_preview_subtitle, language.ifBlank { "HTML" }.uppercase())} · ${stringResource(R.string.code_preview_sandbox_badge)}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -150,12 +172,15 @@ fun CodePreviewDialog(
                                 domStorageEnabled = false
                                 @Suppress("DEPRECATION")
                                 databaseEnabled = false
+                                setGeolocationEnabled(false)
                                 builtInZoomControls = true
                                 displayZoomControls = false
                                 loadWithOverviewMode = true
                                 useWideViewPort = true
                                 cacheMode = WebSettings.LOAD_NO_CACHE
                                 blockNetworkLoads = true
+                                blockNetworkImage = true
+                                loadsImagesAutomatically = false
                             }
                             webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(
@@ -168,7 +193,7 @@ fun CodePreviewDialog(
                                     request: WebResourceRequest?
                                 ): WebResourceResponse? {
                                     val scheme = request?.url?.scheme?.lowercase().orEmpty()
-                                    if (scheme == "http" || scheme == "https" || scheme == "file" || scheme == "content") {
+                                    if (scheme != "about" && scheme != "data") {
                                         return WebResourceResponse(
                                             "text/plain",
                                             "utf-8",
@@ -191,12 +216,38 @@ fun CodePreviewDialog(
                             "utf-8",
                             null
                         )
+                    },
+                    onRelease = { webView ->
+                        runCatching {
+                            webView.stopLoading()
+                            webView.loadUrl("about:blank")
+                            webView.clearHistory()
+                            webView.removeAllViews()
+                            webView.destroy()
+                        }
                     }
                 )
                 Spacer(modifier = Modifier.height(6.dp))
             }
         }
     }
+}
+
+private const val SANDBOX_CSP_META =
+    """<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; font-src data:; connect-src 'none'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none';"/>"""
+
+internal fun injectOfflineCsp(html: String): String {
+    val headMatch = Regex("""<head[^>]*>""", RegexOption.IGNORE_CASE).find(html)
+    if (headMatch != null) {
+        val insertPos = headMatch.range.last + 1
+        return html.substring(0, insertPos) + "\n$SANDBOX_CSP_META\n" + html.substring(insertPos)
+    }
+    val htmlMatch = Regex("""<html[^>]*>""", RegexOption.IGNORE_CASE).find(html)
+    if (htmlMatch != null) {
+        val insertPos = htmlMatch.range.last + 1
+        return html.substring(0, insertPos) + "\n<head>$SANDBOX_CSP_META</head>\n" + html.substring(insertPos)
+    }
+    return "$SANDBOX_CSP_META\n$html"
 }
 
 internal fun buildSandboxedHtml(language: String, code: String, darkMode: Boolean): String {
@@ -217,6 +268,7 @@ internal fun buildSandboxedHtml(language: String, code: String, darkMode: Boolea
             <html>
             <head>
               <meta charset="utf-8"/>
+              $SANDBOX_CSP_META
               <meta name="viewport" content="width=device-width,initial-scale=1"/>
               <style>
                 * { box-sizing: border-box; }
@@ -310,7 +362,6 @@ internal fun buildSandboxedHtml(language: String, code: String, darkMode: Boolea
                     stage.innerHTML = '<pre>' + esc(src) + '</pre>';
                     return;
                   }
-                  // Compute topological levels
                   for (let pass = 0; pass < nodes.size; pass++) {
                     edges.forEach(e => {
                       const nf = nodes.get(e.from), nt = nodes.get(e.to);
@@ -390,6 +441,7 @@ internal fun buildSandboxedHtml(language: String, code: String, darkMode: Boolea
             <html>
             <head>
               <meta charset="utf-8"/>
+              $SANDBOX_CSP_META
               <meta name="viewport" content="width=device-width,initial-scale=1"/>
               <style>
                 body { margin: 0; padding: 20px; background: $bg; color: $fg; display: flex; align-items: center; justify-content: center; min-height: 85vh; }
@@ -403,7 +455,7 @@ internal fun buildSandboxedHtml(language: String, code: String, darkMode: Boolea
 
     val lower = code.trimStart().lowercase()
     if (lower.startsWith("<!doctype html") || lower.startsWith("<html")) {
-        return code
+        return injectOfflineCsp(code)
     }
 
     return """
@@ -411,6 +463,7 @@ internal fun buildSandboxedHtml(language: String, code: String, darkMode: Boolea
         <html>
         <head>
           <meta charset="utf-8"/>
+          $SANDBOX_CSP_META
           <meta name="viewport" content="width=device-width,initial-scale=1"/>
           <style>
             body { margin: 0; padding: 16px; background: $bg; color: $fg; font-family: system-ui, -apple-system, sans-serif; }

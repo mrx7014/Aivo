@@ -148,18 +148,18 @@ fun SpacePreviewDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (state.isLoading) {
-                    Row(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 18.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            .padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        CircularProgressIndicator(strokeWidth = 2.5.dp, modifier = Modifier.size(24.dp))
                         Text(
                             text = stringResource(R.string.spaces_preview_loading),
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        com.mrx7014.aivo.ui.components.SpaceListSkeleton(itemCount = 1)
                     }
                 } else if (failedMeta != null) {
                     val errText = when (failedMeta.errorKind) {

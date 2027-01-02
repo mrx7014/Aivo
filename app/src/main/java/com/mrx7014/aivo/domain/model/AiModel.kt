@@ -8,6 +8,12 @@ enum class ModelUseCase {
     FAST
 }
 
+enum class ModelPricingTier {
+    FREE,
+    PAID,
+    UNKNOWN
+}
+
 data class AiModel(
     val id: String,
     val displayName: String,
@@ -18,6 +24,8 @@ data class AiModel(
     val supportsTools: Boolean = false,
     val supportsReasoning: Boolean = false,
     val isFreeConfirmed: Boolean = false,
+    val pricingTier: ModelPricingTier = if (isFreeConfirmed) ModelPricingTier.FREE else ModelPricingTier.UNKNOWN,
+    val pricingSummary: String? = null,
     val verifiedDate: String? = null,
     val freeTierNote: String? = null,
     val modelPageUrl: String = "",

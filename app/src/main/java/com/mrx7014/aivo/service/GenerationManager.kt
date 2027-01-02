@@ -320,6 +320,21 @@ class GenerationManager @Inject constructor(
                             }
                         }
                     }
+
+                    // 22: Background completion notification with inline reply (NEVER for Ghost or Uncensored)
+                    runCatching {
+                        val conv = chatRepository.getConversation(conversationId)
+                        if (conv != null && !conv.isUncensored && !isUncensored) {
+                            ReplyNotificationHelper.postReplyFinishedNotification(
+                                context = context,
+                                conversationId = conversationId,
+                                conversationTitle = conv.title,
+                                replyContent = finalMsg.content,
+                                isGhost = false,
+                                isUncensored = false
+                            )
+                        }
+                    }
                 }
                 onCompleted?.invoke(finalMsg)
 

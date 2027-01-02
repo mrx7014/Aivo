@@ -79,7 +79,9 @@ object AppModule {
                 AivoDatabase.MIGRATION_5_6,
                 AivoDatabase.MIGRATION_6_7,
                 AivoDatabase.MIGRATION_7_8,
-                AivoDatabase.MIGRATION_8_9
+                AivoDatabase.MIGRATION_8_9,
+                AivoDatabase.MIGRATION_9_10,
+                AivoDatabase.MIGRATION_10_11
             )
             .build()
 
@@ -112,4 +114,8 @@ object AppModule {
 
     @Provides
     fun provideUsageDao(db: AivoDatabase): UsageDao = db.usageDao()
+
+    @Provides
+    fun provideSavedBookmarkDao(db: AivoDatabase): com.mrx7014.aivo.data.local.dao.SavedBookmarkDao =
+        db.savedBookmarkDao()
 }

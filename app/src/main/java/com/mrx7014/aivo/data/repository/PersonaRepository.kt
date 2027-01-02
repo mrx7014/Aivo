@@ -27,9 +27,7 @@ class PersonaRepository @Inject constructor(
         personaDao.getById(id)?.toDomain()
 
     suspend fun ensureDefaultPersonas() {
-        val existing = personaDao.getAll()
-        if (existing.isNotEmpty()) return
-
+        val existingIds = personaDao.getAll().mapTo(mutableSetOf()) { it.id }
         val now = System.currentTimeMillis()
         val defaults = listOf(
             Persona(
@@ -50,6 +48,34 @@ class PersonaRepository @Inject constructor(
                 createdAt = now
             ),
             Persona(
+                id = DEFAULT_CODE_REVIEWER_ID,
+                name = "Code Reviewer",
+                avatar = "✓",
+                identity = "You are a thorough senior code reviewer focused on correctness, security, concurrency, edge cases, and maintainability.",
+                userInfo = "",
+                abilities = "Prioritize real bugs and security issues over style nitpicks. Provide concrete diffs or fixed snippets and explain the root cause briefly.",
+                allowedTools = setOf(
+                    AllowedTool.CALCULATOR,
+                    AllowedTool.WEB_SEARCH,
+                    AllowedTool.URL_READER
+                ),
+                temperature = 0.2f,
+                isDefault = true,
+                createdAt = now + 1L
+            ),
+            Persona(
+                id = DEFAULT_TRANSLATOR_ID,
+                name = "Translator",
+                avatar = "⇄",
+                identity = "You are a natural bilingual translator fluent in Arabic, English, and major world languages.",
+                userInfo = "",
+                abilities = "Preserve tone, idioms, technical terminology, and formatting. Translate directly without unnecessary commentary unless asked for alternatives.",
+                allowedTools = emptySet(),
+                temperature = 0.3f,
+                isDefault = true,
+                createdAt = now + 2L
+            ),
+            Persona(
                 id = DEFAULT_CODER_ID,
                 name = "Code Architect",
                 avatar = "⌘",
@@ -64,7 +90,7 @@ class PersonaRepository @Inject constructor(
                 ),
                 temperature = 0.25f,
                 isDefault = false,
-                createdAt = now + 1L
+                createdAt = now + 3L
             ),
             Persona(
                 id = DEFAULT_RESEARCH_ID,
@@ -81,11 +107,19 @@ class PersonaRepository @Inject constructor(
                 ),
                 temperature = 0.4f,
                 isDefault = false,
-                createdAt = now + 2L
+                createdAt = now + 4L
             )
         )
 
-        defaults.forEach { personaDao.upsert(it.toEntity()) }
+        // Seed only missing built-in personas so existing user customizations are never overwritten.
+        if (existingIds.isEmpty()) {
+            defaults.forEach { personaDao.upsert(it.toEntity()) }
+        } else {
+            defaults.filter { it.id == DEFAULT_CODE_REVIEWER_ID || it.id == DEFAULT_TRANSLATOR_ID }
+                .filterNot { it.id in existingIds }
+                .forEach { personaDao.upsert(it.toEntity()) }
+        }
+
         val currentActive = preferences.settingsFlow.first().activePersonaId
         if (currentActive == null) {
             preferences.setActivePersonaId(DEFAULT_AIVO_ID)
@@ -101,6 +135,8 @@ class PersonaRepository @Inject constructor(
         abilities: String,
         allowedTools: Set<AllowedTool>,
         temperature: Float,
+        preferredProviderId: String? = null,
+        preferredModelId: String? = null,
         setAsActive: Boolean = false
     ): Persona {
         val existing = id?.let { personaDao.getById(it) }
@@ -115,6 +151,8 @@ class PersonaRepository @Inject constructor(
             allowedTools = allowedTools,
             temperature = temperature.coerceIn(0f, 2f),
             isDefault = existing?.isDefault ?: false,
+            preferredProviderId = preferredProviderId?.takeIf { it.isNotBlank() },
+            preferredModelId = preferredModelId?.takeIf { it.isNotBlank() },
             createdAt = existing?.createdAt ?: System.currentTimeMillis()
         )
         personaDao.upsert(domain.toEntity())
@@ -153,6 +191,8 @@ class PersonaRepository @Inject constructor(
             .toSet(),
         temperature = temperature,
         isDefault = isDefault,
+        preferredProviderId = preferredProviderId,
+        preferredModelId = preferredModelId,
         createdAt = createdAt
     )
 
@@ -166,11 +206,15 @@ class PersonaRepository @Inject constructor(
         allowedToolsCsv = allowedTools.joinToString(",") { it.name },
         temperature = temperature,
         isDefault = isDefault,
+        preferredProviderId = preferredProviderId,
+        preferredModelId = preferredModelId,
         createdAt = createdAt
     )
 
     companion object {
         const val DEFAULT_AIVO_ID = "persona_default_aivo"
+        const val DEFAULT_CODE_REVIEWER_ID = "persona_default_code_reviewer"
+        const val DEFAULT_TRANSLATOR_ID = "persona_default_translator"
         const val DEFAULT_CODER_ID = "persona_default_coder"
         const val DEFAULT_RESEARCH_ID = "persona_default_research"
     }

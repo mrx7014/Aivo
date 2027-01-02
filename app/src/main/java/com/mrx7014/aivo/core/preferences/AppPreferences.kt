@@ -91,6 +91,7 @@ data class UserSettings(
     val uncensoredBiometricEnabled: Boolean = false,
     val uncensoredAutoLockOnBackground: Boolean = true,
     val hasPlayedDarkBootIntro: Boolean = false,
+    val followUpSuggestionsEnabled: Boolean = false,
     val promptTemplates: List<PromptTemplate> = PromptTemplatesDefaults.DEFAULT_LIST,
     val recentModels: List<RecentModelEntry> = emptyList()
 ) {
@@ -142,6 +143,7 @@ class AppPreferences @Inject constructor(
         val UNCENSORED_BIOMETRIC_ENABLED = booleanPreferencesKey("uncensored_biometric_enabled")
         val UNCENSORED_AUTO_LOCK_BG = booleanPreferencesKey("uncensored_auto_lock_bg")
         val HAS_PLAYED_DARK_BOOT_INTRO = booleanPreferencesKey("has_played_dark_boot_intro")
+        val FOLLOW_UP_SUGGESTIONS_ENABLED = booleanPreferencesKey("follow_up_suggestions_enabled")
         val PROMPT_TEMPLATES_JSON = stringPreferencesKey("prompt_templates_json")
         val RECENT_MODELS_JSON = stringPreferencesKey("recent_models_json")
     }
@@ -210,9 +212,14 @@ class AppPreferences @Inject constructor(
             uncensoredBiometricEnabled = hasPassword && (prefs[Keys.UNCENSORED_BIOMETRIC_ENABLED] ?: false),
             uncensoredAutoLockOnBackground = prefs[Keys.UNCENSORED_AUTO_LOCK_BG] ?: true,
             hasPlayedDarkBootIntro = prefs[Keys.HAS_PLAYED_DARK_BOOT_INTRO] ?: false,
+            followUpSuggestionsEnabled = prefs[Keys.FOLLOW_UP_SUGGESTIONS_ENABLED] ?: false,
             promptTemplates = templates,
             recentModels = recentModels
         )
+    }
+
+    suspend fun setFollowUpSuggestionsEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.FOLLOW_UP_SUGGESTIONS_ENABLED] = enabled }
     }
 
     suspend fun setThemeMode(mode: ThemeMode) {

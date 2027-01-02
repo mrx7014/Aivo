@@ -2,6 +2,12 @@ package com.mrx7014.aivo.ui.screens.chats
 
 import android.content.Intent
 import android.text.format.DateUtils
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -16,20 +22,26 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CreateNewFolder
 import androidx.compose.material.icons.rounded.Delete
@@ -43,36 +55,50 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -90,9 +116,18 @@ import com.mrx7014.aivo.domain.model.Conversation
 import com.mrx7014.aivo.domain.model.ConversationType
 import com.mrx7014.aivo.domain.model.SpaceConfig
 import com.mrx7014.aivo.domain.model.SpaceMode
+import com.mrx7014.aivo.ui.components.AivoHapticKind
+import com.mrx7014.aivo.ui.components.AivoHaptics
 import com.mrx7014.aivo.ui.components.AivoIconPreview
 import com.mrx7014.aivo.ui.components.ChatListModelAvatar
 import com.mrx7014.aivo.ui.components.ChatListModelBadgeResolver
+import com.mrx7014.aivo.ui.components.ChatListSkeleton
+import com.mrx7014.aivo.ui.components.LocalReduceMotion
+import com.mrx7014.aivo.ui.components.aivoSharedBounds
+import com.mrx7014.aivo.ui.components.aivoSharedElement
+import com.mrx7014.aivo.ui.components.rememberCollapsibleControlsVisible
+import com.mrx7014.aivo.ui.components.sharedChatLogoKey
+import com.mrx7014.aivo.ui.components.sharedChatTitleKey
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebBorder
 import com.mrx7014.aivo.ui.theme.DarkwebCrimson
@@ -100,6 +135,7 @@ import com.mrx7014.aivo.ui.theme.DarkwebCrimsonBright
 import com.mrx7014.aivo.ui.theme.DarkwebSurface
 import com.mrx7014.aivo.ui.theme.DarkwebTextMuted
 import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
+import kotlinx.coroutines.launch
 
 private val FOLDER_COLOR_PALETTE = listOf(
     0xFF00A896L,
@@ -111,27 +147,91 @@ private val FOLDER_COLOR_PALETTE = listOf(
     0xFFEF4444L
 )
 
-@OptIn(ExperimentalFoundationApi::class)
+@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun ChatsScreen(
     selectedConversationId: String?,
     onOpenConversation: (String) -> Unit,
     onOpenSpaceWebView: (spaceId: String, conversationId: String) -> Unit = { _, _ -> },
     onOpenGhostChat: () -> Unit = {},
+    onOpenSavedLibrary: () -> Unit = {},
     appIcon: AppIconVariant = AppIconVariant.DEFAULT,
     extraBottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
     viewModel: ChatsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isUncensored = LocalUncensoredMode.current
+    val reduceMotion = LocalReduceMotion.current
     val context = LocalContext.current
-    val defaultChatTitle = stringResource(R.string.chat_default_title)
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val coroutineScope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+    val listState = rememberLazyListState()
+    val scrollBehavior = TopAppBarDefaults.enterAlwaysScrollBehavior()
 
+    val defaultChatTitle = stringResource(R.string.chat_default_title)
+    val pinnedToast = stringResource(R.string.chats_pinned_toast)
+    val unpinnedToast = stringResource(R.string.chats_unpinned_toast)
+    val deletedToast = stringResource(R.string.chats_deleted_toast)
+    val undoLabel = stringResource(R.string.action_undo)
+
+    var actionSheetConv by remember { mutableStateOf<Conversation?>(null) }
     var renamingConv by remember { mutableStateOf<Conversation?>(null) }
     var deletingConv by remember { mutableStateOf<Conversation?>(null) }
     var movingConv by remember { mutableStateOf<Conversation?>(null) }
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var editingFolder by remember { mutableStateOf<ChatFolder?>(null) }
+    var pendingDeleteIds by remember { mutableStateOf(setOf<String>()) }
+
+    val filtersVisible = rememberCollapsibleControlsVisible(
+        listState = listState,
+        forceVisible = state.searchQuery.isNotBlank() || state.selectedFolderId != null
+    )
+    val imeOpen = WindowInsets.ime.getBottom(density) > 0
+
+    // Commit any soft-deleted conversations if user navigates away before the Undo snackbar times out.
+    DisposableEffect(Unit) {
+        onDispose {
+            pendingDeleteIds.forEach { id -> viewModel.delete(id) }
+        }
+    }
+
+    val performSwipePin: (Conversation) -> Unit = { conv ->
+        AivoHaptics.perform(view, AivoHapticKind.LONG_PRESS)
+        val willPin = !conv.isPinned
+        viewModel.togglePin(conv)
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = if (willPin) pinnedToast else unpinnedToast,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.togglePin(conv.copy(isPinned = willPin))
+            }
+        }
+    }
+
+    val performSwipeDelete: (Conversation) -> Unit = { conv ->
+        AivoHaptics.perform(view, AivoHapticKind.LONG_PRESS)
+        pendingDeleteIds = pendingDeleteIds + conv.id
+        coroutineScope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val result = snackbarHostState.showSnackbar(
+                message = deletedToast,
+                actionLabel = undoLabel,
+                duration = SnackbarDuration.Short
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                pendingDeleteIds = pendingDeleteIds - conv.id
+            } else if (conv.id in pendingDeleteIds) {
+                pendingDeleteIds = pendingDeleteIds - conv.id
+                viewModel.delete(conv.id)
+            }
+        }
+    }
 
     LaunchedEffect(state.exportedShareText) {
         val export = state.exportedShareText ?: return@LaunchedEffect
@@ -167,11 +267,20 @@ fun ChatsScreen(
     }
 
     Scaffold(
+        modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         containerColor = if (isUncensored) Color.Transparent else MaterialTheme.colorScheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = {
+            SnackbarHost(hostState = snackbarHostState)
+        },
         topBar = {
             TopAppBar(
+                scrollBehavior = scrollBehavior,
                 colors = if (isUncensored) {
-                    TopAppBarDefaults.topAppBarColors(containerColor = DarkwebSurface.copy(alpha = 0.88f))
+                    TopAppBarDefaults.topAppBarColors(
+                        containerColor = DarkwebSurface.copy(alpha = 0.88f),
+                        scrolledContainerColor = DarkwebSurface.copy(alpha = 0.94f)
+                    )
                 } else {
                     TopAppBarDefaults.topAppBarColors()
                 },
@@ -193,16 +302,18 @@ fun ChatsScreen(
                                 Text(
                                     text = if (isUncensored) stringResource(R.string.aivo_dark_title) else stringResource(R.string.app_name),
                                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                                    color = if (isUncensored) DarkwebCrimson else MaterialTheme.colorScheme.onSurface
+                                    color = if (isUncensored) DarkwebCrimson else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(if (isUncensored) 4.dp else 99.dp),
-                                    color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.secondaryContainer
+                                    color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.surfaceContainerHigh
                                 ) {
                                     Text(
                                         text = "v${BuildConfig.VERSION_NAME}",
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                        color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSecondaryContainer,
+                                        color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSurfaceVariant,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                     )
                                 }
@@ -211,23 +322,38 @@ fun ChatsScreen(
                                 Text(
                                     text = stringResource(R.string.aivo_dark_mode_on),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = DarkwebCrimsonBright.copy(alpha = 0.85f)
+                                    color = DarkwebCrimsonBright.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     }
                 },
                 actions = {
+                    if (!isUncensored) {
+                        IconButton(onClick = onOpenSavedLibrary) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bookmarks,
+                                contentDescription = stringResource(R.string.saved_library_title)
+                            )
+                        }
+                    }
                     Surface(
                         onClick = onOpenGhostChat,
                         shape = RoundedCornerShape(if (isUncensored) 8.dp else 99.dp),
-                        color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSecondaryContainer,
-                        border = if (isUncensored) BorderStroke(1.dp, DarkwebCrimson) else null,
+                        color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSurface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isUncensored) DarkwebCrimson else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                        ),
                         modifier = Modifier.padding(end = 8.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
@@ -247,13 +373,86 @@ fun ChatsScreen(
                 }
             )
         },
-        floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { viewModel.createNewChat(defaultChatTitle, onOpenConversation) },
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.chats_new)) },
-                modifier = Modifier.padding(bottom = extraBottomPadding)
-            )
+        bottomBar = {
+            // Item 28 & 31: One-hand bottom dock holding Search + the single primary "New chat" CTA.
+            // Adapts cleanly to floating nav bar, standard nav bar, and open keyboard without overlap.
+            Surface(
+                color = if (isUncensored) DarkwebSurface.copy(alpha = 0.94f)
+                else MaterialTheme.colorScheme.surfaceContainerLow,
+                tonalElevation = if (isUncensored) 0.dp else 2.dp
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding()
+                        .padding(bottom = if (imeOpen) 0.dp else extraBottomPadding)
+                ) {
+                    HorizontalDivider(
+                        color = if (isUncensored) DarkwebBorder
+                        else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = state.searchQuery,
+                            onValueChange = viewModel::updateSearchQuery,
+                            placeholder = {
+                                Text(
+                                    text = stringResource(R.string.chats_search_hint),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                            trailingIcon = if (state.searchQuery.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = stringResource(R.string.action_clear)
+                                        )
+                                    }
+                                }
+                            } else null,
+                            singleLine = true,
+                            shape = RoundedCornerShape(28.dp),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = { viewModel.createNewChat(defaultChatTitle, onOpenConversation) },
+                            shape = RoundedCornerShape(if (isUncensored) 10.dp else 24.dp),
+                            colors = if (isUncensored) {
+                                ButtonDefaults.buttonColors(
+                                    containerColor = DarkwebCrimson,
+                                    contentColor = Color.White
+                                )
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.heightIn(min = 52.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Add,
+                                contentDescription = stringResource(R.string.chats_new),
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.chats_new),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
         }
     ) { innerPadding ->
         Column(
@@ -261,94 +460,96 @@ fun ChatsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            OutlinedTextField(
-                value = state.searchQuery,
-                onValueChange = viewModel::updateSearchQuery,
-                placeholder = { Text(stringResource(R.string.chats_search_hint)) },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
-                trailingIcon = if (state.searchQuery.isNotEmpty()) {
-                    {
-                        IconButton(onClick = { viewModel.updateSearchQuery("") }) {
-                            Icon(Icons.Rounded.Close, contentDescription = stringResource(R.string.action_clear))
-                        }
-                    }
-                } else null,
-                singleLine = true,
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp)
-            )
-
-            // Colored Chat Folders Bar
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
+            // Item 27: Collapsing folders filter bar hides on scroll down and returns on scroll up
+            AnimatedVisibility(
+                visible = filtersVisible,
+                enter = if (reduceMotion) fadeIn(tween(0)) else fadeIn(tween(150)) + expandVertically(tween(180)),
+                exit = if (reduceMotion) fadeOut(tween(0)) else fadeOut(tween(120)) + shrinkVertically(tween(160))
             ) {
-                FilterChip(
-                    selected = state.selectedFolderId == null,
-                    onClick = { viewModel.selectFolder(null) },
-                    label = { Text(stringResource(R.string.folder_all)) }
-                )
-                state.folders.forEach { folder ->
-                    val isSelected = state.selectedFolderId == folder.id
-                    val dotColor = Color(folder.colorHex.toInt())
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                        border = BorderStroke(
-                            1.dp,
-                            if (isSelected) dotColor else MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .combinedClickable(
-                                onClick = { viewModel.selectFolder(if (isSelected) null else folder.id) },
-                                onLongClick = { editingFolder = folder }
-                            )
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    FilterChip(
+                        selected = state.selectedFolderId == null,
+                        onClick = { viewModel.selectFolder(null) },
+                        label = { Text(stringResource(R.string.folder_all)) }
+                    )
+                    state.folders.forEach { folder ->
+                        val isSelected = state.selectedFolderId == folder.id
+                        val dotColor = Color(folder.colorHex.toInt())
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) dotColor else MaterialTheme.colorScheme.outlineVariant
+                            ),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .combinedClickable(
+                                    onClick = { viewModel.selectFolder(if (isSelected) null else folder.id) },
+                                    onLongClick = {
+                                        AivoHaptics.perform(view, AivoHapticKind.LONG_PRESS)
+                                        editingFolder = folder
+                                    }
+                                )
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .clip(CircleShape)
-                                    .background(dotColor)
-                            )
-                            Text(
-                                text = folder.name,
-                                style = MaterialTheme.typography.labelLarge,
-                                color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
-                            )
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .clip(CircleShape)
+                                        .background(dotColor)
+                                )
+                                Text(
+                                    text = folder.name,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
                         }
                     }
+                    FilterChip(
+                        selected = false,
+                        onClick = { showCreateFolderDialog = true },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.CreateNewFolder,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        },
+                        label = { Text(stringResource(R.string.folder_new)) }
+                    )
                 }
-                FilterChip(
-                    selected = false,
-                    onClick = { showCreateFolderDialog = true },
-                    leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.CreateNewFolder,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    },
-                    label = { Text(stringResource(R.string.folder_new)) }
-                )
             }
 
-            if (state.pinned.isEmpty() && state.recent.isEmpty()) {
+            val visiblePinned = remember(state.pinned, pendingDeleteIds) {
+                state.pinned.filterNot { it.id in pendingDeleteIds }
+            }
+            val visibleRecent = remember(state.recent, pendingDeleteIds) {
+                state.recent.filterNot { it.id in pendingDeleteIds }
+            }
+
+            if (!state.isLoaded) {
+                ChatListSkeleton(
+                    extraBottomPadding = 0.dp,
+                    modifier = Modifier.fillMaxSize()
+                )
+            } else if (visiblePinned.isEmpty() && visibleRecent.isEmpty()) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .padding(start = 32.dp, end = 32.dp, top = 32.dp, bottom = 32.dp + extraBottomPadding),
+                        .padding(32.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Column(
@@ -359,7 +560,8 @@ fun ChatsScreen(
                             imageVector = Icons.Rounded.Forum,
                             contentDescription = null,
                             modifier = Modifier.size(56.dp),
-                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+                            tint = if (isUncensored) DarkwebCrimsonBright.copy(alpha = 0.75f)
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
                         )
                         Text(
                             text = stringResource(R.string.chats_empty_title),
@@ -375,55 +577,58 @@ fun ChatsScreen(
             } else {
                 val foldersById = remember(state.folders) { state.folders.associateBy { it.id } }
                 LazyColumn(
+                    state = listState,
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = 16.dp,
                         end = 16.dp,
                         top = 4.dp,
-                        bottom = 96.dp + extraBottomPadding
+                        bottom = 16.dp
                     ),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (state.pinned.isNotEmpty()) {
+                    if (visiblePinned.isNotEmpty()) {
                         item {
                             Text(
                                 text = stringResource(R.string.chats_pinned_section),
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
                             )
                         }
-                        items(state.pinned, key = { "pin_${it.id}" }) { conv ->
+                        items(visiblePinned, key = { "pin_${it.id}" }) { conv ->
                             val space = conv.spaceId?.let { state.spacesById[it] }
                             val resolvedProviderName = conv.lastModelProviderName?.takeIf { it.isNotBlank() }
                                 ?: conv.providerId?.let { state.providerNamesById[it] }
-                            ConversationRow(
+                            SwipeableConversationItem(
                                 conversation = conv,
-                                space = space,
-                                providerName = resolvedProviderName,
-                                folder = conv.folderId?.let { foldersById[it] },
-                                isSelected = conv.id == selectedConversationId,
                                 isUncensored = isUncensored,
-                                onClick = {
-                                    if (conv.conversationType == ConversationType.SPACE && space != null &&
-                                        (space.effectiveMode == SpaceMode.WEBVIEW || space.effectiveMode == SpaceMode.PENDING)
-                                    ) {
-                                        onOpenSpaceWebView(space.id, conv.id)
-                                    } else {
-                                        onOpenConversation(conv.id)
-                                    }
-                                },
-                                onTogglePin = { viewModel.togglePin(conv) },
-                                onMoveToFolder = { movingConv = conv },
-                                onRename = { renamingConv = conv },
-                                onExportMd = { viewModel.exportMarkdown(conv) },
-                                onExportJson = { viewModel.exportJson(conv) },
-                                onDelete = { deletingConv = conv }
-                            )
+                                onSwipePin = { performSwipePin(conv) },
+                                onSwipeDelete = { performSwipeDelete(conv) }
+                            ) {
+                                ConversationRow(
+                                    conversation = conv,
+                                    space = space,
+                                    providerName = resolvedProviderName,
+                                    folder = conv.folderId?.let { foldersById[it] },
+                                    isSelected = conv.id == selectedConversationId,
+                                    isUncensored = isUncensored,
+                                    onClick = {
+                                        if (conv.conversationType == ConversationType.SPACE && space != null &&
+                                            (space.effectiveMode == SpaceMode.WEBVIEW || space.effectiveMode == SpaceMode.PENDING)
+                                        ) {
+                                            onOpenSpaceWebView(space.id, conv.id)
+                                        } else {
+                                            onOpenConversation(conv.id)
+                                        }
+                                    },
+                                    onOpenActions = { actionSheetConv = conv }
+                                )
+                            }
                         }
                     }
 
-                    if (state.recent.isNotEmpty()) {
+                    if (visibleRecent.isNotEmpty()) {
                         item {
                             Text(
                                 text = stringResource(R.string.chats_recent_section),
@@ -432,38 +637,72 @@ fun ChatsScreen(
                                 modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
                             )
                         }
-                        items(state.recent, key = { it.id }) { conv ->
+                        items(visibleRecent, key = { it.id }) { conv ->
                             val space = conv.spaceId?.let { state.spacesById[it] }
                             val resolvedProviderName = conv.lastModelProviderName?.takeIf { it.isNotBlank() }
                                 ?: conv.providerId?.let { state.providerNamesById[it] }
-                            ConversationRow(
+                            SwipeableConversationItem(
                                 conversation = conv,
-                                space = space,
-                                providerName = resolvedProviderName,
-                                folder = conv.folderId?.let { foldersById[it] },
-                                isSelected = conv.id == selectedConversationId,
                                 isUncensored = isUncensored,
-                                onClick = {
-                                    if (conv.conversationType == ConversationType.SPACE && space != null &&
-                                        (space.effectiveMode == SpaceMode.WEBVIEW || space.effectiveMode == SpaceMode.PENDING)
-                                    ) {
-                                        onOpenSpaceWebView(space.id, conv.id)
-                                    } else {
-                                        onOpenConversation(conv.id)
-                                    }
-                                },
-                                onTogglePin = { viewModel.togglePin(conv) },
-                                onMoveToFolder = { movingConv = conv },
-                                onRename = { renamingConv = conv },
-                                onExportMd = { viewModel.exportMarkdown(conv) },
-                                onExportJson = { viewModel.exportJson(conv) },
-                                onDelete = { deletingConv = conv }
-                            )
+                                onSwipePin = { performSwipePin(conv) },
+                                onSwipeDelete = { performSwipeDelete(conv) }
+                            ) {
+                                ConversationRow(
+                                    conversation = conv,
+                                    space = space,
+                                    providerName = resolvedProviderName,
+                                    folder = conv.folderId?.let { foldersById[it] },
+                                    isSelected = conv.id == selectedConversationId,
+                                    isUncensored = isUncensored,
+                                    onClick = {
+                                        if (conv.conversationType == ConversationType.SPACE && space != null &&
+                                            (space.effectiveMode == SpaceMode.WEBVIEW || space.effectiveMode == SpaceMode.PENDING)
+                                        ) {
+                                            onOpenSpaceWebView(space.id, conv.id)
+                                        } else {
+                                            onOpenConversation(conv.id)
+                                        }
+                                    },
+                                    onOpenActions = { actionSheetConv = conv }
+                                )
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    // Item 28: Conversation actions menu rendered as a thumb-reachable ModalBottomSheet
+    actionSheetConv?.let { conv ->
+        ConversationActionsBottomSheet(
+            conversation = conv,
+            onDismiss = { actionSheetConv = null },
+            onTogglePin = {
+                actionSheetConv = null
+                performSwipePin(conv)
+            },
+            onMoveToFolder = {
+                actionSheetConv = null
+                movingConv = conv
+            },
+            onRename = {
+                actionSheetConv = null
+                renamingConv = conv
+            },
+            onExportMd = {
+                actionSheetConv = null
+                viewModel.exportMarkdown(conv)
+            },
+            onExportJson = {
+                actionSheetConv = null
+                viewModel.exportJson(conv)
+            },
+            onDelete = {
+                actionSheetConv = null
+                deletingConv = conv
+            }
+        )
     }
 
     if (showCreateFolderDialog) {
@@ -621,6 +860,193 @@ fun ChatsScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConversationActionsBottomSheet(
+    conversation: Conversation,
+    onDismiss: () -> Unit,
+    onTogglePin: () -> Unit,
+    onMoveToFolder: () -> Unit,
+    onRename: () -> Unit,
+    onExportMd: () -> Unit,
+    onExportJson: () -> Unit,
+    onDelete: () -> Unit
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = conversation.title.ifBlank { stringResource(R.string.conversation_actions_sheet_title) },
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    textDirection = TextDirection.Content
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+            HorizontalDivider(modifier = Modifier.padding(bottom = 4.dp))
+
+            SheetActionItem(
+                icon = Icons.Rounded.PushPin,
+                label = stringResource(if (conversation.isPinned) R.string.chats_unpin else R.string.chats_pin),
+                onClick = onTogglePin
+            )
+            SheetActionItem(
+                icon = Icons.AutoMirrored.Rounded.DriveFileMove,
+                label = stringResource(R.string.folder_move_action),
+                onClick = onMoveToFolder
+            )
+            SheetActionItem(
+                icon = Icons.Rounded.Edit,
+                label = stringResource(R.string.chats_rename),
+                onClick = onRename
+            )
+            SheetActionItem(
+                icon = Icons.Rounded.Share,
+                label = stringResource(R.string.chats_export_md),
+                onClick = onExportMd
+            )
+            SheetActionItem(
+                icon = Icons.Rounded.Share,
+                label = stringResource(R.string.chats_export_json),
+                onClick = onExportJson
+            )
+            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            SheetActionItem(
+                icon = Icons.Rounded.Delete,
+                label = stringResource(R.string.action_delete),
+                tint = MaterialTheme.colorScheme.error,
+                onClick = onDelete
+            )
+        }
+    }
+}
+
+@Composable
+private fun SheetActionItem(
+    icon: ImageVector,
+    label: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(22.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun SwipeableConversationItem(
+    conversation: Conversation,
+    isUncensored: Boolean,
+    onSwipePin: () -> Unit,
+    onSwipeDelete: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val dismissState = rememberSwipeToDismissBoxState(
+        confirmValueChange = { value ->
+            when (value) {
+                SwipeToDismissBoxValue.StartToEnd -> {
+                    onSwipePin()
+                    false
+                }
+                SwipeToDismissBoxValue.EndToStart -> {
+                    onSwipeDelete()
+                    false
+                }
+                SwipeToDismissBoxValue.Settled -> false
+            }
+        }
+    )
+
+    val shape = RoundedCornerShape(if (isUncensored) 8.dp else 18.dp)
+
+    SwipeToDismissBox(
+        state = dismissState,
+        enableDismissFromStartToEnd = true,
+        enableDismissFromEndToStart = true,
+        backgroundContent = {
+            val direction = dismissState.dismissDirection
+            val isPinSwipe = direction == SwipeToDismissBoxValue.StartToEnd
+            val isDeleteSwipe = direction == SwipeToDismissBoxValue.EndToStart
+            val bgColor = when {
+                isPinSwipe -> if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.secondaryContainer
+                isDeleteSwipe -> MaterialTheme.colorScheme.errorContainer
+                else -> Color.Transparent
+            }
+            val fgColor = when {
+                isPinSwipe -> if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSecondaryContainer
+                isDeleteSwipe -> MaterialTheme.colorScheme.onErrorContainer
+                else -> Color.Transparent
+            }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(shape)
+                    .background(bgColor)
+                    .padding(horizontal = 20.dp),
+                contentAlignment = if (isPinSwipe) Alignment.CenterStart else Alignment.CenterEnd
+            ) {
+                if (isPinSwipe || isDeleteSwipe) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isPinSwipe) Icons.Rounded.PushPin else Icons.Rounded.Delete,
+                            contentDescription = null,
+                            tint = fgColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = stringResource(
+                                when {
+                                    isDeleteSwipe -> R.string.chats_swipe_delete
+                                    conversation.isPinned -> R.string.chats_swipe_unpin
+                                    else -> R.string.chats_swipe_pin
+                                }
+                            ),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = fgColor,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        },
+        content = { content() }
+    )
+}
+
 @Composable
 private fun FolderEditorDialog(
     initialName: String,
@@ -712,14 +1138,8 @@ private fun ConversationRow(
     isSelected: Boolean,
     isUncensored: Boolean,
     onClick: () -> Unit,
-    onTogglePin: () -> Unit,
-    onMoveToFolder: () -> Unit,
-    onRename: () -> Unit,
-    onExportMd: () -> Unit,
-    onExportJson: () -> Unit,
-    onDelete: () -> Unit
+    onOpenActions: () -> Unit
 ) {
-    var menuExpanded by remember { mutableStateOf(false) }
     val outerLayoutDirection = LocalLayoutDirection.current
     val isSpaceChat = conversation.conversationType == ConversationType.SPACE || space != null
     val subtitleText = remember(isSpaceChat, space?.name, conversation.modelId, providerName) {
@@ -775,10 +1195,11 @@ private fun ConversationRow(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                val logoSharedModifier = Modifier.aivoSharedElement(sharedChatLogoKey(conversation.id))
                 if (isSpaceChat) {
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier
+                        modifier = logoSharedModifier
                             .size(40.dp)
                             .clip(CircleShape)
                             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -794,7 +1215,8 @@ private fun ConversationRow(
                         modelId = conversation.modelId,
                         providerName = providerName,
                         isUncensored = isUncensored,
-                        size = 40.dp
+                        size = 40.dp,
+                        modifier = logoSharedModifier
                     )
                 }
 
@@ -814,7 +1236,7 @@ private fun ConversationRow(
                                     imageVector = Icons.Rounded.PushPin,
                                     contentDescription = null,
                                     modifier = Modifier.size(14.dp),
-                                    tint = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.primary
+                                    tint = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Text(
@@ -824,7 +1246,9 @@ private fun ConversationRow(
                                 ),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .aivoSharedBounds(sharedChatTitleKey(conversation.id))
                             )
                             if (folder != null) {
                                 Surface(
@@ -888,75 +1312,11 @@ private fun ConversationRow(
                     }
                 }
 
-                Box {
-                    IconButton(onClick = { menuExpanded = true }) {
-                        Icon(
-                            imageVector = Icons.Rounded.MoreVert,
-                            contentDescription = stringResource(R.string.action_more_options)
-                        )
-                    }
-                    CompositionLocalProvider(LocalLayoutDirection provides outerLayoutDirection) {
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        stringResource(
-                                            if (conversation.isPinned) R.string.chats_unpin
-                                            else R.string.chats_pin
-                                        )
-                                    )
-                                },
-                                leadingIcon = { Icon(Icons.Rounded.PushPin, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onTogglePin()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.folder_move_action)) },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Rounded.DriveFileMove, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onMoveToFolder()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.chats_rename)) },
-                                leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onRename()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.chats_export_md)) },
-                                leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onExportMd()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.chats_export_json)) },
-                                leadingIcon = { Icon(Icons.Rounded.Share, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onExportJson()
-                                }
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.action_delete)) },
-                                leadingIcon = { Icon(Icons.Rounded.Delete, contentDescription = null) },
-                                onClick = {
-                                    menuExpanded = false
-                                    onDelete()
-                                }
-                            )
-                        }
-                    }
+                IconButton(onClick = onOpenActions) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = stringResource(R.string.action_more_options)
+                    )
                 }
             }
         }

@@ -221,15 +221,16 @@ class UsageTrackerTest {
         )
         val encoded = json.encodeToString(payload)
         val decoded = json.decodeFromString<AivoBackupPayload>(encoded)
-        assertEquals(5, decoded.formatVersion)
+        assertEquals(6, decoded.formatVersion)
         assertEquals(1, decoded.usageRecords.size)
         assertEquals(50, decoded.usageLimits.first().userDailyRequestLimit)
 
-        // Legacy v4 backup without usage fields still decodes cleanly
+        // Legacy v4 backup without usage/bookmarks fields still decodes cleanly
         val legacyJson = """{"formatVersion":4,"exportedAt":1700000000000,"folders":[],"conversations":[],"messages":[]}"""
         val decodedLegacy = json.decodeFromString<AivoBackupPayload>(legacyJson)
         assertEquals(4, decodedLegacy.formatVersion)
         assertTrue(decodedLegacy.usageRecords.isEmpty())
         assertTrue(decodedLegacy.usageLimits.isEmpty())
+        assertTrue(decodedLegacy.savedBookmarks.isEmpty())
     }
 }

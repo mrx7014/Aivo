@@ -58,6 +58,16 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <data android:mimeType="application/pdf" />
             </intent-filter>
+        </activity>
+
+        <activity
+            android:name=".ProcessTextOverlayActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/Theme.Aivo.FloatingDialog"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter android:label="@string/share_ask_aivo">
                 <action android:name="android.intent.action.PROCESS_TEXT" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -231,6 +241,10 @@
 
         <receiver
             android:name=".tools.TermuxResultReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".service.NotificationReplyReceiver"
             android:exported="false" />
 
         <receiver

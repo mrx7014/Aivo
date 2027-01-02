@@ -62,6 +62,7 @@ import com.mrx7014.aivo.R
 import com.mrx7014.aivo.domain.model.ChatMessage
 import com.mrx7014.aivo.domain.model.MessageRole
 import com.mrx7014.aivo.domain.model.ProviderPreset
+import com.mrx7014.aivo.domain.model.SearchSource
 import com.mrx7014.aivo.domain.model.SpaceConfig
 import com.mrx7014.aivo.domain.model.TermuxProposal
 import com.mrx7014.aivo.ui.components.ProviderLogoBadge
@@ -83,10 +84,13 @@ internal fun ChatMessageList(
     isUncensored: Boolean,
     activeSpace: SpaceConfig?,
     canSend: Boolean,
+    canSwitchModel: Boolean,
     autoFollow: Boolean,
     canScrollDown: Boolean,
     speakingMessageId: String?,
     expandedActionMessageId: String?,
+    highlightQuery: String = "",
+    activeSearchMatchMessageId: String? = null,
     selectedSetupPreset: ProviderPreset,
     onSelectSetupPreset: (ProviderPreset) -> Unit,
     onOpenQuickSetup: (ProviderPreset) -> Unit,
@@ -97,9 +101,16 @@ internal fun ChatMessageList(
     onShowMessageInfo: (ChatMessage) -> Unit,
     onEditUserMessage: (ChatMessage) -> Unit,
     onRegenerateMessage: (ChatMessage) -> Unit,
+    onRegenerateWithAnotherModel: (ChatMessage) -> Unit,
     onRetryInterruptedMessage: (ChatMessage) -> Unit,
+    onTryAnotherModel: () -> Unit,
     onSelectBranch: (ChatMessage, Int) -> Unit,
+    onChooseContinueWithReply: (ChatMessage) -> Unit = {},
     onToggleSpeak: (ChatMessage) -> Unit,
+    onAskAbout: (ChatMessage) -> Unit,
+    onToggleBookmark: (ChatMessage) -> Unit,
+    onBookmarkCodeBlock: (ChatMessage, language: String, code: String) -> Unit,
+    onOpenSources: (List<SearchSource>) -> Unit,
     onSaveAsMemory: (ChatMessage) -> Unit,
     onApproveMemoryProposal: (messageId: String, proposalId: String, content: String, category: String) -> Unit,
     onDismissMemoryProposal: (messageId: String, proposalId: String) -> Unit,
@@ -429,19 +440,40 @@ internal fun ChatMessageList(
                 items(state.messages, key = { it.id }) { msg ->
                     val isLastReply = msg.id == lastAssistantId
                     val actionsVisible = isLastReply || expandedActionMessageId == msg.id
+                    val replyFollowUps = if (isLastReply && !state.isStreaming && !msg.isError && !msg.isInterrupted) {
+                        state.followUpSuggestions
+                    } else {
+                        emptyList()
+                    }
                     ChatMessageBubble(
                         message = msg,
                         isUncensored = isUncensored,
+                        isGhostMode = state.isGhostMode,
                         isStreaming = state.isStreaming,
                         isSpeaking = speakingMessageId == msg.id,
+                        isBookmarked = msg.id in state.bookmarkedMessageIds,
                         actionsExpanded = actionsVisible,
+                        highlightQuery = highlightQuery,
+                        isActiveSearchMatch = activeSearchMatchMessageId == msg.id,
+                        canSwitchModel = canSwitchModel,
+                        isAskThreeGroup = msg.branchGroupId != null && msg.branchGroupId == state.askThreeActiveGroupId && msg.branchTotal >= 3,
+                        onChooseContinueWithReply = { onChooseContinueWithReply(msg) },
+                        followUpSuggestions = replyFollowUps,
+                        onSelectFollowUp = onSendStarterPrompt,
                         onToggleActions = { onToggleMessageActions(msg, isLastReply) },
                         onShowInfo = { onShowMessageInfo(msg) },
                         onEditUserMessage = { onEditUserMessage(msg) },
                         onRegenerate = { onRegenerateMessage(msg) },
+                        onRegenerateWithAnotherModel = { onRegenerateWithAnotherModel(msg) },
                         onRetryInterrupted = { onRetryInterruptedMessage(msg) },
+                        onTryAnotherModel = onTryAnotherModel,
+                        onOpenProviderSettings = onOpenSettings,
                         onSelectBranch = { targetIdx -> onSelectBranch(msg, targetIdx) },
                         onToggleSpeak = { onToggleSpeak(msg) },
+                        onAskAbout = { onAskAbout(msg) },
+                        onToggleBookmark = { onToggleBookmark(msg) },
+                        onBookmarkCodeBlock = { lang, code -> onBookmarkCodeBlock(msg, lang, code) },
+                        onOpenSources = onOpenSources,
                         onSaveAsMemory = { onSaveAsMemory(msg) },
                         onApproveMemoryProposal = { proposalId, content, category ->
                             onApproveMemoryProposal(msg.id, proposalId, content, category)

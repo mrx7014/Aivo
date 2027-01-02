@@ -12,6 +12,7 @@ import com.mrx7014.aivo.data.local.dao.MemoryDao
 import com.mrx7014.aivo.data.local.dao.MessageDao
 import com.mrx7014.aivo.data.local.dao.PersonaDao
 import com.mrx7014.aivo.data.local.dao.ProviderDao
+import com.mrx7014.aivo.data.local.dao.SavedBookmarkDao
 import com.mrx7014.aivo.data.local.dao.SpaceDao
 import com.mrx7014.aivo.data.local.dao.UsageDao
 import com.mrx7014.aivo.data.local.entity.ArenaVoteEntity
@@ -22,6 +23,7 @@ import com.mrx7014.aivo.data.local.entity.MemoryEntity
 import com.mrx7014.aivo.data.local.entity.MessageEntity
 import com.mrx7014.aivo.data.local.entity.PersonaEntity
 import com.mrx7014.aivo.data.local.entity.ProviderEntity
+import com.mrx7014.aivo.data.local.entity.SavedBookmarkEntity
 import com.mrx7014.aivo.data.local.entity.SpaceEntity
 import com.mrx7014.aivo.data.local.entity.UsageLimitEntity
 import com.mrx7014.aivo.data.local.entity.UsageRecordEntity
@@ -38,9 +40,10 @@ import com.mrx7014.aivo.data.local.entity.UsageRecordEntity
         SpaceEntity::class,
         ArenaVoteEntity::class,
         UsageRecordEntity::class,
-        UsageLimitEntity::class
+        UsageLimitEntity::class,
+        SavedBookmarkEntity::class
     ],
-    version = 9,
+    version = 11,
     exportSchema = true
 )
 abstract class AivoDatabase : RoomDatabase() {
@@ -54,6 +57,7 @@ abstract class AivoDatabase : RoomDatabase() {
     abstract fun spaceDao(): SpaceDao
     abstract fun arenaVoteDao(): ArenaVoteDao
     abstract fun usageDao(): UsageDao
+    abstract fun savedBookmarkDao(): SavedBookmarkDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -248,6 +252,39 @@ abstract class AivoDatabase : RoomDatabase() {
                     )
                     """.trimIndent()
                 )
+            }
+        }
+
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `saved_bookmarks` (
+                        `id` TEXT NOT NULL,
+                        `conversationId` TEXT NOT NULL,
+                        `conversationTitle` TEXT NOT NULL,
+                        `messageId` TEXT NOT NULL,
+                        `kind` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `content` TEXT NOT NULL,
+                        `codeLanguage` TEXT NOT NULL DEFAULT '',
+                        `modelId` TEXT,
+                        `providerName` TEXT,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`id`)
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_saved_bookmarks_conversationId` ON `saved_bookmarks` (`conversationId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_saved_bookmarks_messageId` ON `saved_bookmarks` (`messageId`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_saved_bookmarks_createdAt` ON `saved_bookmarks` (`createdAt`)")
+            }
+        }
+
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE personas ADD COLUMN preferredProviderId TEXT")
+                db.execSQL("ALTER TABLE personas ADD COLUMN preferredModelId TEXT")
             }
         }
     }

@@ -819,4 +819,207 @@
     <string name="usage_reset_done">Usage counters reset</string>
     <string name="usage_tokens_pair">In %1$s · Out %2$s</string>
     <string name="usage_requests_count">%1$d req</string>
+
+    <!-- Round 3 Phase 1: Models filters, header, API key detection, Composer + menu -->
+    <string name="models_filter_all">All</string>
+    <string name="models_filter_free">Free</string>
+    <string name="models_filter_paid">Paid</string>
+    <string name="models_badge_paid">Paid</string>
+    <string name="models_count_pill_desc">%1$d models shown</string>
+    <string name="models_providers_stack_desc">Supported AI providers</string>
+    <string name="models_provider_catalog_sync">Sync provider catalogs</string>
+    <string name="models_provider_catalog_syncing">Loading models from your configured providers…</string>
+    <string name="models_empty_filter_paid">No paid models loaded yet. Configure a provider with pricing metadata (such as OpenRouter) or sync catalogs.</string>
+    <string name="models_empty_filter_generic">No matching models found.</string>
+    <string name="provider_key_autodetected">Detected %1$s key</string>
+    <string name="provider_key_switch_suggestion">Looks like a %1$s key. Switch preset?</string>
+    <string name="provider_key_switch_action">Switch</string>
+    <string name="composer_add_menu_desc">Add attachment or tool</string>
+    <string name="composer_menu_web_search">Web search</string>
+    <string name="composer_menu_thinking">Thinking</string>
+    <string name="composer_chip_remove_desc">Turn off %1$s</string>
+    <string name="composer_active_on">On</string>
+
+    <!-- Round 3 Phase 2: Chat Experience -->
+    <string name="sources_pill_more">+%1$d</string>
+    <string name="sources_sheet_title">Sources (%1$d)</string>
+    <string name="sources_pill_cd">View %1$d sources</string>
+    <string name="chat_usage_ring_cd">Usage &amp; limits</string>
+    <string name="chat_usage_card_title">Usage &amp; limits</string>
+    <string name="chat_usage_card_close">Close</string>
+    <string name="chat_more_actions_cd">More chat actions</string>
+
+    <!-- Readable Error Cards -->
+    <string name="error_title_auth">Authentication failed</string>
+    <string name="error_body_auth">Your API key was rejected or has expired. Check the key in provider settings or try another model.</string>
+    <string name="error_title_rate_limit">Rate limit reached</string>
+    <string name="error_body_rate_limit">This provider is temporarily throttling requests or your free quota was reached. Wait a moment or switch models.</string>
+    <string name="error_title_quota">Insufficient credits or quota</string>
+    <string name="error_body_quota">Your account does not have enough credits for this model. Try a free model or update billing on your provider.</string>
+    <string name="error_title_model_not_found">Model unavailable</string>
+    <string name="error_body_model_not_found">The selected model ID was not found or is no longer served by this provider. Try picking another model.</string>
+    <string name="error_title_context_length">Conversation too long</string>
+    <string name="error_body_context_length">This chat exceeds the model\'s context limit. Summarize and continue in a new chat or switch to a larger-context model.</string>
+    <string name="error_title_network">Connection issue</string>
+    <string name="error_body_network">Could not reach the provider. Check your internet connection and try again.</string>
+    <string name="error_title_timeout">Request timed out</string>
+    <string name="error_body_timeout">The provider took too long to respond. Retry or switch to a faster model.</string>
+    <string name="error_title_server">Provider server error</string>
+    <string name="error_body_server">The provider returned a temporary server error. Retry in a few seconds or switch models.</string>
+    <string name="error_title_generic">Couldn\'t generate a reply</string>
+    <string name="error_body_generic">Something went wrong while talking to this model. You can retry, switch models, or check provider settings.</string>
+    <string name="error_action_try_another_model">Try another model</string>
+    <string name="error_action_provider_settings">Provider settings</string>
+    <string name="error_technical_details">Technical details</string>
+    <string name="error_details_redacted_note">API keys and secrets are automatically redacted.</string>
+
+    <!-- Ask About This / Quote -->
+    <string name="chat_quote_action">Ask about this</string>
+    <string name="chat_quote_sheet_title">Ask about part of this reply</string>
+    <string name="chat_quote_sheet_hint">Tap a paragraph below or edit the excerpt you want to ask about.</string>
+    <string name="chat_quote_excerpt_label">Selected excerpt</string>
+    <string name="chat_quote_apply_btn">Quote in composer</string>
+    <string name="chat_quote_banner_label">Asking about</string>
+    <string name="chat_quote_clear_cd">Remove quote</string>
+
+    <!-- Regenerate with another model -->
+    <string name="chat_regenerate_pick_model_title">Regenerate with another model</string>
+    <string name="chat_regenerate_hint_long_press">Tap to regenerate, long-press to pick another model</string>
+    <string name="chat_branch_swipe_hint">Swipe or tap arrows to switch versions</string>
+
+    <!-- Search inside chat -->
+    <string name="chat_search_action">Search in chat</string>
+    <string name="chat_search_placeholder">Search messages…</string>
+    <string name="chat_search_counter">%1$d / %2$d</string>
+    <string name="chat_search_no_matches">0 matches</string>
+    <string name="chat_search_prev_cd">Previous match</string>
+    <string name="chat_search_next_cd">Next match</string>
+
+    <!-- Saved Library -->
+    <string name="saved_library_title">Saved library</string>
+    <string name="saved_library_subtitle">Bookmarked replies and code snippets</string>
+    <string name="saved_library_filter_all">All</string>
+    <string name="saved_library_filter_replies">Replies</string>
+    <string name="saved_library_filter_code">Code</string>
+    <string name="saved_library_search_hint">Search saved replies or code…</string>
+    <string name="saved_library_empty_title">Nothing saved yet</string>
+    <string name="saved_library_empty_subtitle">Bookmark any reply or code block in a chat to revisit it anytime here.</string>
+    <string name="saved_library_open_chat">Open chat</string>
+    <string name="saved_library_bookmark_add">Bookmark reply</string>
+    <string name="saved_library_bookmark_remove">Remove bookmark</string>
+    <string name="saved_library_code_bookmark">Save code</string>
+    <string name="saved_library_saved_toast">Saved to library</string>
+    <string name="saved_library_removed_toast">Removed from library</string>
+    <string name="saved_library_code_badge">Code · %1$s</string>
+    <string name="saved_library_reply_badge">Reply</string>
+
+    <!-- Context Meter -->
+    <string name="context_meter_title">Context window</string>
+    <string name="context_meter_menu_label">Context meter</string>
+    <string name="context_meter_summary">%1$s / %2$s tokens (%3$d%%)</string>
+    <string name="context_meter_estimated_note">Token usage and context window are estimates when not reported by the API.</string>
+    <string name="context_meter_near_limit_warning">Context is %1$d%% full. Summarize to keep replies sharp in a fresh chat.</string>
+    <string name="context_meter_summarize_btn">Summarize &amp; continue in new chat</string>
+    <string name="context_meter_summarizing">Summarizing conversation…</string>
+    <string name="context_meter_summary_failed">Could not summarize right now. Check your provider and retry.</string>
+    <string name="context_meter_continued_title">%1$s (Continued)</string>
+    <string name="context_meter_handoff_prefix">Summary of our previous conversation so we can continue smoothly:\n\n</string>
+
+    <!-- Follow-up Suggestions -->
+    <string name="settings_followups_title">Follow-up suggestions</string>
+    <string name="settings_followups_subtitle">Show 2–3 quick follow-up chips under the last reply. Off by default because it uses an extra request from your provider quota.</string>
+    <string name="chat_followups_label">Suggested follow-ups</string>
+
+    <!-- Chat List Swipe Actions -->
+    <string name="chats_swipe_pin">Pin</string>
+    <string name="chats_swipe_unpin">Unpin</string>
+    <string name="chats_swipe_delete">Delete</string>
+    <string name="chats_pinned_toast">Chat pinned</string>
+    <string name="chats_unpinned_toast">Chat unpinned</string>
+    <string name="chats_deleted_toast">Chat deleted</string>
+    <string name="action_undo">Undo</string>
+
+    <!-- Round 3 Phase 3: New Features -->
+    <!-- 19: Isolated HTML/SVG Code Preview -->
+    <string name="code_preview_sandbox_badge">Offline sandbox · No network or file access</string>
+    <string name="code_preview_reply_btn">Preview HTML/SVG</string>
+
+    <!-- 20: Personas -->
+    <string name="personas_subtitle">Custom assistants with logo, system prompt, and preferred model</string>
+    <string name="personas_menu_action">Personas</string>
+    <string name="personas_add_btn">New persona</string>
+    <string name="personas_edit_title">Edit persona</string>
+    <string name="personas_create_title">Create persona</string>
+    <string name="personas_name_label">Name</string>
+    <string name="personas_name_placeholder">e.g. Code Reviewer</string>
+    <string name="personas_logo_label">Logo / symbol</string>
+    <string name="personas_prompt_label">System prompt</string>
+    <string name="personas_prompt_placeholder">Describe role, tone, rules, and output format…</string>
+    <string name="personas_preferred_model_label">Preferred model (optional)</string>
+    <string name="personas_preferred_model_none">Use current chat model</string>
+    <string name="personas_switched_toast">Switched persona to %1$s</string>
+
+    <!-- 21: Ask 3 Models -->
+    <string name="ask_three_menu_label">Ask 3 models</string>
+    <string name="ask_three_sheet_title">Ask 3 models at once</string>
+    <string name="ask_three_quota_notice">Sends your question to 3 models simultaneously and uses 3 requests from your provider quota.</string>
+    <string name="ask_three_slot_label">Model %1$d</string>
+    <string name="ask_three_prompt_label">Your question</string>
+    <string name="ask_three_prompt_hint">Ask anything to compare 3 replies side by side…</string>
+    <string name="ask_three_submit_btn">Ask 3 models (3 requests)</string>
+    <string name="ask_three_pick_slot_title">Pick model %1$d</string>
+    <string name="ask_three_streaming_banner">Comparing 3 models (%1$d/3 finished)…</string>
+    <string name="ask_three_choose_continue">Continue with this reply</string>
+    <string name="ask_three_chosen_toast">Continuing with %1$s</string>
+    <string name="ask_three_need_provider">Configure at least one provider in Settings to ask 3 models.</string>
+
+    <!-- 22: Background Completion Notification & Inline Reply -->
+    <string name="reply_notif_channel_name">Completed replies</string>
+    <string name="reply_notif_channel_desc">Notifies when a background reply finishes, with inline reply (disabled for Private and Uncensored chats)</string>
+    <string name="reply_notif_public_title">Aivo</string>
+    <string name="reply_notif_public_text">New reply ready</string>
+    <string name="reply_notif_action_reply">Reply</string>
+    <string name="reply_notif_reply_hint">Write a reply…</string>
+    <string name="reply_notif_sending">Sending reply…</string>
+
+    <!-- 23: Ask from any app (Floating PROCESS_TEXT Panel) -->
+    <string name="floating_ask_title">Ask Aivo</string>
+    <string name="floating_ask_selected_label">Selected text</string>
+    <string name="floating_ask_input_hint">Ask a question about this text…</string>
+    <string name="floating_ask_chip_explain">Explain</string>
+    <string name="floating_ask_chip_summarize">Summarize</string>
+    <string name="floating_ask_chip_translate">Translate</string>
+    <string name="floating_ask_chip_improve">Improve</string>
+    <string name="floating_ask_prompt_explain">Explain this clearly and concisely:</string>
+    <string name="floating_ask_prompt_summarize">Summarize the key points of this text:</string>
+    <string name="floating_ask_prompt_translate">Translate this naturally (to Arabic if English, or to English if Arabic):</string>
+    <string name="floating_ask_prompt_improve">Fix grammar and make this clearer while preserving meaning:</string>
+    <string name="floating_ask_replace_btn">Replace text</string>
+    <string name="floating_ask_open_app_btn">Open in Aivo</string>
+    <string name="floating_ask_no_provider">No AI provider configured yet. Open Aivo to add one.</string>
+
+    <!-- 24: Export Chat (Image, Markdown, PDF) with Preview -->
+    <string name="export_chat_menu_action">Export chat</string>
+    <string name="export_chat_title">Export chat</string>
+    <string name="export_chat_format_image">Share image</string>
+    <string name="export_chat_format_markdown">Markdown</string>
+    <string name="export_chat_format_pdf">PDF</string>
+    <string name="export_chat_preview_label">Preview</string>
+    <string name="export_chat_keys_redacted_note">API keys and secrets are automatically redacted before sharing.</string>
+    <string name="export_chat_theme_dark">Dark card</string>
+    <string name="export_chat_theme_light">Light card</string>
+    <string name="export_chat_share_btn">Share</string>
+    <string name="export_chat_rendering">Preparing preview…</string>
+    <string name="export_chat_empty">No messages to export yet.</string>
+    <string name="export_chat_pdf_pages">%1$d page(s) · A4 PDF</string>
+    <string name="export_chat_failed">Could not export chat right now.</string>
+    <string name="export_chat_more_messages">+%1$d earlier messages</string>
+
+    <!-- Phase 4: Visual Polish & Typography -->
+    <string name="composer_actions_sheet_title">Tools &amp; attachments</string>
+    <string name="chat_actions_sheet_title">Chat options</string>
+    <string name="conversation_actions_sheet_title">Conversation options</string>
+    <string name="about_font_license_title">Arabic typography</string>
+    <string name="about_font_license_subtitle">IBM Plex Sans Arabic · SIL Open Font License 1.1</string>
+    <string name="about_font_license_dialog_title">IBM Plex Sans Arabic — SIL OFL 1.1</string>
 </resources>

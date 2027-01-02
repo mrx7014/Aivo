@@ -97,6 +97,7 @@ fun SpacesSection(
     extraBottomPadding: Dp,
     onOpenSpaceTarget: (SpaceOpenTarget) -> Unit,
     onShowToast: (String) -> Unit,
+    onVisibleCountChanged: ((Int) -> Unit)? = null,
     viewModel: SpacesViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -125,6 +126,10 @@ fun SpacesSection(
                 s.description.contains(q, ignoreCase = true) ||
                 s.effectiveMode.name.contains(q, ignoreCase = true)
         }
+    }
+
+    LaunchedEffect(filteredSpaces.size) {
+        onVisibleCountChanged?.invoke(filteredSpaces.size)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -663,14 +668,10 @@ private fun SpaceHubSearchSheet(
 
             when {
                 state.isLoading -> {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(220.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                    }
+                    com.mrx7014.aivo.ui.components.SpaceListSkeleton(
+                        itemCount = 4,
+                        modifier = Modifier.padding(vertical = 4.dp)
+                    )
                 }
                 state.errorMessage != null -> {
                     Column(

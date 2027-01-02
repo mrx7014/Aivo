@@ -3,6 +3,13 @@ package com.mrx7014.aivo.ui.navigation
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,6 +50,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -72,12 +80,16 @@ import com.mrx7014.aivo.ui.components.DarkwebBootOverlay
 import com.mrx7014.aivo.ui.components.DarkwebMatrixBackground
 import com.mrx7014.aivo.ui.components.DarkwebQuickTransitionOverlay
 import com.mrx7014.aivo.ui.components.DarkwebScanlineOverlay
+import com.mrx7014.aivo.ui.components.LocalAnimatedVisibilityScope
+import com.mrx7014.aivo.ui.components.LocalReduceMotion
+import com.mrx7014.aivo.ui.components.LocalSharedTransitionScope
 import com.mrx7014.aivo.ui.screens.about.AboutScreen
 import com.mrx7014.aivo.ui.screens.arena.ArenaScreen
 import com.mrx7014.aivo.ui.screens.chat.ChatScreen
 import com.mrx7014.aivo.ui.screens.chats.ChatsScreen
 import com.mrx7014.aivo.ui.screens.memory.MemoryScreen
 import com.mrx7014.aivo.ui.screens.models.ModelsScreen
+import com.mrx7014.aivo.ui.screens.saved.SavedLibraryScreen
 import com.mrx7014.aivo.ui.screens.settings.SettingsScreen
 import com.mrx7014.aivo.ui.screens.spaces.SpaceOpenTarget
 import com.mrx7014.aivo.ui.screens.spaces.SpacePreviewDialog
@@ -104,6 +116,7 @@ data class IncomingLaunchAction(
     val openNewChat: Boolean = false,
     val openPrivateChat: Boolean = false,
     val openVoiceChat: Boolean = false,
+    val openConversationId: String? = null,
     val isExternalShortcut: Boolean = false
 )
 
@@ -118,6 +131,7 @@ enum class TopDestination(
     UNCENSORED(R.string.nav_uncensored, drawableRes = R.drawable.ic_nav_uncensored)
 }
 
+@OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun AivoApp(
     windowSizeClass: WindowSizeClass,
@@ -137,6 +151,7 @@ fun AivoApp(
 ) {
     val spacesState by spacesViewModel.uiState.collectAsStateWithLifecycle()
     val isUncensored = LocalUncensoredMode.current
+    val reduceMotion = LocalReduceMotion.current
     val visibleDestinations = if (isUncensored) {
         TopDestination.entries.filter { it != TopDestination.MODELS }
     } else {
@@ -151,6 +166,7 @@ fun AivoApp(
     var isGhostSession by rememberSaveable { mutableStateOf(false) }
     var inPhoneChatDetail by rememberSaveable { mutableStateOf(false) }
     var inMemoryManager by rememberSaveable { mutableStateOf(false) }
+    var inSavedLibrary by rememberSaveable { mutableStateOf(false) }
     var inAboutScreen by rememberSaveable { mutableStateOf(false) }
     var inArenaScreen by rememberSaveable { mutableStateOf(false) }
     var inVoiceConversation by rememberSaveable { mutableStateOf(false) }
@@ -179,12 +195,27 @@ fun AivoApp(
         if (action.isExternalShortcut && isUncensored) return@LaunchedEffect
 
         when {
+            !action.openConversationId.isNullOrBlank() -> {
+                activeSpaceWebViewId = null
+                activeSpaceWebViewConvId = null
+                currentTab = TopDestination.CHATS
+                activeConversationId = action.openConversationId
+                isGhostSession = false
+                inArenaScreen = false
+                inMemoryManager = false
+                inSavedLibrary = false
+                inAboutScreen = false
+                inVoiceConversation = false
+                if (!isExpanded) inPhoneChatDetail = true
+            }
             !action.sharedSpaceLink.isNullOrBlank() -> {
                 inVoiceConversation = false
+                inSavedLibrary = false
                 spacesViewModel.startPreviewFromInput(action.sharedSpaceLink)
             }
             !action.sharedNonSpaceUrl.isNullOrBlank() -> {
                 inVoiceConversation = false
+                inSavedLibrary = false
                 nonSpaceShareDialog = action.sharedNonSpaceUrl to (action.sharedText ?: action.sharedNonSpaceUrl)
             }
             action.openVoiceChat -> {
@@ -195,6 +226,7 @@ fun AivoApp(
                 isGhostSession = false
                 inArenaScreen = false
                 inMemoryManager = false
+                inSavedLibrary = false
                 inAboutScreen = false
                 inVoiceConversation = true
             }
@@ -209,6 +241,7 @@ fun AivoApp(
                 isGhostSession = true
                 inArenaScreen = false
                 inMemoryManager = false
+                inSavedLibrary = false
                 inAboutScreen = false
                 inVoiceConversation = false
                 if (!isExpanded) inPhoneChatDetail = true
@@ -224,6 +257,7 @@ fun AivoApp(
                 isGhostSession = false
                 inArenaScreen = false
                 inMemoryManager = false
+                inSavedLibrary = false
                 inAboutScreen = false
                 inVoiceConversation = false
                 if (!isExpanded) inPhoneChatDetail = true
@@ -242,6 +276,7 @@ fun AivoApp(
             activeSpaceWebViewId = null
             activeSpaceWebViewConvId = null
             inArenaScreen = false
+            inSavedLibrary = false
             tabHistory = tabHistory.filterNot { it == TopDestination.MODELS.name }
             if (currentTab == TopDestination.MODELS) {
                 currentTab = TopDestination.CHATS
@@ -261,6 +296,7 @@ fun AivoApp(
         isGhostSession = false
         inPhoneChatDetail = false
         inMemoryManager = false
+        inSavedLibrary = false
         inAboutScreen = false
         inArenaScreen = false
     }
@@ -271,6 +307,7 @@ fun AivoApp(
         activeConversationId = id
         isGhostSession = false
         inArenaScreen = false
+        inSavedLibrary = false
         if (currentTab != TopDestination.CHATS) {
             tabHistory = emptyList()
             currentTab = TopDestination.CHATS
@@ -280,12 +317,24 @@ fun AivoApp(
         if (!isExpanded) inPhoneChatDetail = true
     }
 
+    val openSavedLibrary: () -> Unit = {
+        if (!isUncensored) {
+            activeSpaceWebViewId = null
+            activeSpaceWebViewConvId = null
+            inArenaScreen = false
+            inMemoryManager = false
+            inAboutScreen = false
+            inSavedLibrary = true
+        }
+    }
+
     val openSpaceWebView: (String, String?) -> Unit = { spaceId, convId ->
         if (!isUncensored) {
             activeSpaceWebViewId = spaceId
             activeSpaceWebViewConvId = convId
             inArenaScreen = false
             inMemoryManager = false
+            inSavedLibrary = false
             inAboutScreen = false
         }
     }
@@ -305,9 +354,12 @@ fun AivoApp(
     val openGhostChat: () -> Unit = {
         activeSpaceWebViewId = null
         activeSpaceWebViewConvId = null
-        activeConversationId = null
+        if (!inPhoneChatDetail && !isExpanded) {
+            activeConversationId = null
+        }
         isGhostSession = true
         inArenaScreen = false
+        inSavedLibrary = false
         if (currentTab != TopDestination.CHATS) {
             tabHistory = emptyList()
             currentTab = TopDestination.CHATS
@@ -317,10 +369,18 @@ fun AivoApp(
         if (!isExpanded) inPhoneChatDetail = true
     }
 
+    val handleGhostModeChanged: (Boolean, String?) -> Unit = { nowGhost, restoredConvId ->
+        isGhostSession = nowGhost
+        if (!nowGhost) {
+            activeConversationId = restoredConvId
+        }
+    }
+
     val openArena: (String?) -> Unit = { preset ->
         if (!isUncensored) {
             activeSpaceWebViewId = null
             activeSpaceWebViewConvId = null
+            inSavedLibrary = false
             arenaPresetModelId = preset
             inArenaScreen = true
         }
@@ -353,6 +413,7 @@ fun AivoApp(
     // Intercept system back button & edge swipe-back to navigate backward inside the app
     val canHandleBack = showDarkwebBoot ||
         activeSpaceWebViewId != null ||
+        inSavedLibrary ||
         inArenaScreen ||
         (currentTab == TopDestination.CHATS && !isExpanded && inPhoneChatDetail) ||
         (currentTab == TopDestination.SETTINGS && (inMemoryManager || inAboutScreen)) ||
@@ -366,6 +427,7 @@ fun AivoApp(
                 activeSpaceWebViewId = null
                 activeSpaceWebViewConvId = null
             }
+            inSavedLibrary -> inSavedLibrary = false
             inArenaScreen -> inArenaScreen = false
             currentTab == TopDestination.CHATS && !isExpanded && inPhoneChatDetail -> {
                 inPhoneChatDetail = false
@@ -461,6 +523,11 @@ fun AivoApp(
                             },
                             onConversationChanged = { activeSpaceWebViewConvId = it }
                         )
+                    } else if (inSavedLibrary && !isUncensored) {
+                        SavedLibraryScreen(
+                            onBack = { inSavedLibrary = false },
+                            onOpenConversation = openChat
+                        )
                     } else if (inArenaScreen && !isUncensored) {
                         ArenaScreen(
                             presetModelId = arenaPresetModelId,
@@ -480,6 +547,7 @@ fun AivoApp(
                                                 onOpenConversation = openChat,
                                                 onOpenSpaceWebView = openSpaceWebView,
                                                 onOpenGhostChat = openGhostChat,
+                                                onOpenSavedLibrary = openSavedLibrary,
                                                 appIcon = appIcon
                                             )
                                         }
@@ -493,6 +561,7 @@ fun AivoApp(
                                                 onBack = {},
                                                 onOpenSettings = openSettings,
                                                 onOpenModels = openModels,
+                                                onOpenSavedLibrary = openSavedLibrary,
                                                 onOpenVoiceMode = {
                                                     if (!isUncensored) {
                                                         isGhostSession = false
@@ -502,6 +571,7 @@ fun AivoApp(
                                                 onOpenSpaceWebView = openSpaceWebView,
                                                 onConversationCreated = { activeConversationId = it },
                                                 isGhostSession = isGhostSession,
+                                                onGhostModeChanged = handleGhostModeChanged,
                                                 initialSharedText = pendingSharedText,
                                                 initialSharedUri = pendingSharedUri,
                                                 initialSharedMime = pendingSharedMime,
@@ -509,38 +579,62 @@ fun AivoApp(
                                             )
                                         }
                                     }
-                                } else if (inPhoneChatDetail) {
-                                    ChatScreen(
-                                        conversationId = activeConversationId,
-                                        showBackButton = true,
-                                        onBack = {
-                                            inPhoneChatDetail = false
-                                            isGhostSession = false
-                                        },
-                                        onOpenSettings = openSettings,
-                                        onOpenModels = openModels,
-                                        onOpenVoiceMode = {
-                                            if (!isUncensored) {
-                                                isGhostSession = false
-                                                inVoiceConversation = true
-                                            }
-                                        },
-                                        onOpenSpaceWebView = openSpaceWebView,
-                                        onConversationCreated = { activeConversationId = it },
-                                        isGhostSession = isGhostSession,
-                                        initialSharedText = pendingSharedText,
-                                        initialSharedUri = pendingSharedUri,
-                                        initialSharedMime = pendingSharedMime,
-                                        onSharedContentConsumed = clearSharedPayload
-                                    )
                                 } else {
-                                    ChatsScreen(
-                                        selectedConversationId = activeConversationId,
-                                        onOpenConversation = openChat,
-                                        onOpenSpaceWebView = openSpaceWebView,
-                                        onOpenGhostChat = openGhostChat,
-                                        appIcon = appIcon
-                                    )
+                                    SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                                        AnimatedContent(
+                                            targetState = inPhoneChatDetail,
+                                            transitionSpec = {
+                                                if (reduceMotion) {
+                                                    fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                                } else {
+                                                    fadeIn(tween(220)) togetherWith fadeOut(tween(180))
+                                                }
+                                            },
+                                            label = "rail_chats_to_chat_shared"
+                                        ) { showChat ->
+                                            CompositionLocalProvider(
+                                                LocalSharedTransitionScope provides this@SharedTransitionLayout,
+                                                LocalAnimatedVisibilityScope provides this
+                                            ) {
+                                                if (showChat) {
+                                                    ChatScreen(
+                                                        conversationId = activeConversationId,
+                                                        showBackButton = true,
+                                                        onBack = {
+                                                            inPhoneChatDetail = false
+                                                            isGhostSession = false
+                                                        },
+                                                        onOpenSettings = openSettings,
+                                                        onOpenModels = openModels,
+                                                        onOpenSavedLibrary = openSavedLibrary,
+                                                        onOpenVoiceMode = {
+                                                            if (!isUncensored) {
+                                                                isGhostSession = false
+                                                                inVoiceConversation = true
+                                                            }
+                                                        },
+                                                        onOpenSpaceWebView = openSpaceWebView,
+                                                        onConversationCreated = { activeConversationId = it },
+                                                        isGhostSession = isGhostSession,
+                                                        onGhostModeChanged = handleGhostModeChanged,
+                                                        initialSharedText = pendingSharedText,
+                                                        initialSharedUri = pendingSharedUri,
+                                                        initialSharedMime = pendingSharedMime,
+                                                        onSharedContentConsumed = clearSharedPayload
+                                                    )
+                                                } else {
+                                                    ChatsScreen(
+                                                        selectedConversationId = activeConversationId,
+                                                        onOpenConversation = openChat,
+                                                        onOpenSpaceWebView = openSpaceWebView,
+                                                        onOpenGhostChat = openGhostChat,
+                                                        onOpenSavedLibrary = openSavedLibrary,
+                                                        appIcon = appIcon
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                             TopDestination.MODELS -> {
@@ -550,6 +644,7 @@ fun AivoApp(
                                         onOpenConversation = openChat,
                                         onOpenSpaceWebView = openSpaceWebView,
                                         onOpenGhostChat = openGhostChat,
+                                        onOpenSavedLibrary = openSavedLibrary,
                                         appIcon = appIcon
                                     )
                                 } else {
@@ -568,6 +663,7 @@ fun AivoApp(
                                     inAboutScreen -> AboutScreen(appIcon = appIcon, onBack = { inAboutScreen = false })
                                     else -> SettingsScreen(
                                         onOpenMemories = { inMemoryManager = true },
+                                        onOpenSavedLibrary = openSavedLibrary,
                                         onOpenAbout = { inAboutScreen = true },
                                         onOpenUncensored = openUncensored,
                                         onOpenSpacePreview = openSpacePreview,
@@ -599,6 +695,11 @@ fun AivoApp(
                     },
                     onConversationChanged = { activeSpaceWebViewConvId = it }
                 )
+            } else if (inSavedLibrary && !isUncensored) {
+                SavedLibraryScreen(
+                    onBack = { inSavedLibrary = false },
+                    onOpenConversation = openChat
+                )
             } else if (inArenaScreen && !isUncensored) {
                 ArenaScreen(
                     presetModelId = arenaPresetModelId,
@@ -607,164 +708,190 @@ fun AivoApp(
                     onOpenSettings = openSettings,
                     onContinueWinner = openChat
                 )
-            } else if (currentTab == TopDestination.CHATS && inPhoneChatDetail) {
-                ChatScreen(
-                    conversationId = activeConversationId,
-                    showBackButton = true,
-                    onBack = {
-                        inPhoneChatDetail = false
-                        isGhostSession = false
-                    },
-                    onOpenSettings = openSettings,
-                    onOpenModels = openModels,
-                    onOpenVoiceMode = {
-                        if (!isUncensored) {
-                            isGhostSession = false
-                            inVoiceConversation = true
-                        }
-                    },
-                    onOpenSpaceWebView = openSpaceWebView,
-                    onConversationCreated = { activeConversationId = it },
-                    isGhostSession = isGhostSession,
-                    initialSharedText = pendingSharedText,
-                    initialSharedUri = pendingSharedUri,
-                    initialSharedMime = pendingSharedMime,
-                    onSharedContentConsumed = clearSharedPayload
-                )
             } else if (currentTab == TopDestination.SETTINGS && inMemoryManager) {
                 MemoryScreen(onBack = { inMemoryManager = false })
             } else if (currentTab == TopDestination.SETTINGS && inAboutScreen) {
                 AboutScreen(appIcon = appIcon, onBack = { inAboutScreen = false })
-            } else if (floatingNavBar) {
-                val density = LocalDensity.current
-                var floatingBarHeightPx by remember { mutableIntStateOf(0) }
-                val measuredBottomPad = if (floatingBarHeightPx > 0) {
-                    with(density) { floatingBarHeightPx.toDp() } + 12.dp
-                } else {
-                    104.dp
-                }
-                Box(modifier = Modifier.fillMaxSize()) {
-                    CompactTabContent(
-                        currentTab = currentTab,
-                        isUncensored = isUncensored,
-                        uncensoredUnlocked = uncensoredUnlocked,
-                        activeConversationId = activeConversationId,
-                        appIcon = appIcon,
-                        extraBottomPadding = measuredBottomPad,
-                        onOpenConversation = openChat,
-                        onOpenSpaceWebView = openSpaceWebView,
-                        onOpenSpaceTarget = openSpaceTarget,
-                        onOpenSpacePreview = openSpacePreview,
-                        onOpenGhostChat = openGhostChat,
-                        onOpenArena = openArena,
-                        onOpenSettings = openSettings,
-                        onOpenMemories = { inMemoryManager = true },
-                        onOpenAbout = { inAboutScreen = true },
-                        onOpenUncensored = openUncensored,
-                        onOpenChatsTab = openChatsTab,
-                        onUnlockedUncensored = { uncensoredUnlocked = true },
-                        onLockUncensored = { uncensoredUnlocked = false }
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .onSizeChanged { floatingBarHeightPx = it.height }
-                            .navigationBarsPadding()
-                            .padding(horizontal = 16.dp, vertical = 12.dp)
-                    ) {
-                        FloatingNavigationBar(
-                            destinations = visibleDestinations,
-                            currentTab = currentTab,
-                            isUncensored = isUncensored,
-                            onSelect = navigateToTab
-                        )
-                    }
-                }
             } else {
-                Scaffold(
-                    containerColor = if (isUncensored) Color.Transparent else MaterialTheme.colorScheme.background,
-                    bottomBar = {
-                        Column {
-                            if (isUncensored) {
-                                HorizontalDivider(thickness = 1.dp, color = DarkwebBorder)
+                val showCompactChatDetail = currentTab == TopDestination.CHATS && inPhoneChatDetail
+                SharedTransitionLayout(modifier = Modifier.fillMaxSize()) {
+                    AnimatedContent(
+                        targetState = showCompactChatDetail,
+                        transitionSpec = {
+                            if (reduceMotion) {
+                                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                            } else {
+                                fadeIn(tween(220)) togetherWith fadeOut(tween(180))
                             }
-                            NavigationBar(
-                                containerColor = if (isUncensored) {
-                                    DarkwebSurface.copy(alpha = 0.94f)
+                        },
+                        label = "compact_chats_to_chat_shared"
+                    ) { inChat ->
+                        CompositionLocalProvider(
+                            LocalSharedTransitionScope provides this@SharedTransitionLayout,
+                            LocalAnimatedVisibilityScope provides this
+                        ) {
+                            if (inChat) {
+                                ChatScreen(
+                                    conversationId = activeConversationId,
+                                    showBackButton = true,
+                                    onBack = {
+                                        inPhoneChatDetail = false
+                                        isGhostSession = false
+                                    },
+                                    onOpenSettings = openSettings,
+                                    onOpenModels = openModels,
+                                    onOpenSavedLibrary = openSavedLibrary,
+                                    onOpenVoiceMode = {
+                                        if (!isUncensored) {
+                                            isGhostSession = false
+                                            inVoiceConversation = true
+                                        }
+                                    },
+                                    onOpenSpaceWebView = openSpaceWebView,
+                                    onConversationCreated = { activeConversationId = it },
+                                    isGhostSession = isGhostSession,
+                                    onGhostModeChanged = handleGhostModeChanged,
+                                    initialSharedText = pendingSharedText,
+                                    initialSharedUri = pendingSharedUri,
+                                    initialSharedMime = pendingSharedMime,
+                                    onSharedContentConsumed = clearSharedPayload
+                                )
+                            } else if (floatingNavBar) {
+                                val density = LocalDensity.current
+                                var floatingBarHeightPx by remember { mutableIntStateOf(0) }
+                                val measuredBottomPad = if (floatingBarHeightPx > 0) {
+                                    with(density) { floatingBarHeightPx.toDp() } + 12.dp
                                 } else {
-                                    NavigationBarDefaults.containerColor
+                                    104.dp
                                 }
-                            ) {
-                                visibleDestinations.forEach { dest ->
-                                    val selected = currentTab == dest
-                                    val itemColors = when {
-                                        isUncensored -> NavigationBarItemDefaults.colors(
-                                            selectedIconColor = DarkwebCrimson,
-                                            selectedTextColor = DarkwebTextPrimary,
-                                            indicatorColor = DarkwebBlood,
-                                            unselectedIconColor = DarkwebTextMuted,
-                                            unselectedTextColor = DarkwebTextMuted
-                                        )
-                                        dest == TopDestination.UNCENSORED && selected -> NavigationBarItemDefaults.colors(
-                                            selectedIconColor = DarkwebCrimsonBright,
-                                            selectedTextColor = DarkwebCrimson,
-                                            indicatorColor = DarkwebBlood.copy(alpha = 0.28f)
-                                        )
-                                        else -> NavigationBarItemDefaults.colors()
-                                    }
-                                    NavigationBarItem(
-                                        selected = selected,
-                                        onClick = { navigateToTab(dest) },
-                                        icon = {
-                                            DestinationIcon(
-                                                dest = dest,
-                                                selected = selected,
-                                                isUncensored = isUncensored
-                                            )
-                                        },
-                                        label = {
-                                            Text(
-                                                text = stringResource(dest.labelRes),
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis,
-                                                fontSize = 11.sp
-                                            )
-                                        },
-                                        colors = itemColors
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    CompactTabContent(
+                                        currentTab = currentTab,
+                                        isUncensored = isUncensored,
+                                        uncensoredUnlocked = uncensoredUnlocked,
+                                        activeConversationId = activeConversationId,
+                                        appIcon = appIcon,
+                                        extraBottomPadding = measuredBottomPad,
+                                        onOpenConversation = openChat,
+                                        onOpenSpaceWebView = openSpaceWebView,
+                                        onOpenSpaceTarget = openSpaceTarget,
+                                        onOpenSpacePreview = openSpacePreview,
+                                        onOpenGhostChat = openGhostChat,
+                                        onOpenSavedLibrary = openSavedLibrary,
+                                        onOpenArena = openArena,
+                                        onOpenSettings = openSettings,
+                                        onOpenMemories = { inMemoryManager = true },
+                                        onOpenAbout = { inAboutScreen = true },
+                                        onOpenUncensored = openUncensored,
+                                        onOpenChatsTab = openChatsTab,
+                                        onUnlockedUncensored = { uncensoredUnlocked = true },
+                                        onLockUncensored = { uncensoredUnlocked = false }
                                     )
+
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomCenter)
+                                            .onSizeChanged { floatingBarHeightPx = it.height }
+                                            .navigationBarsPadding()
+                                            .padding(horizontal = 16.dp, vertical = 12.dp)
+                                    ) {
+                                        FloatingNavigationBar(
+                                            destinations = visibleDestinations,
+                                            currentTab = currentTab,
+                                            isUncensored = isUncensored,
+                                            onSelect = navigateToTab
+                                        )
+                                    }
+                                }
+                            } else {
+                                Scaffold(
+                                    containerColor = if (isUncensored) Color.Transparent else MaterialTheme.colorScheme.background,
+                                    bottomBar = {
+                                        Column {
+                                            if (isUncensored) {
+                                                HorizontalDivider(thickness = 1.dp, color = DarkwebBorder)
+                                            }
+                                            NavigationBar(
+                                                containerColor = if (isUncensored) {
+                                                    DarkwebSurface.copy(alpha = 0.94f)
+                                                } else {
+                                                    NavigationBarDefaults.containerColor
+                                                }
+                                            ) {
+                                                visibleDestinations.forEach { dest ->
+                                                    val selected = currentTab == dest
+                                                    val itemColors = when {
+                                                        isUncensored -> NavigationBarItemDefaults.colors(
+                                                            selectedIconColor = DarkwebCrimson,
+                                                            selectedTextColor = DarkwebTextPrimary,
+                                                            indicatorColor = DarkwebBlood,
+                                                            unselectedIconColor = DarkwebTextMuted,
+                                                            unselectedTextColor = DarkwebTextMuted
+                                                        )
+                                                        dest == TopDestination.UNCENSORED && selected -> NavigationBarItemDefaults.colors(
+                                                            selectedIconColor = DarkwebCrimsonBright,
+                                                            selectedTextColor = DarkwebCrimson,
+                                                            indicatorColor = DarkwebBlood.copy(alpha = 0.28f)
+                                                        )
+                                                        else -> NavigationBarItemDefaults.colors()
+                                                    }
+                                                    NavigationBarItem(
+                                                        selected = selected,
+                                                        onClick = { navigateToTab(dest) },
+                                                        icon = {
+                                                            DestinationIcon(
+                                                                dest = dest,
+                                                                selected = selected,
+                                                                isUncensored = isUncensored
+                                                            )
+                                                        },
+                                                        label = {
+                                                            Text(
+                                                                text = stringResource(dest.labelRes),
+                                                                maxLines = 1,
+                                                                softWrap = false,
+                                                                overflow = TextOverflow.Ellipsis,
+                                                                fontSize = 11.sp
+                                                            )
+                                                        },
+                                                        colors = itemColors
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                ) { innerPadding ->
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(innerPadding)
+                                    ) {
+                                        CompactTabContent(
+                                            currentTab = currentTab,
+                                            isUncensored = isUncensored,
+                                            uncensoredUnlocked = uncensoredUnlocked,
+                                            activeConversationId = activeConversationId,
+                                            appIcon = appIcon,
+                                            extraBottomPadding = 0.dp,
+                                            onOpenConversation = openChat,
+                                            onOpenSpaceWebView = openSpaceWebView,
+                                            onOpenSpaceTarget = openSpaceTarget,
+                                            onOpenSpacePreview = openSpacePreview,
+                                            onOpenGhostChat = openGhostChat,
+                                            onOpenSavedLibrary = openSavedLibrary,
+                                            onOpenArena = openArena,
+                                            onOpenSettings = openSettings,
+                                            onOpenMemories = { inMemoryManager = true },
+                                            onOpenAbout = { inAboutScreen = true },
+                                            onOpenUncensored = openUncensored,
+                                            onOpenChatsTab = openChatsTab,
+                                            onUnlockedUncensored = { uncensoredUnlocked = true },
+                                            onLockUncensored = { uncensoredUnlocked = false }
+                                        )
+                                    }
                                 }
                             }
                         }
-                    }
-                ) { innerPadding ->
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(innerPadding)
-                    ) {
-                        CompactTabContent(
-                            currentTab = currentTab,
-                            isUncensored = isUncensored,
-                            uncensoredUnlocked = uncensoredUnlocked,
-                            activeConversationId = activeConversationId,
-                            appIcon = appIcon,
-                            extraBottomPadding = 0.dp,
-                            onOpenConversation = openChat,
-                            onOpenSpaceWebView = openSpaceWebView,
-                            onOpenSpaceTarget = openSpaceTarget,
-                            onOpenSpacePreview = openSpacePreview,
-                            onOpenGhostChat = openGhostChat,
-                            onOpenArena = openArena,
-                            onOpenSettings = openSettings,
-                            onOpenMemories = { inMemoryManager = true },
-                            onOpenAbout = { inAboutScreen = true },
-                            onOpenUncensored = openUncensored,
-                            onOpenChatsTab = openChatsTab,
-                            onUnlockedUncensored = { uncensoredUnlocked = true },
-                            onLockUncensored = { uncensoredUnlocked = false }
-                        )
                     }
                 }
             }
@@ -890,6 +1017,7 @@ private fun CompactTabContent(
     onOpenSpaceTarget: (SpaceOpenTarget) -> Unit,
     onOpenSpacePreview: (String) -> Unit,
     onOpenGhostChat: () -> Unit,
+    onOpenSavedLibrary: () -> Unit,
     onOpenArena: (String?) -> Unit,
     onOpenSettings: () -> Unit,
     onOpenMemories: () -> Unit,
@@ -906,6 +1034,7 @@ private fun CompactTabContent(
                 onOpenConversation = onOpenConversation,
                 onOpenSpaceWebView = onOpenSpaceWebView,
                 onOpenGhostChat = onOpenGhostChat,
+                onOpenSavedLibrary = onOpenSavedLibrary,
                 appIcon = appIcon,
                 extraBottomPadding = extraBottomPadding
             )
@@ -917,6 +1046,7 @@ private fun CompactTabContent(
                     onOpenConversation = onOpenConversation,
                     onOpenSpaceWebView = onOpenSpaceWebView,
                     onOpenGhostChat = onOpenGhostChat,
+                    onOpenSavedLibrary = onOpenSavedLibrary,
                     appIcon = appIcon,
                     extraBottomPadding = extraBottomPadding
                 )
@@ -934,6 +1064,7 @@ private fun CompactTabContent(
         TopDestination.SETTINGS -> {
             SettingsScreen(
                 onOpenMemories = onOpenMemories,
+                onOpenSavedLibrary = onOpenSavedLibrary,
                 onOpenAbout = onOpenAbout,
                 onOpenUncensored = onOpenUncensored,
                 onOpenSpacePreview = onOpenSpacePreview,

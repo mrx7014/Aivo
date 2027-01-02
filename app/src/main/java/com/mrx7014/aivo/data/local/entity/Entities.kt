@@ -111,6 +111,8 @@ data class PersonaEntity(
     val allowedToolsCsv: String,
     val temperature: Float,
     val isDefault: Boolean,
+    val preferredProviderId: String? = null,
+    val preferredModelId: String? = null,
     val createdAt: Long
 )
 

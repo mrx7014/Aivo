@@ -7,6 +7,8 @@ import com.mrx7014.aivo.data.local.dao.ConversationDao
 import com.mrx7014.aivo.data.local.dao.FolderDao
 import com.mrx7014.aivo.data.local.dao.MemoryDao
 import com.mrx7014.aivo.data.local.dao.MessageDao
+import com.mrx7014.aivo.data.local.dao.PersonaDao
+import com.mrx7014.aivo.data.local.dao.SavedBookmarkDao
 import com.mrx7014.aivo.data.local.dao.SpaceDao
 import com.mrx7014.aivo.data.local.dao.UsageDao
 import com.mrx7014.aivo.data.local.entity.ArenaVoteEntity
@@ -14,6 +16,8 @@ import com.mrx7014.aivo.data.local.entity.ConversationEntity
 import com.mrx7014.aivo.data.local.entity.FolderEntity
 import com.mrx7014.aivo.data.local.entity.MemoryEntity
 import com.mrx7014.aivo.data.local.entity.MessageEntity
+import com.mrx7014.aivo.data.local.entity.PersonaEntity
+import com.mrx7014.aivo.data.local.entity.SavedBookmarkEntity
 import com.mrx7014.aivo.data.local.entity.SpaceEntity
 import com.mrx7014.aivo.data.local.entity.UsageLimitEntity
 import com.mrx7014.aivo.data.local.entity.UsageRecordEntity
@@ -166,8 +170,39 @@ data class BackupUsageLimitDto(
 )
 
 @Serializable
+data class BackupBookmarkDto(
+    val id: String,
+    val conversationId: String,
+    val conversationTitle: String,
+    val messageId: String,
+    val kind: String,
+    val title: String,
+    val content: String,
+    val codeLanguage: String = "",
+    val modelId: String? = null,
+    val providerName: String? = null,
+    val createdAt: Long = 0L
+)
+
+@Serializable
+data class BackupPersonaDto(
+    val id: String,
+    val name: String,
+    val avatar: String = "✦",
+    val identity: String = "",
+    val userInfo: String = "",
+    val abilities: String = "",
+    val allowedToolsCsv: String = "",
+    val temperature: Float = 0.7f,
+    val isDefault: Boolean = false,
+    val preferredProviderId: String? = null,
+    val preferredModelId: String? = null,
+    val createdAt: Long = 0L
+)
+
+@Serializable
 data class AivoBackupPayload(
-    val formatVersion: Int = 5,
+    val formatVersion: Int = 6,
     val exportedAt: Long = System.currentTimeMillis(),
     val folders: List<BackupFolderDto> = emptyList(),
     val spaces: List<BackupSpaceDto> = emptyList(),
@@ -177,7 +212,9 @@ data class AivoBackupPayload(
     val memories: List<BackupMemoryDto> = emptyList(),
     val customPromptTemplates: List<PromptTemplate> = emptyList(),
     val usageRecords: List<BackupUsageRecordDto> = emptyList(),
-    val usageLimits: List<BackupUsageLimitDto> = emptyList()
+    val usageLimits: List<BackupUsageLimitDto> = emptyList(),
+    val savedBookmarks: List<BackupBookmarkDto> = emptyList(),
+    val personas: List<BackupPersonaDto> = emptyList()
 )
 
 data class BackupImportSummary(
@@ -188,7 +225,9 @@ data class BackupImportSummary(
     val templatesCount: Int,
     val spacesCount: Int = 0,
     val arenaVotesCount: Int = 0,
-    val usageRecordsCount: Int = 0
+    val usageRecordsCount: Int = 0,
+    val bookmarksCount: Int = 0,
+    val personasCount: Int = 0
 )
 
 /**
@@ -271,6 +310,8 @@ class EncryptedBackupManager @Inject constructor(
     private val spaceDao: SpaceDao,
     private val arenaVoteDao: ArenaVoteDao,
     private val usageDao: UsageDao,
+    private val savedBookmarkDao: SavedBookmarkDao,
+    private val personaDao: PersonaDao,
     private val preferences: AppPreferences,
     private val json: Json
 ) {
@@ -407,6 +448,37 @@ class EncryptedBackupManager @Inject constructor(
                     userDailyTokenLimit = l.userDailyTokenLimit
                 )
             }
+            val savedBookmarks = savedBookmarkDao.getAll().map { b ->
+                BackupBookmarkDto(
+                    id = b.id,
+                    conversationId = b.conversationId,
+                    conversationTitle = b.conversationTitle,
+                    messageId = b.messageId,
+                    kind = b.kind,
+                    title = b.title,
+                    content = b.content,
+                    codeLanguage = b.codeLanguage,
+                    modelId = b.modelId,
+                    providerName = b.providerName,
+                    createdAt = b.createdAt
+                )
+            }
+            val personas = personaDao.getAll().map { p ->
+                BackupPersonaDto(
+                    id = p.id,
+                    name = p.name,
+                    avatar = p.avatar,
+                    identity = p.identity,
+                    userInfo = p.userInfo,
+                    abilities = p.abilities,
+                    allowedToolsCsv = p.allowedToolsCsv,
+                    temperature = p.temperature,
+                    isDefault = p.isDefault,
+                    preferredProviderId = p.preferredProviderId,
+                    preferredModelId = p.preferredModelId,
+                    createdAt = p.createdAt
+                )
+            }
             val payload = AivoBackupPayload(
                 folders = folders,
                 spaces = spaces,
@@ -416,7 +488,9 @@ class EncryptedBackupManager @Inject constructor(
                 memories = memories,
                 customPromptTemplates = customTemplates,
                 usageRecords = usageRecords,
-                usageLimits = usageLimits
+                usageLimits = usageLimits,
+                savedBookmarks = savedBookmarks,
+                personas = personas
             )
             val serialized = json.encodeToString(payload)
             BackupCrypto.encrypt(serialized, passphrase)
@@ -600,6 +674,45 @@ class EncryptedBackupManager @Inject constructor(
                 )
             }
 
+            if (payload.savedBookmarks.isNotEmpty()) {
+                savedBookmarkDao.upsertAll(
+                    payload.savedBookmarks.map { b ->
+                        SavedBookmarkEntity(
+                            id = b.id,
+                            conversationId = b.conversationId,
+                            conversationTitle = b.conversationTitle,
+                            messageId = b.messageId,
+                            kind = b.kind,
+                            title = b.title,
+                            content = b.content,
+                            codeLanguage = b.codeLanguage,
+                            modelId = b.modelId,
+                            providerName = b.providerName,
+                            createdAt = b.createdAt
+                        )
+                    }
+                )
+            }
+
+            payload.personas.forEach { p ->
+                personaDao.upsert(
+                    PersonaEntity(
+                        id = p.id,
+                        name = p.name,
+                        avatar = p.avatar,
+                        identity = p.identity,
+                        userInfo = p.userInfo,
+                        abilities = p.abilities,
+                        allowedToolsCsv = p.allowedToolsCsv,
+                        temperature = p.temperature,
+                        isDefault = p.isDefault,
+                        preferredProviderId = p.preferredProviderId,
+                        preferredModelId = p.preferredModelId,
+                        createdAt = p.createdAt
+                    )
+                )
+            }
+
             BackupImportSummary(
                 foldersCount = payload.folders.size,
                 conversationsCount = payload.conversations.size,
@@ -608,7 +721,9 @@ class EncryptedBackupManager @Inject constructor(
                 templatesCount = payload.customPromptTemplates.size,
                 spacesCount = payload.spaces.size,
                 arenaVotesCount = payload.arenaVotes.size,
-                usageRecordsCount = payload.usageRecords.size
+                usageRecordsCount = payload.usageRecords.size,
+                bookmarksCount = payload.savedBookmarks.size,
+                personasCount = payload.personas.size
             )
         }
     }

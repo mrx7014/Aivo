@@ -45,6 +45,7 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.GraphicEq
@@ -130,6 +131,7 @@ internal fun ChatComposer(
     onFinishListening: () -> Unit,
     onRetryListening: () -> Unit,
     onRemoveAttachment: (String) -> Unit,
+    onClearQuote: () -> Unit = {},
     onSend: () -> Unit,
     onStop: () -> Unit,
     onPickPhotos: () -> Unit,
@@ -137,7 +139,8 @@ internal fun ChatComposer(
     onMicClick: () -> Unit,
     onOpenVoiceMode: (() -> Unit)? = null,
     onToggleSearch: () -> Unit,
-    onToggleThinking: () -> Unit
+    onToggleThinking: () -> Unit,
+    onOpenAskThree: () -> Unit = {}
 ) {
     Surface(
         color = if (isUncensored) DarkwebSurface.copy(alpha = 0.96f) else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -342,7 +345,7 @@ internal fun ChatComposer(
                     Icon(
                         imageVector = Icons.Rounded.Public,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(14.dp)
                     )
                     Text(
@@ -354,6 +357,63 @@ internal fun ChatComposer(
                 }
             }
 
+            // Quoted excerpt banner ("Ask about this") above the composer input
+            AnimatedVisibility(visible = !state.quotedText.isNullOrBlank()) {
+                state.quotedText?.let { quote ->
+                    Surface(
+                        shape = RoundedCornerShape(if (isUncensored) 8.dp else 14.dp),
+                        color = if (isUncensored) DarkwebSurfaceLow else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isUncensored) DarkwebCrimson.copy(alpha = 0.6f) else MaterialTheme.colorScheme.outlineVariant
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.chat_quote_banner_label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Text(
+                                    text = quote,
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        textDirection = TextDirection.Content
+                                    ),
+                                    color = if (isUncensored) DarkwebTextPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            IconButton(
+                                onClick = onClearQuote,
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = stringResource(R.string.chat_quote_clear_cd),
+                                    tint = if (isUncensored) DarkwebTextMuted else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
             // Unified composer for Normal & Uncensored modes
             Column(
                 modifier = Modifier
@@ -361,7 +421,11 @@ internal fun ChatComposer(
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val sendEnabled = (inputText.isNotBlank() || state.pendingAttachments.isNotEmpty()) && canSend
+                val sendEnabled = (
+                    inputText.isNotBlank() ||
+                        state.pendingAttachments.isNotEmpty() ||
+                        !state.quotedText.isNullOrBlank()
+                    ) && canSend
                 InlineSendStopInputBox(
                     value = inputText,
                     onValueChange = onInputTextChange,
@@ -379,69 +443,80 @@ internal fun ChatComposer(
                 val showAttachControl = activeSpace == null || activeSpace.supportsAttachments
                 val showSearchControl = activeSpace == null || activeSpace.supportsSearch
                 val showThinkingControl = activeSpace == null || activeSpace.supportsThinking
+                val showAddMenuControl = showAttachControl || showSearchControl || showThinkingControl
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (showAttachControl) {
-                        Box {
-                            if (isUncensored) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = DarkwebSurfaceLow,
-                                    border = BorderStroke(1.dp, DarkwebBorder),
-                                    modifier = Modifier.size(48.dp)
-                                ) {
-                                    IconButton(
-                                        onClick = { onAttachMenuExpandedChange(true) },
-                                        enabled = !state.isStreaming && canSend
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.AttachFile,
-                                            contentDescription = stringResource(R.string.chat_attach_file),
-                                            tint = DarkwebTextMuted,
-                                            modifier = Modifier.size(19.dp)
-                                        )
-                                    }
-                                }
-                            } else {
+                    if (showAddMenuControl) {
+                        if (isUncensored) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = DarkwebSurfaceLow,
+                                border = BorderStroke(1.dp, DarkwebBorder),
+                                modifier = Modifier.size(48.dp)
+                            ) {
                                 IconButton(
                                     onClick = { onAttachMenuExpandedChange(true) },
-                                    enabled = !state.isStreaming && canSend,
-                                    modifier = Modifier.size(48.dp)
+                                    enabled = !state.isStreaming && canSend
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.AttachFile,
-                                        contentDescription = stringResource(R.string.chat_attach_file),
-                                        modifier = Modifier.size(20.dp)
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = stringResource(R.string.composer_add_menu_desc),
+                                        tint = DarkwebTextPrimary,
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                             }
-                            DropdownMenu(
-                                expanded = attachMenuExpanded,
-                                onDismissRequest = { onAttachMenuExpandedChange(false) }
+                        } else {
+                            Surface(
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                                modifier = Modifier.size(48.dp)
                             ) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_attach_photos)) },
-                                    leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null) },
-                                    onClick = {
-                                        onAttachMenuExpandedChange(false)
-                                        onPickPhotos()
-                                    }
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.chat_attach_files)) },
-                                    leadingIcon = { Icon(Icons.AutoMirrored.Rounded.InsertDriveFile, contentDescription = null) },
-                                    onClick = {
-                                        onAttachMenuExpandedChange(false)
-                                        onPickFiles()
-                                    }
-                                )
+                                IconButton(
+                                    onClick = { onAttachMenuExpandedChange(true) },
+                                    enabled = !state.isStreaming && canSend
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Add,
+                                        contentDescription = stringResource(R.string.composer_add_menu_desc),
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                }
                             }
+                        }
+                    }
+
+                    // Active options shown as compact removable chips (scrollable so icons never clip)
+                    Row(
+                        modifier = Modifier
+                            .weight(1f)
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (showSearchControl && state.chatWebSearchEnabled) {
+                            RemovableActiveOptionChip(
+                                icon = Icons.Rounded.Public,
+                                label = stringResource(R.string.chat_toggle_search),
+                                isUncensored = isUncensored,
+                                enabled = !state.isStreaming,
+                                onRemove = onToggleSearch
+                            )
+                        }
+                        if (showThinkingControl && state.chatThinkingEnabled) {
+                            RemovableActiveOptionChip(
+                                icon = Icons.Rounded.Psychology,
+                                label = stringResource(R.string.chat_toggle_thinking),
+                                isUncensored = isUncensored,
+                                enabled = !state.isStreaming,
+                                onRemove = onToggleThinking
+                            )
                         }
                     }
 
@@ -495,35 +570,233 @@ internal fun ChatComposer(
                             Icon(
                                 imageVector = Icons.Rounded.GraphicEq,
                                 contentDescription = stringResource(R.string.voice_mode_open_desc),
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(21.dp)
                             )
                         }
                     }
-
-                    if (showSearchControl) {
-                        ChatModeToggleChip(
-                            icon = Icons.Rounded.Public,
-                            label = stringResource(R.string.chat_toggle_search),
-                            selected = state.chatWebSearchEnabled,
-                            isUncensored = isUncensored,
-                            enabled = !state.isStreaming,
-                            onClick = onToggleSearch
-                        )
-                    }
-
-                    if (showThinkingControl) {
-                        ChatModeToggleChip(
-                            icon = Icons.Rounded.Psychology,
-                            label = stringResource(R.string.chat_toggle_thinking),
-                            selected = state.chatThinkingEnabled,
-                            isUncensored = isUncensored,
-                            enabled = !state.isStreaming,
-                            onClick = onToggleThinking
-                        )
-                    }
                 }
             }
+        }
+    }
+
+    // Item 28: One-hand thumb-reachable bottom sheet for the + composer menu
+    val showAttachControl = activeSpace == null || activeSpace.supportsAttachments
+    val showSearchControl = activeSpace == null || activeSpace.supportsSearch
+    val showThinkingControl = activeSpace == null || activeSpace.supportsThinking
+    if (attachMenuExpanded) {
+        ComposerActionsBottomSheet(
+            isUncensored = isUncensored,
+            showAttachControl = showAttachControl,
+            showSearchControl = showSearchControl,
+            showThinkingControl = showThinkingControl,
+            showAskThreeControl = !isUncensored && activeSpace == null && !state.isGhostMode && state.providers.isNotEmpty(),
+            webSearchEnabled = state.chatWebSearchEnabled,
+            thinkingEnabled = state.chatThinkingEnabled,
+            onDismiss = { onAttachMenuExpandedChange(false) },
+            onPickPhotos = {
+                onAttachMenuExpandedChange(false)
+                onPickPhotos()
+            },
+            onPickFiles = {
+                onAttachMenuExpandedChange(false)
+                onPickFiles()
+            },
+            onToggleSearch = {
+                onAttachMenuExpandedChange(false)
+                onToggleSearch()
+            },
+            onToggleThinking = {
+                onAttachMenuExpandedChange(false)
+                onToggleThinking()
+            },
+            onOpenAskThree = {
+                onAttachMenuExpandedChange(false)
+                onOpenAskThree()
+            }
+        )
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ComposerActionsBottomSheet(
+    isUncensored: Boolean,
+    showAttachControl: Boolean,
+    showSearchControl: Boolean,
+    showThinkingControl: Boolean,
+    showAskThreeControl: Boolean,
+    webSearchEnabled: Boolean,
+    thinkingEnabled: Boolean,
+    onDismiss: () -> Unit,
+    onPickPhotos: () -> Unit,
+    onPickFiles: () -> Unit,
+    onToggleSearch: () -> Unit,
+    onToggleThinking: () -> Unit,
+    onOpenAskThree: () -> Unit
+) {
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.navigationBars)
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.composer_actions_sheet_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+            )
+            HorizontalDivider(modifier = Modifier.padding(bottom = 4.dp))
+
+            if (showAttachControl) {
+                ComposerSheetActionRow(
+                    icon = Icons.Rounded.Image,
+                    label = stringResource(R.string.chat_attach_photos),
+                    onClick = onPickPhotos
+                )
+                ComposerSheetActionRow(
+                    icon = Icons.AutoMirrored.Rounded.InsertDriveFile,
+                    label = stringResource(R.string.chat_attach_files),
+                    onClick = onPickFiles
+                )
+            }
+            if (showAttachControl && (showSearchControl || showThinkingControl)) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+            }
+            if (showSearchControl) {
+                ComposerSheetActionRow(
+                    icon = Icons.Rounded.Public,
+                    label = stringResource(R.string.composer_menu_web_search),
+                    active = webSearchEnabled,
+                    isUncensored = isUncensored,
+                    onClick = onToggleSearch
+                )
+            }
+            if (showThinkingControl) {
+                ComposerSheetActionRow(
+                    icon = Icons.Rounded.Psychology,
+                    label = stringResource(R.string.composer_menu_thinking),
+                    active = thinkingEnabled,
+                    isUncensored = isUncensored,
+                    onClick = onToggleThinking
+                )
+            }
+            if (showAskThreeControl) {
+                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+                ComposerSheetActionRow(
+                    icon = Icons.Rounded.AutoAwesome,
+                    label = stringResource(R.string.ask_three_menu_label),
+                    onClick = onOpenAskThree
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ComposerSheetActionRow(
+    icon: ImageVector,
+    label: String,
+    active: Boolean = false,
+    isUncensored: Boolean = false,
+    onClick: () -> Unit
+) {
+    val activeTint = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSecondaryContainer
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (active) activeTint else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(22.dp)
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        if (active) {
+            Surface(
+                shape = RoundedCornerShape(99.dp),
+                color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.secondaryContainer
+            ) {
+                Text(
+                    text = stringResource(R.string.composer_active_on),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = activeTint,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun RemovableActiveOptionChip(
+    icon: ImageVector,
+    label: String,
+    isUncensored: Boolean,
+    enabled: Boolean,
+    onRemove: () -> Unit
+) {
+    val shape = RoundedCornerShape(if (isUncensored) 8.dp else 99.dp)
+    val containerColor = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.secondaryContainer
+    val borderColor = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.outlineVariant
+    val contentColor = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSecondaryContainer
+
+    Surface(
+        onClick = onRemove,
+        enabled = enabled,
+        shape = shape,
+        color = containerColor,
+        border = BorderStroke(1.dp, borderColor),
+        modifier = Modifier.heightIn(min = 38.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(15.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFamily = if (isUncensored) FontFamily.Monospace else FontFamily.Default
+                ),
+                color = contentColor,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+            Icon(
+                imageVector = Icons.Rounded.Close,
+                contentDescription = stringResource(R.string.composer_chip_remove_desc, label),
+                tint = contentColor.copy(alpha = 0.85f),
+                modifier = Modifier.size(15.dp)
+            )
         }
     }
 }
@@ -561,7 +834,7 @@ internal fun SlashTemplatePopup(
                     text = stringResource(R.string.slash_templates_title),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
-                    color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.primary
+                    color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 TextButton(
                     onClick = onAddCustom,
@@ -597,7 +870,7 @@ internal fun SlashTemplatePopup(
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold
                                 ),
-                                color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.primary
+                                color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSurface
                             )
                             val isArabicLocale = LocalLocale.current.platformLocale.language == "ar"
                             Text(
@@ -639,19 +912,19 @@ internal fun ChatModeToggleChip(
     val containerColor = when {
         isUncensored && selected -> DarkwebBlood
         isUncensored -> DarkwebSurfaceLow
-        selected -> MaterialTheme.colorScheme.primaryContainer
+        selected -> MaterialTheme.colorScheme.secondaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val borderColor = when {
         isUncensored && selected -> DarkwebCrimsonBright
         isUncensored -> DarkwebBorder
-        selected -> MaterialTheme.colorScheme.primary
+        selected -> MaterialTheme.colorScheme.outline
         else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
     }
     val contentColor = when {
         isUncensored && selected -> DarkwebCrimsonBright
         isUncensored -> DarkwebTextMuted
-        selected -> MaterialTheme.colorScheme.onPrimaryContainer
+        selected -> MaterialTheme.colorScheme.onSecondaryContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
@@ -706,16 +979,8 @@ internal fun InlineSendStopInputBox(
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
-    val reduceMotion = remember(context) {
-        runCatching {
-            android.provider.Settings.Global.getFloat(
-                context.contentResolver,
-                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
-                1f
-            ) == 0f
-        }.getOrDefault(false)
-    }
+    val view = androidx.compose.ui.platform.LocalView.current
+    val reduceMotion = com.mrx7014.aivo.ui.components.LocalReduceMotion.current
     var isFocused by remember { mutableStateOf(false) }
 
     val shape = RoundedCornerShape(if (isUncensored) 10.dp else 24.dp)
@@ -727,7 +992,7 @@ internal fun InlineSendStopInputBox(
     val borderColor = when {
         isUncensored && isFocused -> DarkwebCrimson
         isUncensored -> DarkwebBorder
-        isFocused -> MaterialTheme.colorScheme.primary
+        isFocused -> MaterialTheme.colorScheme.outline
         else -> MaterialTheme.colorScheme.outlineVariant
     }
     val borderWidth = if (isFocused) 1.5.dp else 1.dp
@@ -822,7 +1087,17 @@ internal fun InlineSendStopInputBox(
                 modifier = Modifier.size(48.dp)
             ) {
                 FilledIconButton(
-                    onClick = { if (isStreaming) onStop() else onSend() },
+                    onClick = {
+                        if (isStreaming) {
+                            onStop()
+                        } else {
+                            com.mrx7014.aivo.ui.components.AivoHaptics.perform(
+                                view,
+                                com.mrx7014.aivo.ui.components.AivoHapticKind.SEND
+                            )
+                            onSend()
+                        }
+                    },
                     enabled = isStreaming || sendEnabled,
                     shape = actionButtonShape,
                     colors = actionButtonColors,

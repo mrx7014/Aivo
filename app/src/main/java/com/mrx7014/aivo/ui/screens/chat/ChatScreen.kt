@@ -14,7 +14,9 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -25,6 +27,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -39,17 +42,21 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.chat.ChatSearchMatcher
+import com.mrx7014.aivo.core.preferences.ChatScrollPosition
 import com.mrx7014.aivo.core.voice.VoiceController
 import com.mrx7014.aivo.core.voice.VoiceErrorType
 import com.mrx7014.aivo.core.voice.VoiceListeningPhase
 import com.mrx7014.aivo.domain.model.AttachmentType
 import com.mrx7014.aivo.domain.model.ChatMessage
 import com.mrx7014.aivo.domain.model.ProviderPreset
+import com.mrx7014.aivo.domain.model.SearchSource
 import com.mrx7014.aivo.tools.TermuxCommandPolicy
 import com.mrx7014.aivo.tools.TermuxLaunchResult
 import com.mrx7014.aivo.ui.components.ActivityBottomSheet
 import com.mrx7014.aivo.ui.components.FriendlyModelName
 import com.mrx7014.aivo.ui.components.ProviderEditorDialog
+import com.mrx7014.aivo.ui.screens.personas.PersonasSheet
 import com.mrx7014.aivo.ui.screens.spaces.SpacePerSpaceKeyDialog
 import com.mrx7014.aivo.ui.theme.LocalUncensoredMode
 import kotlinx.coroutines.launch
@@ -61,10 +68,12 @@ fun ChatScreen(
     onBack: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenModels: () -> Unit = {},
+    onOpenSavedLibrary: () -> Unit = {},
     onOpenVoiceMode: (() -> Unit)? = null,
     onOpenSpaceWebView: (spaceId: String, conversationId: String) -> Unit = { _, _ -> },
     onConversationCreated: ((String) -> Unit)? = null,
     isGhostSession: Boolean = false,
+    onGhostModeChanged: (isGhost: Boolean, restoredConversationId: String?) -> Unit = { _, _ -> },
     initialSharedText: String? = null,
     initialSharedUri: Uri? = null,
     initialSharedMime: String? = null,
@@ -77,31 +86,76 @@ fun ChatScreen(
 
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val activityEvents by viewModel.activityEvents.collectAsStateWithLifecycle()
+    val usageSummary by viewModel.usageSummary.collectAsStateWithLifecycle()
+    val selectedUsageRange by viewModel.selectedUsageRange.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val appLocale = LocalLocale.current.platformLocale
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var inputText by remember { mutableStateOf("") }
+    // Synchronized per-chat draft text (restored on chat switch & Private toggle, zero cursor jump)
+    var inputText by remember(state.activeDraftKey) { mutableStateOf(state.draftText) }
+    var userEditedDraft by remember(state.activeDraftKey) { mutableStateOf(false) }
+    LaunchedEffect(state.activeDraftKey, state.draftText) {
+        if (!userEditedDraft && inputText != state.draftText) {
+            inputText = state.draftText
+        }
+    }
+    val updateInputDraft: (String) -> Unit = { updated ->
+        userEditedDraft = true
+        inputText = updated
+        viewModel.updateDraftText(updated)
+    }
+
     var editingMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var manualMemoryDraft by remember { mutableStateOf<String?>(null) }
     var showModelPickerSheet by remember { mutableStateOf(false) }
+    var regenerateModelTargetMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var attachMenuExpanded by remember { mutableStateOf(false) }
     var showActivitySheet by remember { mutableStateOf(false) }
     var showAddTemplateDialog by remember { mutableStateOf(false) }
-    var autoFollow by remember(conversationId, isGhostSession) { mutableStateOf(true) }
+    var showUsageOverlay by remember { mutableStateOf(false) }
+    var showContextMeterSheet by remember { mutableStateOf(false) }
+    var showPersonasSheet by remember { mutableStateOf(false) }
+    var showAskThreeSheet by remember { mutableStateOf(false) }
+    var showExportSheet by remember { mutableStateOf(false) }
+    var sourcesSheetList by remember { mutableStateOf<List<SearchSource>?>(null) }
+    var askAboutMessage by remember { mutableStateOf<ChatMessage?>(null) }
+    var searchActive by remember(state.activeDraftKey) { mutableStateOf(false) }
+    var searchQuery by remember(state.activeDraftKey) { mutableStateOf("") }
+    var searchMatchCursor by remember(state.activeDraftKey, searchQuery) { mutableIntStateOf(0) }
+    var autoFollow by remember(state.activeDraftKey) {
+        mutableStateOf(viewModel.getSavedScrollPosition(state.activeDraftKey)?.autoFollow ?: true)
+    }
+    var scrollRestoredForKey by remember(state.activeDraftKey) { mutableStateOf(false) }
     var requestedNotificationPermission by remember { mutableStateOf(false) }
-    var expandedActionMessageId by remember(conversationId, isGhostSession) { mutableStateOf<String?>(null) }
+    var expandedActionMessageId by remember(state.activeDraftKey) { mutableStateOf<String?>(null) }
     var infoSheetMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var selectedSetupPreset by remember { mutableStateOf(ProviderPreset.OPENROUTER) }
     var quickSetupDialogPreset by remember { mutableStateOf<ProviderPreset?>(null) }
     var showSpaceKeyDialog by remember { mutableStateOf(false) }
 
+    val searchHits = remember(state.messages, searchQuery, searchActive) {
+        if (!searchActive || searchQuery.isBlank()) emptyList()
+        else ChatSearchMatcher.findHits(state.messages, searchQuery)
+    }
+    val safeSearchIndex = if (searchHits.isEmpty()) 0 else searchMatchCursor.coerceIn(0, searchHits.lastIndex)
+    val activeSearchHit = searchHits.getOrNull(safeSearchIndex)
+
+    LaunchedEffect(activeSearchHit?.messageId, activeSearchHit?.messageIndex, searchActive) {
+        val hit = activeSearchHit ?: return@LaunchedEffect
+        if (searchActive && hit.messageIndex in state.messages.indices) {
+            autoFollow = false
+            listState.animateScrollToItem(hit.messageIndex)
+        }
+    }
+
     LaunchedEffect(initialSharedText, initialSharedUri) {
         if (!initialSharedText.isNullOrBlank() || initialSharedUri != null) {
             if (!initialSharedText.isNullOrBlank()) {
-                inputText = if (inputText.isBlank()) initialSharedText else "$inputText\n$initialSharedText"
+                val merged = if (inputText.isBlank()) initialSharedText else "$inputText\n$initialSharedText"
+                updateInputDraft(merged)
             }
             if (initialSharedUri != null) {
                 viewModel.attachSharedUri(initialSharedUri, initialSharedMime)
@@ -114,7 +168,8 @@ fun ChatScreen(
         VoiceController(
             context = context,
             onFinalTranscript = { transcript ->
-                inputText = if (inputText.isBlank()) transcript else "$inputText $transcript"
+                val merged = if (inputText.isBlank()) transcript else "$inputText $transcript"
+                updateInputDraft(merged)
             }
         )
     }
@@ -177,6 +232,13 @@ fun ChatScreen(
     val fileTooLargeMsg = stringResource(R.string.attachment_too_large)
     val readErrorMsg = stringResource(R.string.attachment_read_error)
     val memorySavedMsg = stringResource(R.string.memory_saved_toast)
+    val bookmarkSavedMsg = stringResource(R.string.saved_library_saved_toast)
+    val bookmarkRemovedMsg = stringResource(R.string.saved_library_removed_toast)
+    val summaryFailedMsg = stringResource(R.string.context_meter_summary_failed)
+    val continuedTitleTemplate = stringResource(R.string.context_meter_continued_title)
+    val handoffPrefix = stringResource(R.string.context_meter_handoff_prefix)
+    val personaSwitchedTemplate = stringResource(R.string.personas_switched_toast)
+    val askThreeChosenTemplate = stringResource(R.string.ask_three_chosen_toast)
     val voiceUnavailableMsg = stringResource(R.string.voice_unavailable)
     val voicePermissionMsg = stringResource(R.string.voice_permission_needed)
     val voiceNoMatchMsg = stringResource(R.string.voice_error_no_match)
@@ -219,6 +281,17 @@ fun ChatScreen(
             ChatNotice.ATTACHMENT_TOO_LARGE -> fileTooLargeMsg
             ChatNotice.ATTACHMENT_READ_ERROR -> readErrorMsg
             ChatNotice.MEMORY_SAVED -> memorySavedMsg
+            ChatNotice.BOOKMARK_SAVED -> bookmarkSavedMsg
+            ChatNotice.BOOKMARK_REMOVED -> bookmarkRemovedMsg
+            ChatNotice.SUMMARY_FAILED -> summaryFailedMsg
+            ChatNotice.PERSONA_SWITCHED -> String.format(
+                personaSwitchedTemplate,
+                state.customNoticeText.orEmpty().ifBlank { "Aivo" }
+            )
+            ChatNotice.ASK_THREE_CHOSEN -> String.format(
+                askThreeChosenTemplate,
+                state.customNoticeText.orEmpty()
+            )
             ChatNotice.TERMUX_NOT_INSTALLED -> termuxMissingMsg
             ChatNotice.TERMUX_PERMISSION_REQUIRED -> termuxPermMsg
             ChatNotice.TERMUX_EXTERNAL_APPS_HINT -> state.customNoticeText?.let { "$it — $termuxHintMsg" } ?: termuxHintMsg
@@ -269,6 +342,50 @@ fun ChatScreen(
             }
     }
 
+    // Restore saved scroll position when entering a conversation or returning from Private mode
+    LaunchedEffect(state.activeDraftKey, state.messages.size) {
+        if (!scrollRestoredForKey && state.messages.isNotEmpty()) {
+            val saved = viewModel.getSavedScrollPosition(state.activeDraftKey)
+            if (saved != null) {
+                autoFollow = saved.autoFollow
+                if (!saved.autoFollow) {
+                    val safeIndex = saved.firstVisibleItemIndex
+                        .coerceIn(0, (state.messages.size - 1).coerceAtLeast(0))
+                    listState.scrollToItem(
+                        index = safeIndex,
+                        scrollOffset = saved.firstVisibleItemScrollOffset.coerceAtLeast(0)
+                    )
+                } else {
+                    listState.scrollToBottomOfLastItem()
+                }
+            }
+            scrollRestoredForKey = true
+        }
+    }
+
+    // Track scroll position continuously per chat key once restored
+    LaunchedEffect(state.activeDraftKey, scrollRestoredForKey) {
+        if (!scrollRestoredForKey) return@LaunchedEffect
+        snapshotFlow {
+            Triple(
+                listState.firstVisibleItemIndex,
+                listState.firstVisibleItemScrollOffset,
+                autoFollow
+            )
+        }.collect { (idx, offset, follow) ->
+            if (state.messages.isNotEmpty()) {
+                viewModel.saveScrollPosition(
+                    state.activeDraftKey,
+                    ChatScrollPosition(
+                        firstVisibleItemIndex = idx,
+                        firstVisibleItemScrollOffset = offset,
+                        autoFollow = follow
+                    )
+                )
+            }
+        }
+    }
+
     // Keep the END (bottom edge) of the latest/streaming message visible only while autoFollow is active
     val lastMsg = state.messages.lastOrNull()
     LaunchedEffect(
@@ -276,9 +393,10 @@ fun ChatScreen(
         lastMsg?.id,
         lastMsg?.content?.length,
         lastMsg?.reasoning?.length,
-        autoFollow
+        autoFollow,
+        scrollRestoredForKey
     ) {
-        if (autoFollow && state.messages.isNotEmpty() && !listState.isScrollInProgress) {
+        if (scrollRestoredForKey && autoFollow && state.messages.isNotEmpty() && !listState.isScrollInProgress) {
             listState.scrollToBottomOfLastItem()
         }
     }
@@ -306,7 +424,25 @@ fun ChatScreen(
         }
     }
 
-    val darkCursorVisible = if (isUncensored) {
+    val view = androidx.compose.ui.platform.LocalView.current
+    val reduceMotion = com.mrx7014.aivo.ui.components.LocalReduceMotion.current
+
+    // Item 29: Light haptic when an assistant reply completes (respects system haptic settings)
+    var wasStreaming by remember(state.activeDraftKey) { mutableStateOf(false) }
+    LaunchedEffect(state.isStreaming) {
+        if (wasStreaming && !state.isStreaming) {
+            val latest = state.messages.lastOrNull()
+            if (latest != null && latest.role == com.mrx7014.aivo.domain.model.MessageRole.ASSISTANT && !latest.isError && latest.content.isNotBlank()) {
+                com.mrx7014.aivo.ui.components.AivoHaptics.perform(
+                    view,
+                    com.mrx7014.aivo.ui.components.AivoHapticKind.REPLY_FINISHED
+                )
+            }
+        }
+        wasStreaming = state.isStreaming
+    }
+
+    val darkCursorVisible = if (isUncensored && !reduceMotion) {
         val infinite = rememberInfiniteTransition(label = "dark_header_cursor")
         val blink by infinite.animateFloat(
             initialValue = 1f,
@@ -338,186 +474,332 @@ fun ChatScreen(
         }
     }
 
-    Scaffold(
-        containerColor = if (isUncensored) Color.Transparent else MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        topBar = {
-            ChatHeader(
-                state = state,
-                isUncensored = isUncensored,
-                activeSpace = activeSpace,
-                showBackButton = showBackButton,
-                canOpenModelPicker = canOpenModelPicker,
-                darkCursorVisible = darkCursorVisible,
-                onBack = onBack,
-                onOpenModelPicker = {
-                    showModelPickerSheet = true
-                    viewModel.refreshProviderCatalogsForPicker()
-                },
-                onToggleGhostMode = viewModel::toggleGhostMode,
-                onOpenActivitySheet = { showActivitySheet = true },
-                onOpenSettings = onOpenSettings,
-                onDismissSpaceFeedback = viewModel::dismissSpaceFeedback,
-                onShowSpaceKeyDialog = { showSpaceKeyDialog = true },
-                onSwitchSpaceToWebView = { viewModel.switchActiveSpaceToWebView(onOpenSpaceWebView) },
-                onRedetectSpaceMode = { viewModel.redetectActiveSpaceMode(onOpenSpaceWebView) },
-                onRetrySpaceLastTurn = viewModel::retrySpaceLastTurn,
-                onDismissGeminiGroundingFailure = viewModel::dismissGeminiGroundingFailure,
-                onRetryWithWebViewSearch = viewModel::retryWithWebViewSearch
-            )
-        },
-        bottomBar = {
-            ChatComposer(
-                state = state,
-                voiceState = voiceState,
-                voiceErrorText = voiceErrorText,
-                inputText = inputText,
-                onInputTextChange = { inputText = it },
-                isUncensored = isUncensored,
-                activeSpace = activeSpace,
-                canSend = canSend,
-                hasPendingImage = hasPendingImage,
-                slashQuery = slashQuery,
-                matchingTemplates = matchingTemplates,
-                attachMenuExpanded = attachMenuExpanded,
-                onAttachMenuExpandedChange = { attachMenuExpanded = it },
-                onSelectTemplate = { tpl -> inputText = tpl.promptText },
-                onDeleteTemplate = { tpl -> viewModel.deletePromptTemplate(tpl.id) },
-                onAddCustomTemplate = { showAddTemplateDialog = true },
-                onStopSpeaking = voiceController::stopSpeaking,
-                onDismissVoiceError = voiceController::clearError,
-                onInstallTtsVoice = {
-                    val launched = runCatching {
-                        context.startActivity(VoiceController.openInstallTtsDataIntent())
-                        true
-                    }.getOrElse {
-                        runCatching {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = if (isUncensored) Color.Transparent else MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            topBar = {
+                ChatHeader(
+                    state = state,
+                    isUncensored = isUncensored,
+                    activeSpace = activeSpace,
+                    showBackButton = showBackButton,
+                    canOpenModelPicker = canOpenModelPicker,
+                    darkCursorVisible = darkCursorVisible,
+                    searchActive = searchActive,
+                    searchQuery = searchQuery,
+                    searchMatchIndex = safeSearchIndex,
+                    searchMatchCount = searchHits.size,
+                    onSearchQueryChange = { q ->
+                        searchQuery = q
+                        searchMatchCursor = 0
+                    },
+                    onSearchPrev = {
+                        if (searchHits.isNotEmpty()) {
+                            searchMatchCursor = (safeSearchIndex - 1 + searchHits.size) % searchHits.size
+                        }
+                    },
+                    onSearchNext = {
+                        if (searchHits.isNotEmpty()) {
+                            searchMatchCursor = (safeSearchIndex + 1) % searchHits.size
+                        }
+                    },
+                    onCloseSearch = {
+                        searchActive = false
+                        searchQuery = ""
+                        searchMatchCursor = 0
+                    },
+                    onOpenSearch = {
+                        searchActive = true
+                    },
+                    onOpenUsageOverlay = { showUsageOverlay = true },
+                    onOpenContextMeter = { showContextMeterSheet = true },
+                    onOpenSavedLibrary = onOpenSavedLibrary,
+                    onOpenPersonas = { showPersonasSheet = true },
+                    onOpenAskThree = {
+                        showAskThreeSheet = true
+                        viewModel.refreshProviderCatalogsForPicker()
+                    },
+                    onOpenExportChat = { showExportSheet = true },
+                    onBack = onBack,
+                    onOpenModelPicker = {
+                        regenerateModelTargetMessage = null
+                        showModelPickerSheet = true
+                        viewModel.refreshProviderCatalogsForPicker()
+                    },
+                    onToggleGhostMode = {
+                        if (state.messages.isNotEmpty()) {
+                            viewModel.saveScrollPosition(
+                                state.activeDraftKey,
+                                ChatScrollPosition(
+                                    firstVisibleItemIndex = listState.firstVisibleItemIndex,
+                                    firstVisibleItemScrollOffset = listState.firstVisibleItemScrollOffset,
+                                    autoFollow = autoFollow
+                                )
+                            )
+                        }
+                        val (nowGhost, restoredConvId) = viewModel.toggleGhostMode()
+                        onGhostModeChanged(nowGhost, restoredConvId)
+                    },
+                    onOpenActivitySheet = { showActivitySheet = true },
+                    onOpenSettings = onOpenSettings,
+                    onDismissSpaceFeedback = viewModel::dismissSpaceFeedback,
+                    onShowSpaceKeyDialog = { showSpaceKeyDialog = true },
+                    onSwitchSpaceToWebView = { viewModel.switchActiveSpaceToWebView(onOpenSpaceWebView) },
+                    onRedetectSpaceMode = { viewModel.redetectActiveSpaceMode(onOpenSpaceWebView) },
+                    onRetrySpaceLastTurn = viewModel::retrySpaceLastTurn,
+                    onDismissGeminiGroundingFailure = viewModel::dismissGeminiGroundingFailure,
+                    onRetryWithWebViewSearch = viewModel::retryWithWebViewSearch
+                )
+            },
+            bottomBar = {
+                ChatComposer(
+                    state = state,
+                    voiceState = voiceState,
+                    voiceErrorText = voiceErrorText,
+                    inputText = inputText,
+                    onInputTextChange = updateInputDraft,
+                    isUncensored = isUncensored,
+                    activeSpace = activeSpace,
+                    canSend = canSend,
+                    hasPendingImage = hasPendingImage,
+                    slashQuery = slashQuery,
+                    matchingTemplates = matchingTemplates,
+                    attachMenuExpanded = attachMenuExpanded,
+                    onAttachMenuExpandedChange = { attachMenuExpanded = it },
+                    onSelectTemplate = { tpl -> updateInputDraft(tpl.promptText) },
+                    onDeleteTemplate = { tpl -> viewModel.deletePromptTemplate(tpl.id) },
+                    onAddCustomTemplate = { showAddTemplateDialog = true },
+                    onStopSpeaking = voiceController::stopSpeaking,
+                    onDismissVoiceError = voiceController::clearError,
+                    onInstallTtsVoice = {
+                        val launched = runCatching {
+                            context.startActivity(VoiceController.openInstallTtsDataIntent())
+                            true
+                        }.getOrElse {
+                            runCatching {
+                                context.startActivity(VoiceController.openTtsSettingsIntent())
+                                true
+                            }.getOrDefault(false)
+                        }
+                        if (!launched) {
+                            coroutineScope.launch { snackbarHostState.showSnackbar(ttsSettingsUnavailableMsg) }
+                        }
+                        voiceController.clearError()
+                    },
+                    onOpenTtsSettings = {
+                        val launched = runCatching {
                             context.startActivity(VoiceController.openTtsSettingsIntent())
                             true
                         }.getOrDefault(false)
+                        if (!launched) {
+                            coroutineScope.launch { snackbarHostState.showSnackbar(ttsSettingsUnavailableMsg) }
+                        }
+                        voiceController.clearError()
+                    },
+                    onCancelListening = voiceController::cancelListening,
+                    onFinishListening = voiceController::finishListening,
+                    onRetryListening = startVoiceListening,
+                    onRemoveAttachment = viewModel::removePendingAttachment,
+                    onClearQuote = { viewModel.setQuotedText(null) },
+                    onSend = {
+                        val msg = inputText
+                        inputText = ""
+                        userEditedDraft = false
+                        voiceController.cancelListening()
+                        autoFollow = true
+                        requestNotificationsIfNeeded()
+                        viewModel.sendMessage(
+                            text = msg,
+                            onConversationCreated = onConversationCreated
+                        )
+                        coroutineScope.launch { listState.scrollToBottomOfLastItem() }
+                    },
+                    onStop = viewModel::stopStreaming,
+                    onPickPhotos = {
+                        imagePickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onPickFiles = { filePickerLauncher.launch(arrayOf("*/*")) },
+                    onMicClick = {
+                        if (voiceState.isListening) {
+                            voiceController.finishListening()
+                        } else if (!voiceState.isProcessing) {
+                            startVoiceListening()
+                        }
+                    },
+                    onOpenVoiceMode = onOpenVoiceMode?.let { openVoice ->
+                        {
+                            voiceController.cancelListening()
+                            voiceController.stopSpeaking()
+                            openVoice()
+                        }
+                    },
+                    onToggleSearch = viewModel::toggleChatWebSearch,
+                    onToggleThinking = viewModel::toggleChatThinking,
+                    onOpenAskThree = {
+                        showAskThreeSheet = true
+                        viewModel.refreshProviderCatalogsForPicker()
                     }
-                    if (!launched) {
-                        coroutineScope.launch { snackbarHostState.showSnackbar(ttsSettingsUnavailableMsg) }
-                    }
-                    voiceController.clearError()
-                },
-                onOpenTtsSettings = {
-                    val launched = runCatching {
-                        context.startActivity(VoiceController.openTtsSettingsIntent())
-                        true
-                    }.getOrDefault(false)
-                    if (!launched) {
-                        coroutineScope.launch { snackbarHostState.showSnackbar(ttsSettingsUnavailableMsg) }
-                    }
-                    voiceController.clearError()
-                },
-                onCancelListening = voiceController::cancelListening,
-                onFinishListening = voiceController::finishListening,
-                onRetryListening = startVoiceListening,
-                onRemoveAttachment = viewModel::removePendingAttachment,
-                onSend = {
-                    val msg = inputText
-                    inputText = ""
+                )
+            }
+        ) { innerPadding ->
+            ChatMessageList(
+                state = state,
+                innerPadding = innerPadding,
+                listState = listState,
+                isUncensored = isUncensored,
+                activeSpace = activeSpace,
+                canSend = canSend,
+                canSwitchModel = canOpenModelPicker,
+                autoFollow = autoFollow,
+                canScrollDown = canScrollDown,
+                speakingMessageId = voiceState.speakingMessageId,
+                expandedActionMessageId = expandedActionMessageId,
+                highlightQuery = if (searchActive) searchQuery else "",
+                activeSearchMatchMessageId = if (searchActive) activeSearchHit?.messageId else null,
+                selectedSetupPreset = selectedSetupPreset,
+                onSelectSetupPreset = { selectedSetupPreset = it },
+                onOpenQuickSetup = { quickSetupDialogPreset = it },
+                onOpenModels = onOpenModels,
+                onOpenSettings = onOpenSettings,
+                onSendStarterPrompt = { prompt ->
                     voiceController.cancelListening()
                     autoFollow = true
                     requestNotificationsIfNeeded()
                     viewModel.sendMessage(
-                        text = msg,
+                        text = prompt,
                         onConversationCreated = onConversationCreated
                     )
-                    coroutineScope.launch { listState.scrollToBottomOfLastItem() }
                 },
-                onStop = viewModel::stopStreaming,
-                onPickPhotos = {
-                    imagePickerLauncher.launch(
-                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                    )
-                },
-                onPickFiles = { filePickerLauncher.launch(arrayOf("*/*")) },
-                onMicClick = {
-                    if (voiceState.isListening) {
-                        voiceController.finishListening()
-                    } else if (!voiceState.isProcessing) {
-                        startVoiceListening()
+                onToggleMessageActions = { msg, isLastReply ->
+                    if (!isLastReply && !msg.isStreaming) {
+                        expandedActionMessageId = if (expandedActionMessageId == msg.id) null else msg.id
                     }
                 },
-                onOpenVoiceMode = onOpenVoiceMode?.let { openVoice ->
-                    {
-                        voiceController.cancelListening()
+                onShowMessageInfo = { infoSheetMessage = it },
+                onEditUserMessage = { editingMessage = it },
+                onRegenerateMessage = { msg -> viewModel.regenerateMessage(msg) },
+                onRegenerateWithAnotherModel = { msg ->
+                    if (canOpenModelPicker) {
+                        regenerateModelTargetMessage = msg
+                        showModelPickerSheet = true
+                        viewModel.refreshProviderCatalogsForPicker()
+                    }
+                },
+                onRetryInterruptedMessage = { msg ->
+                    autoFollow = true
+                    requestNotificationsIfNeeded()
+                    viewModel.retryInterruptedMessage(msg)
+                },
+                onTryAnotherModel = {
+                    if (canOpenModelPicker) {
+                        regenerateModelTargetMessage = null
+                        showModelPickerSheet = true
+                        viewModel.refreshProviderCatalogsForPicker()
+                    }
+                },
+                onSelectBranch = viewModel::selectMessageBranch,
+                onChooseContinueWithReply = viewModel::chooseThreeModelReply,
+                onToggleSpeak = { msg ->
+                    if (voiceState.speakingMessageId == msg.id) {
                         voiceController.stopSpeaking()
-                        openVoice()
+                    } else {
+                        voiceController.speak(msg.id, msg.content)
                     }
                 },
-                onToggleSearch = viewModel::toggleChatWebSearch,
-                onToggleThinking = viewModel::toggleChatThinking
+                onAskAbout = { msg -> askAboutMessage = msg },
+                onToggleBookmark = viewModel::toggleReplyBookmark,
+                onBookmarkCodeBlock = viewModel::bookmarkCodeBlock,
+                onOpenSources = { sources -> sourcesSheetList = sources },
+                onSaveAsMemory = { msg -> manualMemoryDraft = msg.content.take(400) },
+                onApproveMemoryProposal = viewModel::approveMemoryProposal,
+                onDismissMemoryProposal = viewModel::dismissMemoryProposal,
+                onRunTermuxProposal = { msg, proposal ->
+                    val launchResult = viewModel.runTermuxProposalOnUserTap(
+                        conversationId = msg.conversationId,
+                        messageId = msg.id,
+                        proposal = proposal
+                    )
+                    if (launchResult == TermuxLaunchResult.PermissionRequired) {
+                        termuxPermissionLauncher.launch(TermuxCommandPolicy.PERMISSION_RUN_COMMAND)
+                    }
+                },
+                onDismissTermuxProposal = viewModel::dismissTermuxProposal,
+                onJumpToLatest = {
+                    autoFollow = true
+                    coroutineScope.launch { listState.scrollToBottomOfLastItem() }
+                }
             )
         }
-    ) { innerPadding ->
-        ChatMessageList(
-            state = state,
-            innerPadding = innerPadding,
-            listState = listState,
-            isUncensored = isUncensored,
-            activeSpace = activeSpace,
-            canSend = canSend,
-            autoFollow = autoFollow,
-            canScrollDown = canScrollDown,
-            speakingMessageId = voiceState.speakingMessageId,
-            expandedActionMessageId = expandedActionMessageId,
-            selectedSetupPreset = selectedSetupPreset,
-            onSelectSetupPreset = { selectedSetupPreset = it },
-            onOpenQuickSetup = { quickSetupDialogPreset = it },
-            onOpenModels = onOpenModels,
-            onOpenSettings = onOpenSettings,
-            onSendStarterPrompt = { prompt ->
-                voiceController.cancelListening()
+
+        if (!isUncensored && activeSpace == null) {
+            ChatUsageTopOverlayCard(
+                visible = showUsageOverlay,
+                summary = usageSummary,
+                selectedRange = selectedUsageRange,
+                providers = state.providers,
+                onSelectRange = viewModel::selectUsageRange,
+                onSaveDailyLimit = viewModel::saveProviderDailyLimit,
+                onResetUsage = viewModel::resetUsageCounters,
+                onDismiss = { showUsageOverlay = false }
+            )
+        }
+    }
+
+    if (showPersonasSheet && !isUncensored) {
+        PersonasSheet(
+            personas = state.personas,
+            activePersonaId = state.selectedPersona?.id,
+            providers = state.providers,
+            onSelectPersona = { persona ->
+                viewModel.selectPersona(persona)
+                showPersonasSheet = false
+            },
+            onSavePersona = viewModel::savePersona,
+            onDeletePersona = viewModel::deletePersona,
+            onDismiss = { showPersonasSheet = false }
+        )
+    }
+
+    if (showAskThreeSheet && !isUncensored && activeSpace == null) {
+        AskThreeModelsSheet(
+            providers = state.providers,
+            favoriteModels = state.favoriteModels,
+            recentModels = state.recentModels,
+            liveModelsByProviderId = state.liveModelsByProviderId,
+            initialPrompt = inputText,
+            selectedProviderId = state.selectedProvider?.id,
+            selectedModelId = state.selectedModelId,
+            onToggleFavorite = viewModel::toggleFavoriteModel,
+            onOpenModels = {
+                showAskThreeSheet = false
+                onOpenModels()
+            },
+            onSubmit = { promptText, choices ->
+                showAskThreeSheet = false
+                inputText = ""
+                userEditedDraft = false
                 autoFollow = true
                 requestNotificationsIfNeeded()
-                viewModel.sendMessage(
-                    text = prompt,
+                viewModel.askThreeModels(
+                    prompt = promptText,
+                    choices = choices,
                     onConversationCreated = onConversationCreated
                 )
             },
-            onToggleMessageActions = { msg, isLastReply ->
-                if (!isLastReply && !msg.isStreaming) {
-                    expandedActionMessageId = if (expandedActionMessageId == msg.id) null else msg.id
-                }
-            },
-            onShowMessageInfo = { infoSheetMessage = it },
-            onEditUserMessage = { editingMessage = it },
-            onRegenerateMessage = viewModel::regenerateMessage,
-            onRetryInterruptedMessage = { msg ->
-                autoFollow = true
-                requestNotificationsIfNeeded()
-                viewModel.retryInterruptedMessage(msg)
-            },
-            onSelectBranch = viewModel::selectMessageBranch,
-            onToggleSpeak = { msg ->
-                if (voiceState.speakingMessageId == msg.id) {
-                    voiceController.stopSpeaking()
-                } else {
-                    voiceController.speak(msg.id, msg.content)
-                }
-            },
-            onSaveAsMemory = { msg -> manualMemoryDraft = msg.content.take(400) },
-            onApproveMemoryProposal = viewModel::approveMemoryProposal,
-            onDismissMemoryProposal = viewModel::dismissMemoryProposal,
-            onRunTermuxProposal = { msg, proposal ->
-                val launchResult = viewModel.runTermuxProposalOnUserTap(
-                    conversationId = msg.conversationId,
-                    messageId = msg.id,
-                    proposal = proposal
-                )
-                if (launchResult == TermuxLaunchResult.PermissionRequired) {
-                    termuxPermissionLauncher.launch(TermuxCommandPolicy.PERMISSION_RUN_COMMAND)
-                }
-            },
-            onDismissTermuxProposal = viewModel::dismissTermuxProposal,
-            onJumpToLatest = {
-                autoFollow = true
-                coroutineScope.launch { listState.scrollToBottomOfLastItem() }
-            }
+            onDismiss = { showAskThreeSheet = false }
+        )
+    }
+
+    if (showExportSheet && !isUncensored && !state.isGhostMode) {
+        ChatExportSheet(
+            chatTitle = state.conversation?.title ?: stringResource(R.string.app_name),
+            modelLabel = state.selectedModelId.takeIf { it.isNotBlank() }?.let { FriendlyModelName.format(it) },
+            messages = state.messages,
+            onDismiss = { showExportSheet = false }
         )
     }
 
@@ -527,6 +809,45 @@ fun ChatScreen(
             onCopyLog = viewModel::formatSanitizedActivityLog,
             onClear = viewModel::clearActivityLog,
             onDismiss = { showActivitySheet = false }
+        )
+    }
+
+    sourcesSheetList?.let { sources ->
+        SourcesBottomSheet(
+            sources = sources,
+            isUncensored = isUncensored,
+            onDismiss = { sourcesSheetList = null }
+        )
+    }
+
+    askAboutMessage?.let { msg ->
+        AskAboutReplySheet(
+            replyContent = msg.content,
+            onQuoteSelected = { excerpt ->
+                viewModel.setQuotedText(excerpt)
+                askAboutMessage = null
+            },
+            onDismiss = { askAboutMessage = null }
+        )
+    }
+
+    if (showContextMeterSheet) {
+        ContextMeterBottomSheet(
+            estimate = state.contextEstimate,
+            canSummarize = !state.isGhostMode && !isUncensored && activeSpace == null &&
+                state.conversation != null && state.messages.isNotEmpty() && !state.isStreaming,
+            isSummarizing = state.isSummarizingForNewChat,
+            onSummarizeAndContinue = {
+                viewModel.summarizeAndContinueInNewChat(
+                    continuedTitleTemplate = continuedTitleTemplate,
+                    handoffPrefix = handoffPrefix,
+                    onConversationCreated = { newId ->
+                        showContextMeterSheet = false
+                        onConversationCreated?.invoke(newId)
+                    }
+                )
+            },
+            onDismiss = { showContextMeterSheet = false }
         )
     }
 
@@ -606,28 +927,50 @@ fun ChatScreen(
     }
 
     if (showModelPickerSheet && canOpenModelPicker) {
+        val regenTarget = regenerateModelTargetMessage
         ChatModelPickerSheet(
             providers = state.providers,
-            openAiSpaces = state.openAiSpaces,
+            openAiSpaces = if (regenTarget != null) emptyList() else state.openAiSpaces,
             favoriteModels = state.favoriteModels,
             recentModels = state.recentModels,
             liveModelsByProviderId = state.liveModelsByProviderId,
             selectedProviderId = state.selectedProvider?.id,
             selectedModelId = state.selectedModelId,
+            titleOverride = if (regenTarget != null) {
+                stringResource(R.string.chat_regenerate_pick_model_title)
+            } else {
+                null
+            },
             onSelectModel = { providerId, modelId ->
                 showModelPickerSheet = false
-                viewModel.selectProviderAndModel(providerId, modelId)
+                if (regenTarget != null) {
+                    regenerateModelTargetMessage = null
+                    autoFollow = true
+                    requestNotificationsIfNeeded()
+                    viewModel.regenerateMessage(
+                        assistantMessage = regenTarget,
+                        overrideProviderId = providerId,
+                        overrideModelId = modelId
+                    )
+                } else {
+                    viewModel.selectProviderAndModel(providerId, modelId)
+                }
             },
             onSelectOpenAiSpace = { space ->
                 showModelPickerSheet = false
+                regenerateModelTargetMessage = null
                 viewModel.selectOpenAiSpace(space, onConversationCreated)
             },
             onToggleFavorite = viewModel::toggleFavoriteModel,
             onBrowseAllModels = {
                 showModelPickerSheet = false
+                regenerateModelTargetMessage = null
                 onOpenModels()
             },
-            onDismiss = { showModelPickerSheet = false }
+            onDismiss = {
+                showModelPickerSheet = false
+                regenerateModelTargetMessage = null
+            }
         )
     }
 

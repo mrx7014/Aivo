@@ -34,9 +34,11 @@ import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Bookmarks
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Face
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.Lan
@@ -138,6 +140,7 @@ private enum class SettingsSubScreen {
 @Composable
 fun SettingsScreen(
     onOpenMemories: (() -> Unit)? = null,
+    onOpenSavedLibrary: (() -> Unit)? = null,
     onOpenAbout: (() -> Unit)? = null,
     onOpenUncensored: (() -> Unit)? = null,
     onPasswordChanged: (() -> Unit)? = null,
@@ -168,6 +171,7 @@ fun SettingsScreen(
     var showProviderDialog by remember { mutableStateOf(false) }
     var presetForNewProvider by remember { mutableStateOf(ProviderPreset.OPENROUTER) }
     var showUncensoredPasswordDialog by remember { mutableStateOf(false) }
+    var showPersonasSheet by remember { mutableStateOf(false) }
 
     // Encrypted Backup (.aivo-backup) state & SAF launchers
     var showBackupExportDialog by remember { mutableStateOf(false) }
@@ -277,6 +281,8 @@ fun SettingsScreen(
                 innerPadding = innerPadding,
                 contentPadding = listContentPadding,
                 onOpenSubScreen = { currentSubScreen = it },
+                onOpenPersonas = { showPersonasSheet = true },
+                onOpenSavedLibrary = onOpenSavedLibrary,
                 onOpenAbout = onOpenAbout,
                 onOpenUncensored = onOpenUncensored
             )
@@ -332,6 +338,7 @@ fun SettingsScreen(
                 onDynamicColorChange = viewModel::setDynamicColor,
                 onPaletteChange = viewModel::setColorPalette,
                 onFloatingNavChange = viewModel::setFloatingNavBar,
+                onFollowUpSuggestionsChange = viewModel::setFollowUpSuggestionsEnabled,
                 onLanguageChange = viewModel::setAppLanguage,
                 onFontScaleChange = viewModel::setFontScale,
                 onApplyDpiScale = viewModel::setDpiScale,
@@ -502,6 +509,21 @@ fun SettingsScreen(
             }
         )
     }
+
+    if (showPersonasSheet && !isUncensored) {
+        com.mrx7014.aivo.ui.screens.personas.PersonasSheet(
+            personas = state.personas,
+            activePersonaId = state.settings.activePersonaId,
+            providers = state.providers,
+            onSelectPersona = { persona ->
+                viewModel.selectPersona(persona)
+                showPersonasSheet = false
+            },
+            onSavePersona = viewModel::savePersona,
+            onDeletePersona = viewModel::deletePersona,
+            onDismiss = { showPersonasSheet = false }
+        )
+    }
 }
 
 @Composable
@@ -511,6 +533,8 @@ private fun SettingsHomeList(
     innerPadding: PaddingValues,
     contentPadding: PaddingValues,
     onOpenSubScreen: (SettingsSubScreen) -> Unit,
+    onOpenPersonas: () -> Unit,
+    onOpenSavedLibrary: (() -> Unit)?,
     onOpenAbout: (() -> Unit)?,
     onOpenUncensored: (() -> Unit)?
 ) {
@@ -567,12 +591,33 @@ private fun SettingsHomeList(
             }
             item {
                 SettingsCategoryRow(
+                    icon = Icons.Rounded.Face,
+                    title = stringResource(R.string.personas_title),
+                    subtitle = state.personas.firstOrNull { it.id == state.settings.activePersonaId }?.name
+                        ?: stringResource(R.string.personas_subtitle),
+                    isUncensored = false,
+                    onClick = onOpenPersonas
+                )
+            }
+            item {
+                SettingsCategoryRow(
                     icon = Icons.Rounded.BarChart,
                     title = stringResource(R.string.settings_usage_title),
                     subtitle = stringResource(R.string.settings_usage_subtitle),
                     isUncensored = false,
                     onClick = { onOpenSubScreen(SettingsSubScreen.USAGE) }
                 )
+            }
+            if (onOpenSavedLibrary != null) {
+                item {
+                    SettingsCategoryRow(
+                        icon = Icons.Rounded.Bookmarks,
+                        title = stringResource(R.string.saved_library_title),
+                        subtitle = stringResource(R.string.saved_library_subtitle),
+                        isUncensored = false,
+                        onClick = onOpenSavedLibrary
+                    )
+                }
             }
         }
 
@@ -652,7 +697,7 @@ private fun SettingsHomeList(
                                 Text(
                                     text = "v${BuildConfig.VERSION_NAME}",
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary
+                                    color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             Text(
@@ -699,14 +744,14 @@ private fun SettingsCategoryRow(
         ) {
             Surface(
                 shape = RoundedCornerShape(if (isUncensored) 6.dp else 14.dp),
-                color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.primaryContainer,
+                color = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.surfaceContainerHigh,
                 modifier = Modifier.size(40.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -1093,6 +1138,7 @@ private fun AppearanceSubScreen(
     onDynamicColorChange: (Boolean) -> Unit,
     onPaletteChange: (AppColorPalette) -> Unit,
     onFloatingNavChange: (Boolean) -> Unit,
+    onFollowUpSuggestionsChange: (Boolean) -> Unit,
     onLanguageChange: (String) -> Unit,
     onFontScaleChange: (Float) -> Unit,
     onApplyDpiScale: (Float) -> Unit,
@@ -1249,6 +1295,32 @@ private fun AppearanceSubScreen(
                             checked = state.settings.floatingNavBar,
                             onCheckedChange = onFloatingNavChange
                         )
+                    }
+
+                    if (!isUncensored) {
+                        HorizontalDivider()
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.settings_followups_title),
+                                    style = MaterialTheme.typography.bodyLarge
+                                )
+                                Text(
+                                    text = stringResource(R.string.settings_followups_subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Switch(
+                                checked = state.settings.followUpSuggestionsEnabled,
+                                onCheckedChange = onFollowUpSuggestionsChange
+                            )
+                        }
                     }
 
                     HorizontalDivider()
