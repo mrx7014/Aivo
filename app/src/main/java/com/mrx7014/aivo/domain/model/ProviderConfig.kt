@@ -79,6 +79,13 @@ enum class HealthStatus {
     ERROR
 }
 
+data class NamedApiKey(
+    val id: String,
+    val label: String,
+    val isActive: Boolean = false,
+    val createdAt: Long = 0L
+)
+
 data class ProviderConfig(
     val id: String,
     val name: String,
@@ -86,6 +93,7 @@ data class ProviderConfig(
     val baseUrl: String,
     val defaultModel: String,
     val hasApiKey: Boolean,
+    val namedApiKeys: List<NamedApiKey> = emptyList(),
     val fallbackEnabled: Boolean = true,
     val priority: Int = 0,
     val healthStatus: HealthStatus = HealthStatus.UNKNOWN,

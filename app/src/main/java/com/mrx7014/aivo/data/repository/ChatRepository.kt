@@ -137,22 +137,54 @@ class ChatRepository @Inject constructor(
     suspend fun createFolder(
         name: String,
         colorHex: Long = 0xFF00A896L,
-        isUncensored: Boolean = false
+        isUncensored: Boolean = false,
+        systemPrompt: String = "",
+        defaultProviderId: String? = null,
+        defaultModelId: String? = null
     ): ChatFolder {
         val entity = FolderEntity(
             id = "fld-${UUID.randomUUID()}",
             name = name.trim(),
             colorHex = colorHex,
             isUncensored = isUncensored,
+            systemPrompt = systemPrompt.trim(),
+            defaultProviderId = defaultProviderId?.takeIf { it.isNotBlank() },
+            defaultModelId = defaultModelId?.takeIf { it.isNotBlank() },
             createdAt = System.currentTimeMillis()
         )
         folderDao.upsert(entity)
         return entity.toDomain()
     }
 
+    suspend fun getFolder(folderId: String): ChatFolder? =
+        folderDao.getById(folderId)?.toDomain()
+
+    suspend fun getAllFolders(isUncensored: Boolean = false): List<ChatFolder> =
+        folderDao.getAll().filter { it.isUncensored == isUncensored }.map { it.toDomain() }
+
     suspend fun renameFolder(folderId: String, name: String, colorHex: Long) {
         if (name.isNotBlank()) {
             folderDao.update(folderId, name.trim(), colorHex)
+        }
+    }
+
+    suspend fun updateFolder(
+        folderId: String,
+        name: String,
+        colorHex: Long,
+        systemPrompt: String,
+        defaultProviderId: String?,
+        defaultModelId: String?
+    ) {
+        if (name.isNotBlank()) {
+            folderDao.updateFull(
+                id = folderId,
+                name = name.trim(),
+                colorHex = colorHex,
+                systemPrompt = systemPrompt.trim(),
+                defaultProviderId = defaultProviderId?.takeIf { it.isNotBlank() },
+                defaultModelId = defaultModelId?.takeIf { it.isNotBlank() }
+            )
         }
     }
 
@@ -163,6 +195,26 @@ class ChatRepository @Inject constructor(
 
     suspend fun assignFolder(conversationId: String, folderId: String?) {
         conversationDao.setFolder(conversationId, folderId)
+    }
+
+    suspend fun getAllConversationsSnapshot(isUncensored: Boolean = false): List<Conversation> =
+        conversationDao.getAll().filter { it.isUncensored == isUncensored }.map { it.toDomain() }
+
+    suspend fun setMessagePinned(messageId: String, pinned: Boolean) {
+        messageDao.setPinned(messageId, pinned)
+    }
+
+    suspend fun clearMessagePendingOffline(messageId: String) {
+        messageDao.clearPendingOffline(messageId)
+    }
+
+    suspend fun getPendingOfflineMessages(conversationId: String): List<ChatMessage> =
+        messageDao.getPendingOffline(conversationId).map { it.toDomain() }
+
+    private suspend fun resolveFolderSystemPrompt(conversationId: String): String? {
+        val conv = conversationDao.getById(conversationId) ?: return null
+        val folderId = conv.folderId?.takeIf { it.isNotBlank() } ?: return null
+        return folderDao.getById(folderId)?.systemPrompt?.trim()?.takeIf { it.isNotBlank() }
     }
 
     suspend fun wipeUncensoredData(): Int {
@@ -538,7 +590,8 @@ class ChatRepository @Inject constructor(
             )
         }
 
-        val baseSystemPrompt = SystemPromptBuilder.build(persona, activeMemories)
+        val folderSystemPrompt = if (persistToDb) resolveFolderSystemPrompt(conversationId) else null
+        val baseSystemPrompt = SystemPromptBuilder.build(persona, activeMemories, folderSystemPrompt)
         val augmentedSystemPrompt = buildString {
             append(baseSystemPrompt)
             if (enableThinking) {
@@ -569,6 +622,7 @@ class ChatRepository @Inject constructor(
         val firstProviderName = chain.first().first.config.name
         val firstModelId = chain.first().second
         var lastLatencyMs: Long? = null
+        var lastFinishReason: String? = null
         var finalError: String? = null
         val maxToolRounds = 6
 
@@ -710,6 +764,7 @@ class ChatRepository @Inject constructor(
                                 event.usage?.completionTokens?.takeIf { it > 0 }?.let { comp ->
                                     reportedCompletionTokens = (reportedCompletionTokens ?: 0) + comp
                                 }
+                                lastFinishReason = event.finishReason
                                 usageRepository.recordCompletion(
                                     providerId = cfg.id,
                                     providerName = cfg.name,
@@ -1004,11 +1059,172 @@ class ChatRepository @Inject constructor(
             searchSources = collectedSearchSources.distinctBy { it.url },
             fallbackNotice = fallbackNotice,
             isStreaming = false,
+            isTruncated = !isFinalError && com.mrx7014.aivo.core.chat.ContinuationHelper.isTruncatedFinishReason(lastFinishReason),
             isError = isFinalError,
             createdAt = createdAt
         )
         if (persistToDb) saveMessage(finalMessage)
         return finalMessage
+    }
+
+    /**
+     * Continues a cut-off assistant reply in-place without repeating prior text.
+     * Appends streamed deltas seamlessly via [com.mrx7014.aivo.core.chat.ContinuationHelper.mergeContinuation].
+     */
+    suspend fun continueReply(
+        conversationId: String,
+        targetMessage: ChatMessage,
+        providerId: String?,
+        modelId: String?,
+        persona: Persona?,
+        persistToDb: Boolean = true,
+        inMemoryHistory: List<ChatMessage>? = null,
+        onPartialUpdate: suspend (ChatMessage) -> Unit
+    ): ChatMessage {
+        val chain = providerRepository.buildFallbackChain(providerId, modelId)
+        if (chain.isEmpty()) return targetMessage
+
+        val activeMemories = memoryDao.getEnabled().map {
+            MemoryEntry(it.id, it.content, it.category, it.isEnabled, it.createdAt, it.updatedAt)
+        }
+        val historyMessages = (inMemoryHistory ?: getMessages(conversationId))
+            .filter { it.createdAt <= targetMessage.createdAt }
+            .ifEmpty { listOf(targetMessage) }
+
+        val folderSystemPrompt = if (persistToDb) resolveFolderSystemPrompt(conversationId) else null
+        val systemPrompt = SystemPromptBuilder.build(persona, activeMemories, folderSystemPrompt)
+
+        val wireMessages = mutableListOf<ChatMessageDto>()
+        wireMessages.add(ChatMessageDto(role = "system", content = JsonPrimitive(systemPrompt)))
+        for (m in historyMessages) {
+            wireMessages.add(toWireMessage(m))
+        }
+        wireMessages.add(
+            ChatMessageDto(
+                role = "user",
+                content = JsonPrimitive(
+                    com.mrx7014.aivo.core.chat.ContinuationHelper.buildContinuationInstruction(targetMessage.content)
+                )
+            )
+        )
+
+        val (providerWithSecret, resolvedModel) = chain.first()
+        val cfg = providerWithSecret.config
+        val secretList = listOf(providerWithSecret.apiKey).filter { it.isNotBlank() }
+        val baseContent = targetMessage.content
+        val additionBuilder = StringBuilder()
+        val reasoningBuilder = StringBuilder(targetMessage.reasoning.orEmpty())
+        val streamStartMs = System.currentTimeMillis()
+        var lastLatencyMs: Long? = null
+        var lastFinishReason: String? = null
+        var reportedTokens: Int? = null
+        var streamSucceeded = false
+        var rateLimitSnap: RateLimitHeaderSnapshot? = null
+
+        val estimatedPromptTokens = estimateTokens(systemPrompt) +
+            historyMessages.sumOf { estimateTokens(it.content) } + 60
+
+        val requestDto = ChatCompletionRequestDto(
+            model = resolvedModel,
+            messages = wireMessages,
+            stream = true,
+            temperature = persona?.temperature?.toDouble()
+        )
+
+        apiClient.streamChat(
+            baseUrl = cfg.normalizedBaseUrl(),
+            apiKey = providerWithSecret.apiKey,
+            requestDto = requestDto
+        ).collect { event ->
+            when (event) {
+                is ChatStreamEvent.Connected -> {
+                    event.rateLimit?.let { rl ->
+                        rateLimitSnap = rl
+                        usageRepository.recordRateLimitHeaders(cfg.id, cfg.name, rl)
+                    }
+                }
+                is ChatStreamEvent.QueueStatus -> Unit
+                is ChatStreamEvent.ContentDelta -> {
+                    additionBuilder.append(event.text)
+                    val merged = com.mrx7014.aivo.core.chat.ContinuationHelper.mergeContinuation(
+                        baseContent,
+                        additionBuilder.toString()
+                    )
+                    val elapsed = max(1L, System.currentTimeMillis() - streamStartMs)
+                    val estNewTokens = estimateTokens(additionBuilder.toString())
+                    onPartialUpdate(
+                        targetMessage.copy(
+                            content = merged,
+                            reasoning = reasoningBuilder.toString().ifBlank { null },
+                            latencyMs = (targetMessage.latencyMs ?: 0L) + elapsed,
+                            tokenCount = (targetMessage.tokenCount ?: 0) + estNewTokens,
+                            tokensPerSecond = computeTokensPerSecond(estNewTokens, elapsed),
+                            isStreaming = true,
+                            isInterrupted = false,
+                            isTruncated = false
+                        )
+                    )
+                }
+                is ChatStreamEvent.ReasoningDelta -> {
+                    if (reasoningBuilder.isNotEmpty() && !reasoningBuilder.endsWith("\n")) {
+                        reasoningBuilder.append("\n")
+                    }
+                    reasoningBuilder.append(event.text)
+                }
+                is ChatStreamEvent.ToolCallsReady -> Unit
+                is ChatStreamEvent.Citations -> Unit
+                is ChatStreamEvent.Completed -> {
+                    lastLatencyMs = event.totalLatencyMs
+                    lastFinishReason = event.finishReason
+                    reportedTokens = event.usage?.completionTokens
+                    usageRepository.recordCompletion(
+                        providerId = cfg.id,
+                        providerName = cfg.name,
+                        modelId = resolvedModel,
+                        reportedUsage = event.usage,
+                        estimatedPromptTokens = estimatedPromptTokens,
+                        estimatedOutputTokens = estimateTokens(additionBuilder.toString()),
+                        rateLimit = rateLimitSnap
+                    )
+                    streamSucceeded = true
+                }
+                is ChatStreamEvent.Failed -> {
+                    activityLog.record(
+                        type = ActivityEventType.ERROR,
+                        title = "Continue failed (${cfg.name})",
+                        statusCode = event.httpStatus,
+                        detail = event.message,
+                        conversationId = conversationId,
+                        knownSecrets = secretList
+                    )
+                }
+            }
+        }
+
+        val mergedFinal = com.mrx7014.aivo.core.chat.ContinuationHelper.mergeContinuation(
+            baseContent,
+            additionBuilder.toString()
+        )
+        val elapsedMs = lastLatencyMs ?: max(1L, System.currentTimeMillis() - streamStartMs)
+        val addedTokens = reportedTokens ?: estimateTokens(additionBuilder.toString())
+        val stillTruncated = if (streamSucceeded) {
+            com.mrx7014.aivo.core.chat.ContinuationHelper.isTruncatedFinishReason(lastFinishReason)
+        } else {
+            true
+        }
+
+        val updated = targetMessage.copy(
+            content = mergedFinal,
+            reasoning = reasoningBuilder.toString().ifBlank { null },
+            latencyMs = (targetMessage.latencyMs ?: 0L) + elapsedMs,
+            tokenCount = (targetMessage.tokenCount ?: 0) + addedTokens,
+            tokensPerSecond = computeTokensPerSecond(addedTokens, elapsedMs),
+            isStreaming = false,
+            isInterrupted = false,
+            isTruncated = stillTruncated
+        )
+        if (persistToDb) saveMessage(updated)
+        return updated
     }
 
     /**
@@ -1168,6 +1384,7 @@ class ChatRepository @Inject constructor(
         val collectedContent = StringBuilder()
         val collectedReasoning = StringBuilder()
         var lastLatencyMs: Long? = null
+        var lastFinishReason: String? = null
         var finalError: String? = null
         var streamSucceeded = false
 
@@ -1258,6 +1475,7 @@ class ChatRepository @Inject constructor(
                     is ChatStreamEvent.Completed -> {
                         onQueueStatus(null)
                         lastLatencyMs = event.totalLatencyMs
+                        lastFinishReason = event.finishReason
                         event.usage?.completionTokens?.takeIf { it > 0 }?.let { comp ->
                             reportedCompletionTokens = (reportedCompletionTokens ?: 0) + comp
                         }
@@ -1424,6 +1642,7 @@ class ChatRepository @Inject constructor(
             branchIndex = resolvedBranchIndex,
             searchSources = collectedSearchSources.distinctBy { it.url },
             isStreaming = false,
+            isTruncated = !isFinalError && com.mrx7014.aivo.core.chat.ContinuationHelper.isTruncatedFinishReason(lastFinishReason),
             isError = isFinalError,
             createdAt = createdAt
         )
@@ -2048,7 +2267,8 @@ class ChatRepository @Inject constructor(
     ): ChatMessage {
         val cfg = providerWithSecret.config
         val secretList = listOf(providerWithSecret.apiKey).filter { it.isNotBlank() }
-        val systemPrompt = SystemPromptBuilder.build(persona, activeMemories)
+        val folderSystemPrompt = if (persistToDb) resolveFolderSystemPrompt(conversationId) else null
+        val systemPrompt = SystemPromptBuilder.build(persona, activeMemories, folderSystemPrompt)
         val streamStartMs = System.currentTimeMillis()
         val expiresAt = GeminiGroundingSessionCache.computeExpiryTimestamp(createdAt)
 
@@ -2062,6 +2282,7 @@ class ChatRepository @Inject constructor(
             var latestSuggestionsHtml: String? = null
             var latestQueries: List<String> = emptyList()
             var latestLatencyMs: Long? = null
+            var latestFinishReason: String? = null
             var reportedCompletionTokens: Int? = null
             var streamSucceeded = false
             var failedEvent: GeminiStreamEvent.Failed? = null
@@ -2195,6 +2416,7 @@ class ChatRepository @Inject constructor(
                     }
                     is GeminiStreamEvent.Completed -> {
                         latestLatencyMs = event.totalLatencyMs
+                        latestFinishReason = event.finishReason
                         event.usage?.completionTokens?.takeIf { it > 0 }?.let {
                             reportedCompletionTokens = it
                         }
@@ -2277,6 +2499,7 @@ class ChatRepository @Inject constructor(
                     groundingExpiresAt = if (wasActuallyGrounded) expiresAt else null,
                     geminiSearchSuggestionsHtml = latestSuggestionsHtml,
                     isStreaming = false,
+                    isTruncated = com.mrx7014.aivo.core.chat.ContinuationHelper.isTruncatedFinishReason(latestFinishReason),
                     isError = false,
                     createdAt = createdAt
                 )
@@ -2429,6 +2652,9 @@ class ChatRepository @Inject constructor(
         name = name,
         colorHex = colorHex,
         isUncensored = isUncensored,
+        systemPrompt = systemPrompt,
+        defaultProviderId = defaultProviderId,
+        defaultModelId = defaultModelId,
         createdAt = createdAt
     )
 
@@ -2499,6 +2725,65 @@ class ChatRepository @Inject constructor(
 
         if (failed || buf.isBlank()) return emptyList()
         return parseFollowUpLines(buf.toString())
+    }
+
+    suspend fun generateStudyDeck(
+        providerId: String?,
+        modelId: String?,
+        replyText: String
+    ): Result<com.mrx7014.aivo.core.study.StudyDeck> {
+        if (replyText.isBlank()) return Result.failure(IllegalArgumentException("EMPTY_REPLY"))
+        val provider = resolveProviderForUtilityCall(providerId)
+            ?: return Result.failure(IllegalStateException("NO_PROVIDER"))
+        val effectiveModel = modelId?.takeIf { it.isNotBlank() }
+            ?: provider.config.defaultModel.takeIf { it.isNotBlank() }
+            ?: provider.config.preset.suggestedDefaultModel.takeIf { it.isNotBlank() }
+            ?: return Result.failure(IllegalStateException("NO_MODEL"))
+
+        val prompt = com.mrx7014.aivo.core.study.StudyContentParser.buildPrompt(replyText)
+        val dto = ChatCompletionRequestDto(
+            model = effectiveModel,
+            messages = listOf(
+                ChatMessageDto(
+                    role = "system",
+                    content = JsonPrimitive("You are a study-aid generator. Output strict JSON only.")
+                ),
+                ChatMessageDto(role = "user", content = JsonPrimitive(prompt))
+            ),
+            temperature = 0.4,
+            stream = true
+        )
+        val buf = StringBuilder()
+        var failed = false
+        runCatching {
+            apiClient.streamChat(
+                baseUrl = provider.config.normalizedBaseUrl(),
+                apiKey = provider.apiKey,
+                requestDto = dto
+            ).collect { ev ->
+                when (ev) {
+                    is ChatStreamEvent.ContentDelta -> buf.append(ev.text)
+                    is ChatStreamEvent.Completed -> {
+                        usageRepository.recordCompletion(
+                            providerId = provider.config.id,
+                            providerName = provider.config.name,
+                            modelId = effectiveModel,
+                            reportedUsage = ev.usage,
+                            estimatedPromptTokens = estimateTokens(prompt),
+                            estimatedOutputTokens = estimateTokens(buf.toString()),
+                            rateLimit = null
+                        )
+                    }
+                    is ChatStreamEvent.Failed -> failed = true
+                    else -> Unit
+                }
+            }
+        }.onFailure { failed = true }
+
+        if (failed || buf.isBlank()) return Result.failure(IllegalStateException("STUDY_REQUEST_FAILED"))
+        val deck = com.mrx7014.aivo.core.study.StudyContentParser.parse(buf.toString())
+            ?: return Result.failure(IllegalStateException("STUDY_PARSE_FAILED"))
+        return Result.success(deck)
     }
 
     /**
@@ -2860,6 +3145,9 @@ class ChatRepository @Inject constructor(
             geminiSearchSuggestionsHtml = liveGrounding?.searchSuggestionsHtml,
             isStreaming = false,
             isInterrupted = isInterrupted,
+            isTruncated = isTruncated,
+            isPendingOffline = isPendingOffline,
+            isPinned = isPinned,
             isError = isError,
             createdAt = createdAt
         )
@@ -2896,6 +3184,9 @@ class ChatRepository @Inject constructor(
             isGeminiGrounded = isGeminiGrounded,
             groundingExpiresAt = cappedExpiry,
             isInterrupted = isInterrupted,
+            isTruncated = isTruncated,
+            isPendingOffline = isPendingOffline,
+            isPinned = isPinned,
             isError = isError,
             createdAt = createdAt
         )

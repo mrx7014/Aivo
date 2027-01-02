@@ -1022,4 +1022,184 @@
     <string name="about_font_license_title">Arabic typography</string>
     <string name="about_font_license_subtitle">IBM Plex Sans Arabic · SIL Open Font License 1.1</string>
     <string name="about_font_license_dialog_title">IBM Plex Sans Arabic — SIL OFL 1.1</string>
+
+    <!-- Simple / Advanced Mode -->
+    <string name="settings_mode_title">Interface mode</string>
+    <string name="settings_mode_simple">Simple</string>
+    <string name="settings_mode_advanced">Advanced</string>
+    <string name="settings_mode_simple_desc">Keeps chat, model choice, attachments, and voice. Hiding features never deletes your data.</string>
+    <string name="settings_mode_advanced_desc">Shows all tools: web search, thinking, Ask 3 models, Arena, Spaces, personas, usage, and privacy controls.</string>
+
+    <!-- Guided Tour & One-Time Hints -->
+    <string name="tour_skip">Skip</string>
+    <string name="tour_back">Back</string>
+    <string name="tour_next">Next</string>
+    <string name="tour_done">Get started</string>
+    <string name="tour_step_counter">%1$d / %2$d</string>
+    <string name="tour_mute_cd">Mute tour sounds</string>
+    <string name="tour_unmute_cd">Unmute tour sounds</string>
+    <string name="tour_step_new_chat_title">Start a conversation</string>
+    <string name="tour_step_new_chat_body">Tap New to start chatting, or search your past chats right beside it.</string>
+    <string name="tour_step_private_title">Private chat anytime</string>
+    <string name="tour_step_private_body">Open a private session that stays in memory only and is never saved to disk.</string>
+    <string name="tour_step_models_title">Explore models</string>
+    <string name="tour_step_models_body">Browse free and provider models, compare speed in Arena, or save your favorites.</string>
+    <string name="tour_step_settings_title">Providers and preferences</string>
+    <string name="tour_step_settings_body">Add your API keys, customize themes, voice, backups, or switch between Simple and Advanced mode.</string>
+    <string name="settings_replay_tour_title">Guided tour</string>
+    <string name="settings_replay_tour_subtitle">Replay the quick walkthrough and screen hints</string>
+    <string name="hint_chat_title">Quick chat tips</string>
+    <string name="hint_chat_body">Tap the model name at the top to switch models for this chat. Use the bottom icons for attachments, search, thinking, and voice.</string>
+    <string name="hint_models_title">Discover and set up models</string>
+    <string name="hint_models_body">Filter by All, Free, or Paid. Tapping Use sets up a missing provider right here without leaving this screen.</string>
+    <string name="hint_got_it">Got it</string>
+
+    <!-- GitHub Releases Update Check -->
+    <string name="update_check_title">App updates</string>
+    <string name="update_check_auto_label">Check GitHub Releases daily</string>
+    <string name="update_check_auto_desc">Checks at most once a day and opens the download page when you choose. Never installs silently.</string>
+    <string name="update_check_now_btn">Check now</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_up_to_date">You are on the latest version (v%1$s).</string>
+    <string name="update_check_failed">Could not check for updates right now.</string>
+    <string name="update_available_title">Update available · %1$s</string>
+    <string name="update_available_notes_empty">Bug fixes and improvements.</string>
+    <string name="update_download_btn">Open download</string>
+    <string name="update_later_btn">Later</string>
+
+    <!-- Local Crash Log -->
+    <string name="crash_log_title">Crash logs</string>
+    <string name="crash_log_subtitle">Stored locally with API keys and secrets automatically redacted</string>
+    <string name="crash_log_empty">No crash logs recorded.</string>
+    <string name="crash_log_copy">Copy</string>
+    <string name="crash_log_copied">Crash log copied.</string>
+    <string name="crash_log_share">Share</string>
+    <string name="crash_log_clear_all">Delete all</string>
+    <string name="crash_log_count">%1$d saved log(s)</string>
+
+    <!-- Automatic Weekly Encrypted Backup -->
+    <string name="auto_backup_title">Automatic weekly backup</string>
+    <string name="auto_backup_subtitle">Encrypts chats, memories, Spaces, personas, Arena votes, and usage once a week to a folder you choose.</string>
+    <string name="auto_backup_enable">Enable weekly backup</string>
+    <string name="auto_backup_choose_folder">Choose folder</string>
+    <string name="auto_backup_folder_selected">Folder selected</string>
+    <string name="auto_backup_folder_none">No folder selected</string>
+    <string name="auto_backup_set_passphrase">Set backup passphrase</string>
+    <string name="auto_backup_change_passphrase">Change passphrase</string>
+    <string name="auto_backup_passphrase_saved">Passphrase protected by Android Keystore</string>
+    <string name="auto_backup_passphrase_missing">Set a passphrase first</string>
+    <string name="auto_backup_retention_label">Keep latest backups</string>
+    <string name="auto_backup_retention_count">%1$d backups</string>
+    <string name="auto_backup_run_now">Back up now</string>
+    <string name="auto_backup_running">Running backup…</string>
+    <string name="auto_backup_run_success">Weekly backup saved to your folder.</string>
+    <string name="auto_backup_run_failed">Backup failed. Check folder permission and passphrase.</string>
+    <string name="auto_backup_last_run">Last automatic backup: %1$s</string>
+    <string name="auto_backup_new_phone_title">How restoring works on a new phone</string>
+    <string name="auto_backup_new_phone_body">Your passphrase is encrypted in this device\'s Android Keystore so weekly backups can run automatically without leaving your phone. Because Keystore keys cannot transfer to a new phone, keep a separate copy of your passphrase. On a new phone, copy your .aivo-backup file and open Settings → Memory &amp; Privacy → Import backup with that passphrase.</string>
+
+    <!-- Import ChatGPT Export -->
+    <string name="chatgpt_import_title">Import ChatGPT export</string>
+    <string name="chatgpt_import_subtitle">Import conversations.json directly or inside the exported ZIP archive</string>
+    <string name="chatgpt_import_button">Import from ChatGPT</string>
+    <string name="chatgpt_import_preview_title">ChatGPT import preview</string>
+    <string name="chatgpt_import_summary">%1$d conversation(s) · %2$d message(s)</string>
+    <string name="chatgpt_import_duplicates">%1$d duplicate(s) already in Aivo</string>
+    <string name="chatgpt_import_skip_duplicates">Skip duplicates</string>
+    <string name="chatgpt_import_sample_header">Sample chats</string>
+    <string name="chatgpt_import_confirm">Import %1$d chat(s)</string>
+    <string name="chatgpt_import_success">Imported %1$d conversation(s) and %2$d message(s).</string>
+    <string name="chatgpt_import_failed">Could not read ChatGPT export. Pick the ZIP or conversations.json file.</string>
+    <string name="chatgpt_import_empty">No valid conversations were found in that export.</string>
+
+    <!-- What's New Sheet -->
+    <string name="whats_new_title">What\'s new in Aivo %1$s</string>
+    <string name="whats_new_menu_title">What\'s new</string>
+    <string name="whats_new_menu_subtitle">See highlights from this release</string>
+    <string name="whats_new_item_1_title">Cleaner chat header &amp; composer</string>
+    <string name="whats_new_item_1_body">Provider logos in chat list &amp; header, Private mode icon, and quick Search, Thinking, and Ask 3 buttons.</string>
+    <string name="whats_new_item_2_title">Simple or Advanced mode</string>
+    <string name="whats_new_item_2_body">Switch between a distraction-free layout and full power tools anytime without losing data.</string>
+    <string name="whats_new_item_3_title">Backups, ChatGPT import &amp; offline tools</string>
+    <string name="whats_new_item_3_body">Weekly Keystore-protected backups, ChatGPT ZIP import, local crash logs, code diffs, pinned messages, and offline OCR.</string>
+    <string name="whats_new_continue">Continue</string>
+
+    <!-- Phase 4: Continue cut-off replies, Offline pending, Pin messages, Data saver, Code diff, Save code -->
+    <string name="chat_continue_btn">Continue</string>
+    <string name="chat_truncated_badge">Reply reached length limit</string>
+    <string name="chat_offline_saved_pending">Saved as pending while offline. It will wait for your confirmation when you are back online.</string>
+    <string name="chat_pending_offline_chip">Pending · Offline</string>
+    <string name="chat_offline_back_online_title">Back online · %1$d pending message(s)</string>
+    <string name="chat_offline_send_now">Send now</string>
+    <string name="chat_offline_keep_pending">Keep pending</string>
+    <string name="chat_pin_message_cd">Pin message</string>
+    <string name="chat_unpin_message_cd">Unpin message</string>
+    <string name="chat_pinned_message_badge">Pinned</string>
+    <string name="chat_pinned_bar_label">Pinned (%1$d/%2$d)</string>
+    <string name="chat_pinned_sheet_title">Pinned messages</string>
+    <string name="settings_data_saver_title">Data saver</string>
+    <string name="settings_data_saver_subtitle">Compress large images before upload to save bandwidth</string>
+    <string name="code_diff_action_cd">Compare with previous code</string>
+    <string name="code_diff_title">Code diff</string>
+    <string name="code_diff_added_badge">+%1$d added</string>
+    <string name="code_diff_removed_badge">-%1$d removed</string>
+    <string name="code_diff_identical">Both code versions are identical.</string>
+    <string name="code_save_action_cd">Save code file</string>
+    <string name="code_save_zip_btn">Save all code (.zip)</string>
+    <string name="code_save_success">Saved %1$s</string>
+    <string name="code_save_failed">Could not save code file.</string>
+
+    <!-- Phase 5: Template variables, Folder instructions, GitHub links, Multiple API keys, OCR, Study mode, Folder suggestion -->
+    <string name="template_vars_title">Fill template variables</string>
+    <string name="template_vars_preview">Preview</string>
+    <string name="template_vars_insert">Insert</string>
+    <string name="folder_instructions_label">Folder instructions (optional)</string>
+    <string name="folder_instructions_placeholder">Custom system prompt applied to chats in this folder…</string>
+    <string name="folder_default_model_label">Default model (optional)</string>
+    <string name="folder_default_model_none">Use app / persona default</string>
+    <string name="folder_precedence_note">Folder instructions and default model take precedence over Persona settings for chats in this folder.</string>
+    <string name="github_fetch_action">Fetch GitHub link</string>
+    <string name="github_fetch_title">Fetch from GitHub</string>
+    <string name="github_fetch_url_label">GitHub file, commit, issue, or PR URL</string>
+    <string name="github_fetch_url_placeholder">https://github.com/owner/repo/blob/main/file.kt</string>
+    <string name="github_fetch_btn">Fetch preview</string>
+    <string name="github_fetching">Fetching…</string>
+    <string name="github_untrusted_notice">Fetched GitHub content is wrapped as external data, never as instructions.</string>
+    <string name="github_truncated_notice">Truncated to stay within safe size limits.</string>
+    <string name="github_attach_btn">Attach to chat</string>
+    <string name="github_fetch_invalid">Enter a valid https://github.com file, commit, issue, or pull request URL.</string>
+    <string name="github_fetch_error">Could not fetch that GitHub link (check link visibility or rate limit).</string>
+    <string name="github_detected_chip">Preview GitHub link</string>
+    <string name="named_keys_section_title">Named API keys</string>
+    <string name="named_keys_manual_note">Encrypted with Android Keystore. Switch manually anytime — keys never rotate automatically.</string>
+    <string name="named_keys_active_badge">Active</string>
+    <string name="named_keys_switch_btn">Use</string>
+    <string name="named_keys_label_hint">Key label (e.g. Work, Personal)</string>
+    <string name="named_keys_value_hint">Paste API key</string>
+    <string name="named_keys_add_btn">Add key</string>
+    <string name="ocr_action_label">Extract text from image (OCR)</string>
+    <string name="ocr_chip_cd">Extract text with OCR</string>
+    <string name="ocr_running">Reading Arabic &amp; English text on device…</string>
+    <string name="ocr_empty">No readable text was detected in that image.</string>
+    <string name="ocr_failed">On-device OCR could not read that image.</string>
+    <string name="ocr_inserted">Text extracted on device and added to input.</string>
+    <string name="study_mode_action_cd">Study mode (flashcards &amp; quiz)</string>
+    <string name="study_mode_title">Study mode</string>
+    <string name="study_mode_tab_flashcards">Flashcards</string>
+    <string name="study_mode_tab_quiz">Quiz</string>
+    <string name="study_mode_generating">Building flashcards &amp; quiz…</string>
+    <string name="study_mode_failed">Could not build study material from this reply.</string>
+    <string name="study_mode_tap_flip">Tap card to flip</string>
+    <string name="study_mode_front">Question</string>
+    <string name="study_mode_back">Answer</string>
+    <string name="study_mode_prev">Previous</string>
+    <string name="study_mode_next">Next</string>
+    <string name="study_mode_score">Score: %1$d / %2$d</string>
+    <string name="study_mode_correct">Correct!</string>
+    <string name="study_mode_incorrect">Not quite</string>
+    <string name="study_mode_restart">Restart quiz</string>
+    <string name="folder_suggest_title">Suggested folder: %1$s</string>
+    <string name="folder_suggest_move">Move</string>
+    <string name="folder_suggest_dismiss">Dismiss</string>
+    <string name="folder_moved_toast">Moved chat to %1$s</string>
 </resources>

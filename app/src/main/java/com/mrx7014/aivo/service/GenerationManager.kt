@@ -366,6 +366,104 @@ class GenerationManager @Inject constructor(
         activeJobs[conversationId] = job
     }
 
+    /**
+     * Continues a cut-off assistant reply in-place on the application scope so navigating away
+     * or backgrounding does not cancel the continuation.
+     */
+    fun startContinuation(
+        conversationId: String,
+        targetMessage: ChatMessage,
+        providerId: String?,
+        modelId: String?,
+        persona: Persona?,
+        isGhost: Boolean = false,
+        inMemoryHistory: List<ChatMessage>? = null
+    ) {
+        if (activeJobs[conversationId]?.isActive == true) return
+        skipPersistOnCancel.remove(conversationId)
+
+        val job = appScope.launch {
+            val latestSettings = preferences.settingsFlow.first()
+            val isUncensored = latestSettings.uncensoredMode
+            val persistToDb = !isGhost
+
+            updateState(
+                conversationId,
+                ActiveGenerationState(
+                    conversationId = conversationId,
+                    streamingMessage = targetMessage.copy(isStreaming = true, isTruncated = false),
+                    queueStatusText = null,
+                    isGhost = isGhost,
+                    isUncensored = isUncensored
+                )
+            )
+            startForegroundServiceSafely()
+
+            var latestPartial: ChatMessage? = null
+            val lastPersistMs = AtomicLong(0L)
+            try {
+                val updated = chatRepository.continueReply(
+                    conversationId = conversationId,
+                    targetMessage = targetMessage,
+                    providerId = providerId,
+                    modelId = modelId,
+                    persona = persona,
+                    persistToDb = persistToDb,
+                    inMemoryHistory = inMemoryHistory,
+                    onPartialUpdate = { partial ->
+                        latestPartial = partial
+                        _activeStates.update { map ->
+                            map + (
+                                conversationId to ActiveGenerationState(
+                                    conversationId = conversationId,
+                                    streamingMessage = partial,
+                                    queueStatusText = null,
+                                    isGhost = isGhost,
+                                    isUncensored = isUncensored
+                                )
+                            )
+                        }
+                        if (persistToDb) {
+                            val now = System.currentTimeMillis()
+                            if (now - lastPersistMs.get() >= PERSIST_INTERVAL_MS) {
+                                lastPersistMs.set(now)
+                                runCatching {
+                                    chatRepository.saveMessage(partial.copy(isStreaming = false, isInterrupted = true))
+                                }
+                            }
+                        }
+                    }
+                )
+                if (isGhost) {
+                    _ghostMessages.update { list ->
+                        list.map { if (it.id == targetMessage.id) updated else it }
+                    }
+                }
+            } catch (ce: CancellationException) {
+                val partial = latestPartial
+                if (partial != null) {
+                    val saved = partial.copy(isStreaming = false, isInterrupted = true)
+                    if (isGhost) {
+                        _ghostMessages.update { list ->
+                            list.map { if (it.id == targetMessage.id) saved else it }
+                        }
+                    } else {
+                        withContext(NonCancellable) {
+                            runCatching { chatRepository.saveMessage(saved) }
+                        }
+                    }
+                }
+                throw ce
+            } finally {
+                removeState(conversationId)
+                activeJobs.remove(conversationId)
+                stopForegroundServiceIfIdle()
+            }
+        }
+
+        activeJobs[conversationId] = job
+    }
+
     fun stopGeneration(conversationId: String, persistPartial: Boolean = true) {
         if (!persistPartial) {
             skipPersistOnCancel.add(conversationId)

@@ -12,6 +12,7 @@ data class ProviderEntity(
     val preset: String,
     val baseUrl: String,
     val encryptedApiKey: String,
+    val namedApiKeysJson: String = "[]",
     val defaultModel: String,
     val fallbackEnabled: Boolean,
     val priority: Int,
@@ -28,6 +29,9 @@ data class FolderEntity(
     val name: String,
     val colorHex: Long = 0xFF00A896L,
     val isUncensored: Boolean = false,
+    val systemPrompt: String = "",
+    val defaultProviderId: String? = null,
+    val defaultModelId: String? = null,
     val createdAt: Long
 )
 
@@ -84,6 +88,9 @@ data class MessageEntity(
     val isGeminiGrounded: Boolean = false,
     val groundingExpiresAt: Long? = null,
     val isInterrupted: Boolean = false,
+    val isTruncated: Boolean = false,
+    val isPendingOffline: Boolean = false,
+    val isPinned: Boolean = false,
     val isError: Boolean,
     val createdAt: Long
 )

@@ -81,7 +81,8 @@ object AppModule {
                 AivoDatabase.MIGRATION_7_8,
                 AivoDatabase.MIGRATION_8_9,
                 AivoDatabase.MIGRATION_9_10,
-                AivoDatabase.MIGRATION_10_11
+                AivoDatabase.MIGRATION_10_11,
+                AivoDatabase.MIGRATION_11_12
             )
             .build()
 

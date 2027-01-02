@@ -76,6 +76,7 @@ fun ChatScreen(
     onGhostModeChanged: (isGhost: Boolean, restoredConversationId: String?) -> Unit = { _, _ -> },
     initialSharedText: String? = null,
     initialSharedUri: Uri? = null,
+    initialSharedUris: List<Uri> = emptyList(),
     initialSharedMime: String? = null,
     onSharedContentConsumed: () -> Unit = {},
     viewModel: ChatViewModel = hiltViewModel()
@@ -120,6 +121,10 @@ fun ChatScreen(
     var showPersonasSheet by remember { mutableStateOf(false) }
     var showAskThreeSheet by remember { mutableStateOf(false) }
     var showExportSheet by remember { mutableStateOf(false) }
+    var showPinnedMessagesSheet by remember { mutableStateOf(false) }
+    var codeDiffState by remember { mutableStateOf<Triple<String, String, String>?>(null) }
+    var pendingCodeSave by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var pendingZipSave by remember { mutableStateOf<Pair<String, ByteArray>?>(null) }
     var sourcesSheetList by remember { mutableStateOf<List<SearchSource>?>(null) }
     var askAboutMessage by remember { mutableStateOf<ChatMessage?>(null) }
     var searchActive by remember(state.activeDraftKey) { mutableStateOf(false) }
@@ -135,6 +140,20 @@ fun ChatScreen(
     var selectedSetupPreset by remember { mutableStateOf(ProviderPreset.OPENROUTER) }
     var quickSetupDialogPreset by remember { mutableStateOf<ProviderPreset?>(null) }
     var showSpaceKeyDialog by remember { mutableStateOf(false) }
+    var pendingVariableTemplate by remember { mutableStateOf<com.mrx7014.aivo.core.preferences.PromptTemplate?>(null) }
+    var showGitHubSheet by remember { mutableStateOf(false) }
+    var githubInitialUrl by remember { mutableStateOf("") }
+
+    LaunchedEffect(
+        state.conversation?.id,
+        state.conversation?.folderId,
+        state.conversation?.title,
+        state.messages.size
+    ) {
+        if (!state.isGhostMode && !state.uncensoredMode && state.conversation?.folderId == null && state.messages.isNotEmpty()) {
+            viewModel.evaluateFolderSuggestion()
+        }
+    }
 
     val searchHits = remember(state.messages, searchQuery, searchActive) {
         if (!searchActive || searchQuery.isBlank()) emptyList()
@@ -151,14 +170,15 @@ fun ChatScreen(
         }
     }
 
-    LaunchedEffect(initialSharedText, initialSharedUri) {
-        if (!initialSharedText.isNullOrBlank() || initialSharedUri != null) {
+    LaunchedEffect(initialSharedText, initialSharedUri, initialSharedUris) {
+        val effectiveUris = initialSharedUris.ifEmpty { listOfNotNull(initialSharedUri) }
+        if (!initialSharedText.isNullOrBlank() || effectiveUris.isNotEmpty()) {
             if (!initialSharedText.isNullOrBlank()) {
                 val merged = if (inputText.isBlank()) initialSharedText else "$inputText\n$initialSharedText"
                 updateInputDraft(merged)
             }
-            if (initialSharedUri != null) {
-                viewModel.attachSharedUri(initialSharedUri, initialSharedMime)
+            if (effectiveUris.isNotEmpty()) {
+                viewModel.attachSharedUris(effectiveUris, initialSharedMime)
             }
             onSharedContentConsumed()
         }
@@ -184,10 +204,67 @@ fun ChatScreen(
         if (uris.isNotEmpty()) viewModel.attachImages(uris)
     }
 
+    val ocrImagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.runOnDeviceOcr(uri) { extracted ->
+                val merged = if (inputText.isBlank()) extracted else "$inputText\n$extracted"
+                updateInputDraft(merged)
+            }
+        }
+    }
+
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) viewModel.attachFiles(uris)
+    }
+
+    val codeSaveSuccessTemplate = stringResource(R.string.code_save_success)
+    val codeSaveFailedMsg = stringResource(R.string.code_save_failed)
+    val offlinePendingMsg = stringResource(R.string.chat_offline_saved_pending)
+    val ocrInsertedMsg = stringResource(R.string.ocr_inserted)
+    val ocrEmptyMsg = stringResource(R.string.ocr_empty)
+    val ocrFailedMsg = stringResource(R.string.ocr_failed)
+    val folderMovedTemplate = stringResource(R.string.folder_moved_toast)
+
+    val singleCodeSaveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { uri ->
+        val pending = pendingCodeSave
+        pendingCodeSave = null
+        if (uri != null && pending != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use {
+                    it.write(pending.second.toByteArray(Charsets.UTF_8))
+                }
+                true
+            }.getOrDefault(false)
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(
+                    if (ok) String.format(codeSaveSuccessTemplate, pending.first) else codeSaveFailedMsg
+                )
+            }
+        }
+    }
+
+    val zipCodeSaveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/zip")
+    ) { uri ->
+        val pending = pendingZipSave
+        pendingZipSave = null
+        if (uri != null && pending != null) {
+            val ok = runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(pending.second) }
+                true
+            }.getOrDefault(false)
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(
+                    if (ok) String.format(codeSaveSuccessTemplate, pending.first) else codeSaveFailedMsg
+                )
+            }
+        }
     }
 
     val audioPermissionLauncher = rememberLauncherForActivityResult(
@@ -280,6 +357,14 @@ fun ChatScreen(
             )
             ChatNotice.ATTACHMENT_TOO_LARGE -> fileTooLargeMsg
             ChatNotice.ATTACHMENT_READ_ERROR -> readErrorMsg
+            ChatNotice.OFFLINE_SAVED_PENDING -> offlinePendingMsg
+            ChatNotice.OCR_INSERTED -> ocrInsertedMsg
+            ChatNotice.OCR_EMPTY -> ocrEmptyMsg
+            ChatNotice.OCR_FAILED -> ocrFailedMsg
+            ChatNotice.FOLDER_MOVED -> String.format(
+                folderMovedTemplate,
+                state.customNoticeText.orEmpty()
+            )
             ChatNotice.MEMORY_SAVED -> memorySavedMsg
             ChatNotice.BOOKMARK_SAVED -> bookmarkSavedMsg
             ChatNotice.BOOKMARK_REMOVED -> bookmarkRemovedMsg
@@ -486,6 +571,12 @@ fun ChatScreen(
                     activeSpace = activeSpace,
                     showBackButton = showBackButton,
                     canOpenModelPicker = canOpenModelPicker,
+                    isSimpleMode = state.isSimpleMode,
+                    showOneTimeHint = com.mrx7014.aivo.ui.components.ScreenHintId.CHAT_BASICS !in state.dismissedHintIds &&
+                        !isUncensored && state.providers.isNotEmpty(),
+                    onDismissOneTimeHint = {
+                        viewModel.dismissHint(com.mrx7014.aivo.ui.components.ScreenHintId.CHAT_BASICS)
+                    },
                     darkCursorVisible = darkCursorVisible,
                     searchActive = searchActive,
                     searchQuery = searchQuery,
@@ -517,11 +608,23 @@ fun ChatScreen(
                     onOpenContextMeter = { showContextMeterSheet = true },
                     onOpenSavedLibrary = onOpenSavedLibrary,
                     onOpenPersonas = { showPersonasSheet = true },
-                    onOpenAskThree = {
-                        showAskThreeSheet = true
-                        viewModel.refreshProviderCatalogsForPicker()
-                    },
                     onOpenExportChat = { showExportSheet = true },
+                    onJumpToPinnedMessage = { targetId ->
+                        val idx = state.messages.indexOfFirst { it.id == targetId }
+                        if (idx >= 0) {
+                            autoFollow = false
+                            coroutineScope.launch { listState.animateScrollToItem(idx) }
+                        }
+                    },
+                    onOpenPinnedMessagesSheet = { showPinnedMessagesSheet = true },
+                    onSendPendingOffline = {
+                        autoFollow = true
+                        requestNotificationsIfNeeded()
+                        viewModel.sendPendingOfflineMessages()
+                    },
+                    onDismissOfflinePending = viewModel::dismissOfflinePendingBanner,
+                    onApproveSuggestedFolder = viewModel::approveSuggestedFolder,
+                    onDismissSuggestedFolder = viewModel::dismissSuggestedFolder,
                     onBack = onBack,
                     onOpenModelPicker = {
                         regenerateModelTargetMessage = null
@@ -564,11 +667,18 @@ fun ChatScreen(
                     activeSpace = activeSpace,
                     canSend = canSend,
                     hasPendingImage = hasPendingImage,
+                    isSimpleMode = state.isSimpleMode,
                     slashQuery = slashQuery,
                     matchingTemplates = matchingTemplates,
                     attachMenuExpanded = attachMenuExpanded,
                     onAttachMenuExpandedChange = { attachMenuExpanded = it },
-                    onSelectTemplate = { tpl -> updateInputDraft(tpl.promptText) },
+                    onSelectTemplate = { tpl ->
+                        if (com.mrx7014.aivo.core.templates.TemplateVariableParser.hasVariables(tpl.promptText)) {
+                            pendingVariableTemplate = tpl
+                        } else {
+                            updateInputDraft(tpl.promptText)
+                        }
+                    },
                     onDeleteTemplate = { tpl -> viewModel.deletePromptTemplate(tpl.id) },
                     onAddCustomTemplate = { showAddTemplateDialog = true },
                     onStopSpeaking = voiceController::stopSpeaking,
@@ -623,6 +733,25 @@ fun ChatScreen(
                         )
                     },
                     onPickFiles = { filePickerLauncher.launch(arrayOf("*/*")) },
+                    onPickOcrImage = {
+                        ocrImagePickerLauncher.launch(
+                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        )
+                    },
+                    onOpenGitHubFetch = { url ->
+                        githubInitialUrl = url
+                        viewModel.clearGitHubPreview()
+                        showGitHubSheet = true
+                    },
+                    onOcrAttachment = { att ->
+                        if (att.type == AttachmentType.IMAGE && att.localPathOrUri.isNotBlank()) {
+                            val fileUri = Uri.fromFile(java.io.File(att.localPathOrUri))
+                            viewModel.runOnDeviceOcr(fileUri) { extracted ->
+                                val merged = if (inputText.isBlank()) extracted else "$inputText\n$extracted"
+                                updateInputDraft(merged)
+                            }
+                        }
+                    },
                     onMicClick = {
                         if (voiceState.isListening) {
                             voiceController.finishListening()
@@ -693,6 +822,40 @@ fun ChatScreen(
                     autoFollow = true
                     requestNotificationsIfNeeded()
                     viewModel.retryInterruptedMessage(msg)
+                },
+                onContinueTruncatedMessage = { msg ->
+                    autoFollow = true
+                    requestNotificationsIfNeeded()
+                    viewModel.continueTruncatedMessage(msg)
+                },
+                onToggleMessagePinned = viewModel::toggleMessagePinned,
+                onOpenStudyMode = viewModel::generateStudyMode,
+                onSaveCodeBlock = { lang, code ->
+                    val suggested = com.mrx7014.aivo.core.export.CodeFileSaver.suggestFileName(lang, code)
+                    pendingCodeSave = suggested to code
+                    singleCodeSaveLauncher.launch(suggested)
+                },
+                onDiffCodeBlock = { targetMsg, lang, newCode ->
+                    val priorBlocks = state.messages
+                        .takeWhile { it.id != targetMsg.id }
+                        .flatMap { prev ->
+                            com.mrx7014.aivo.core.export.CodeFileSaver.extractCodeFiles(prev.content)
+                        }
+                    val previousMatch = priorBlocks.lastOrNull {
+                        lang.isNotBlank() && it.language.equals(lang, ignoreCase = true)
+                    } ?: priorBlocks.lastOrNull()
+                    if (previousMatch != null) {
+                        codeDiffState = Triple(lang.ifBlank { previousMatch.language }, previousMatch.content, newCode)
+                    }
+                },
+                onSaveAllCodeZip = { targetMsg ->
+                    val files = com.mrx7014.aivo.core.export.CodeFileSaver.extractCodeFiles(targetMsg.content)
+                    if (files.isNotEmpty()) {
+                        val zipBytes = com.mrx7014.aivo.core.export.CodeFileSaver.buildZipBytes(files)
+                        val zipName = "aivo_code_${System.currentTimeMillis()}.zip"
+                        pendingZipSave = zipName to zipBytes
+                        zipCodeSaveLauncher.launch(zipName)
+                    }
                 },
                 onTryAnotherModel = {
                     if (canOpenModelPicker) {
@@ -983,4 +1146,64 @@ fun ChatScreen(
             }
         )
     }
+
+    if (showPinnedMessagesSheet && state.pinnedMessages.isNotEmpty()) {
+        PinnedMessagesBottomSheet(
+            pinnedMessages = state.pinnedMessages,
+            isUncensored = isUncensored,
+            onJumpToMessage = { targetId ->
+                val idx = state.messages.indexOfFirst { it.id == targetId }
+                if (idx >= 0) {
+                    autoFollow = false
+                    coroutineScope.launch { listState.animateScrollToItem(idx) }
+                }
+            },
+            onUnpinMessage = viewModel::toggleMessagePinned,
+            onDismiss = { showPinnedMessagesSheet = false }
+        )
+    }
+
+    codeDiffState?.let { (lang, oldCode, newCode) ->
+        com.mrx7014.aivo.ui.components.CodeDiffSheet(
+            language = lang,
+            oldCode = oldCode,
+            newCode = newCode,
+            onDismiss = { codeDiffState = null }
+        )
+    }
+
+    pendingVariableTemplate?.let { tpl ->
+        TemplateVariablesDialog(
+            template = tpl,
+            onInsert = { rendered ->
+                pendingVariableTemplate = null
+                updateInputDraft(rendered)
+            },
+            onDismiss = { pendingVariableTemplate = null }
+        )
+    }
+
+    if (showGitHubSheet) {
+        GitHubLinkPreviewSheet(
+            initialUrl = githubInitialUrl,
+            isLoading = state.githubFetchLoading,
+            preview = state.githubPreview,
+            errorKey = state.githubErrorKey,
+            onFetch = viewModel::fetchGitHubPreview,
+            onAttach = { preview ->
+                viewModel.attachGitHubPreview(preview)
+                showGitHubSheet = false
+            },
+            onDismiss = {
+                viewModel.clearGitHubPreview()
+                showGitHubSheet = false
+            }
+        )
+    }
+
+    StudyModeSheet(
+        state = state.studyModeState,
+        onRetry = viewModel::retryStudyMode,
+        onDismiss = viewModel::dismissStudyMode
+    )
 }

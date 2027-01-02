@@ -8,6 +8,7 @@ import com.mrx7014.aivo.data.repository.ProviderRepository
 import com.mrx7014.aivo.data.repository.SpaceRepository
 import com.mrx7014.aivo.domain.model.ChatFolder
 import com.mrx7014.aivo.domain.model.Conversation
+import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.domain.model.SpaceConfig
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -30,7 +31,9 @@ data class ChatsUiState(
     val selectedFolderId: String? = null,
     val pinned: List<Conversation> = emptyList(),
     val recent: List<Conversation> = emptyList(),
+    val providers: List<com.mrx7014.aivo.domain.model.ProviderConfig> = emptyList(),
     val providerNamesById: Map<String, String> = emptyMap(),
+    val providerPresetsById: Map<String, ProviderPreset> = emptyMap(),
     val spacesById: Map<String, SpaceConfig> = emptyMap(),
     val exportedShareText: Pair<String, String>? = null
 )
@@ -63,8 +66,7 @@ class ChatsViewModel @Inject constructor(
         chatRepository.observeConversations(query = q, isUncensored = uncensored)
     }
 
-    private val providerNamesFlow = providerRepository.observeProviders()
-        .map { providers -> providers.associate { it.id to it.name } }
+    private val providersListFlow = providerRepository.observeProviders()
 
     private val spacesByIdFlow = spaceRepository.observeSpaces()
         .map { spaces -> spaces.associateBy { it.id } }
@@ -80,10 +82,10 @@ class ChatsViewModel @Inject constructor(
     val uiState: StateFlow<ChatsUiState> = combine(
         filterBundleFlow,
         conversationsFlow,
-        providerNamesFlow,
+        providersListFlow,
         spacesByIdFlow,
         pendingExport
-    ) { (query, folders, activeFolder), all, providerNames, spacesById, export ->
+    ) { (query, folders, activeFolder), all, providers, spacesById, export ->
         val validFolder = activeFolder?.takeIf { id -> folders.any { it.id == id } }
         val filtered = if (validFolder == null) all else all.filter { it.folderId == validFolder }
         ChatsUiState(
@@ -93,7 +95,9 @@ class ChatsViewModel @Inject constructor(
             selectedFolderId = validFolder,
             pinned = filtered.filter { it.isPinned },
             recent = filtered.filter { !it.isPinned },
-            providerNamesById = providerNames,
+            providers = providers,
+            providerNamesById = providers.associate { it.id to it.name },
+            providerPresetsById = providers.associate { it.id to it.preset },
             spacesById = spacesById,
             exportedShareText = export
         )
@@ -111,11 +115,24 @@ class ChatsViewModel @Inject constructor(
         selectedFolderId.value = folderId
     }
 
-    fun createFolder(name: String, colorHex: Long) {
+    fun createFolder(
+        name: String,
+        colorHex: Long,
+        systemPrompt: String = "",
+        defaultProviderId: String? = null,
+        defaultModelId: String? = null
+    ) {
         if (name.isBlank()) return
         viewModelScope.launch {
             val isUncensored = preferences.settingsFlow.first().uncensoredMode
-            chatRepository.createFolder(name = name, colorHex = colorHex, isUncensored = isUncensored)
+            chatRepository.createFolder(
+                name = name,
+                colorHex = colorHex,
+                isUncensored = isUncensored,
+                systemPrompt = systemPrompt,
+                defaultProviderId = defaultProviderId,
+                defaultModelId = defaultModelId
+            )
         }
     }
 
@@ -123,6 +140,27 @@ class ChatsViewModel @Inject constructor(
         if (name.isBlank()) return
         viewModelScope.launch {
             chatRepository.renameFolder(folderId, name, colorHex)
+        }
+    }
+
+    fun updateFolder(
+        folderId: String,
+        name: String,
+        colorHex: Long,
+        systemPrompt: String,
+        defaultProviderId: String?,
+        defaultModelId: String?
+    ) {
+        if (name.isBlank()) return
+        viewModelScope.launch {
+            chatRepository.updateFolder(
+                folderId = folderId,
+                name = name,
+                colorHex = colorHex,
+                systemPrompt = systemPrompt,
+                defaultProviderId = defaultProviderId,
+                defaultModelId = defaultModelId
+            )
         }
     }
 
@@ -143,11 +181,17 @@ class ChatsViewModel @Inject constructor(
         viewModelScope.launch {
             val settings = preferences.settingsFlow.first()
             val providers = providerRepository.getAllProviders()
-            val active = providers.firstOrNull { it.id == settings.activeProviderId } ?: providers.firstOrNull()
+            val folder = selectedFolderId.value?.let { chatRepository.getFolder(it) }
+            // Folder default provider/model takes precedence over app & persona defaults
+            val folderProvider = folder?.defaultProviderId?.let { pid -> providers.firstOrNull { it.id == pid } }
+            val active = folderProvider
+                ?: providers.firstOrNull { it.id == settings.activeProviderId }
+                ?: providers.firstOrNull()
             val selectedModelId = if (settings.uncensoredMode) {
                 settings.activeUncensoredModel.name
             } else {
-                active?.defaultModel?.takeIf { it.isNotBlank() }
+                folder?.defaultModelId?.takeIf { it.isNotBlank() }
+                    ?: active?.defaultModel?.takeIf { it.isNotBlank() }
                     ?: active?.preset?.suggestedDefaultModel?.takeIf { it.isNotBlank() }
             }
             val selectedProviderName = if (settings.uncensoredMode) {

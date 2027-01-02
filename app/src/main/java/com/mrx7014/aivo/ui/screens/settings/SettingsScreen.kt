@@ -35,12 +35,16 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.BarChart
 import androidx.compose.material.icons.rounded.Bookmarks
+import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Face
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.HealthAndSafety
 import androidx.compose.material.icons.rounded.Hub
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mic
@@ -48,7 +52,9 @@ import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.AlertDialog
@@ -68,6 +74,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
@@ -145,11 +154,13 @@ fun SettingsScreen(
     onOpenUncensored: (() -> Unit)? = null,
     onPasswordChanged: (() -> Unit)? = null,
     onOpenSpacePreview: ((String) -> Unit)? = null,
+    onReplayGuidedTour: (() -> Unit)? = null,
     extraBottomPadding: Dp = 0.dp,
     viewModel: SettingsViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val isUncensored = LocalUncensoredMode.current
+    val reduceMotion = com.mrx7014.aivo.ui.components.LocalReduceMotion.current
     val context = LocalContext.current
     val resources = LocalResources.current
 
@@ -173,10 +184,55 @@ fun SettingsScreen(
     var showUncensoredPasswordDialog by remember { mutableStateOf(false) }
     var showPersonasSheet by remember { mutableStateOf(false) }
 
-    // Encrypted Backup (.aivo-backup) state & SAF launchers
+    // Encrypted Backup (.aivo-backup), Auto Weekly Backup, ChatGPT Import & Crash Log state
     var showBackupExportDialog by remember { mutableStateOf(false) }
+    var showAutoBackupPassphraseDialog by remember { mutableStateOf(false) }
+    var isRunningAutoBackup by remember { mutableStateOf(false) }
+    var showCrashLogSheet by remember { mutableStateOf(false) }
+    var pendingChatGptPreview by remember { mutableStateOf<com.mrx7014.aivo.core.backup.ChatGptImportPreview?>(null) }
     var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
     var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
+
+    val autoBackupFolderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocumentTree()
+    ) { treeUri: Uri? ->
+        if (treeUri != null) {
+            runCatching {
+                val flags = android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION or
+                    android.content.Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                context.contentResolver.takePersistableUriPermission(treeUri, flags)
+            }
+            viewModel.setAutoBackupFolderUri(treeUri.toString())
+        }
+    }
+
+    val chatGptImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            if (bytes != null && bytes.isNotEmpty()) {
+                viewModel.previewChatGptExport(bytes) { res ->
+                    res.fold(
+                        onSuccess = { preview ->
+                            if (preview.conversations.isEmpty()) {
+                                Toast.makeText(context, resources.getString(R.string.chatgpt_import_empty), Toast.LENGTH_LONG).show()
+                            } else {
+                                pendingChatGptPreview = preview
+                            }
+                        },
+                        onFailure = {
+                            Toast.makeText(context, resources.getString(R.string.chatgpt_import_failed), Toast.LENGTH_LONG).show()
+                        }
+                    )
+                }
+            } else {
+                Toast.makeText(context, resources.getString(R.string.chatgpt_import_failed), Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
 
     val exportBackupLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream")
@@ -274,106 +330,160 @@ fun SettingsScreen(
             bottom = 24.dp + extraBottomPadding
         )
 
-        when (currentSubScreen) {
-            null -> SettingsHomeList(
-                state = state,
-                isUncensored = isUncensored,
-                innerPadding = innerPadding,
-                contentPadding = listContentPadding,
-                onOpenSubScreen = { currentSubScreen = it },
-                onOpenPersonas = { showPersonasSheet = true },
-                onOpenSavedLibrary = onOpenSavedLibrary,
-                onOpenAbout = onOpenAbout,
-                onOpenUncensored = onOpenUncensored
-            )
+        androidx.compose.animation.AnimatedContent(
+            targetState = currentSubScreen,
+            transitionSpec = { com.mrx7014.aivo.ui.components.AivoMotion.screenTransition(reduceMotion) },
+            label = "settings_subscreen_transition"
+        ) { targetSubScreen ->
+            when (targetSubScreen) {
+                null -> SettingsHomeList(
+                    state = state,
+                    isUncensored = isUncensored,
+                    innerPadding = innerPadding,
+                    contentPadding = listContentPadding,
+                    onUiModeChange = viewModel::setUiComplexityMode,
+                    onOpenSubScreen = { currentSubScreen = it },
+                    onOpenPersonas = { showPersonasSheet = true },
+                    onOpenSavedLibrary = onOpenSavedLibrary,
+                    onReplayGuidedTour = {
+                        viewModel.replayGuidedTour()
+                        onReplayGuidedTour?.invoke()
+                    },
+                    onOpenAbout = onOpenAbout,
+                    onOpenUncensored = onOpenUncensored
+                )
 
-            SettingsSubScreen.PROVIDERS -> ProvidersSubScreen(
-                state = state,
-                innerPadding = innerPadding,
-                contentPadding = listContentPadding,
-                onAddProvider = {
-                    editingProvider = null
-                    prefillLanServer = null
-                    presetForNewProvider = ProviderPreset.OPENROUTER
-                    showProviderDialog = true
-                },
-                onScanLan = viewModel::scanLocalNetwork,
-                onAddLanServer = { srv ->
-                    editingProvider = null
-                    prefillLanServer = srv
-                    presetForNewProvider = ProviderPreset.CUSTOM
-                    showProviderDialog = true
-                },
-                onEditProvider = { provider ->
-                    editingProvider = provider
-                    prefillLanServer = null
-                    presetForNewProvider = provider.preset
-                    showProviderDialog = true
-                },
-                onSetActive = viewModel::setActiveProvider,
-                onTestProvider = viewModel::checkProviderHealth,
-                onDeleteProvider = viewModel::deleteProvider
-            )
+                SettingsSubScreen.PROVIDERS -> ProvidersSubScreen(
+                    state = state,
+                    innerPadding = innerPadding,
+                    contentPadding = listContentPadding,
+                    onAddProvider = {
+                        editingProvider = null
+                        prefillLanServer = null
+                        presetForNewProvider = ProviderPreset.OPENROUTER
+                        showProviderDialog = true
+                    },
+                    onScanLan = viewModel::scanLocalNetwork,
+                    onAddLanServer = { srv ->
+                        editingProvider = null
+                        prefillLanServer = srv
+                        presetForNewProvider = ProviderPreset.CUSTOM
+                        showProviderDialog = true
+                    },
+                    onEditProvider = { provider ->
+                        editingProvider = provider
+                        prefillLanServer = null
+                        presetForNewProvider = provider.preset
+                        showProviderDialog = true
+                    },
+                    onSetActive = viewModel::setActiveProvider,
+                    onTestProvider = viewModel::checkProviderHealth,
+                    onDeleteProvider = viewModel::deleteProvider
+                )
 
-            SettingsSubScreen.USAGE -> UsageSubScreen(
-                summary = state.usageSummary,
-                selectedRange = state.usageRange,
-                providers = state.providers,
-                innerPadding = innerPadding,
-                contentPadding = listContentPadding,
-                onSelectRange = viewModel::selectUsageRange,
-                onSaveDailyLimit = viewModel::setProviderDailyLimits,
-                onResetUsage = {
-                    viewModel.resetUsageCounters()
-                    Toast.makeText(context, resources.getString(R.string.usage_reset_done), Toast.LENGTH_SHORT).show()
-                }
-            )
+                SettingsSubScreen.USAGE -> UsageSubScreen(
+                    summary = state.usageSummary,
+                    selectedRange = state.usageRange,
+                    providers = state.providers,
+                    innerPadding = innerPadding,
+                    contentPadding = listContentPadding,
+                    onSelectRange = viewModel::selectUsageRange,
+                    onSaveDailyLimit = viewModel::setProviderDailyLimits,
+                    onResetUsage = {
+                        viewModel.resetUsageCounters()
+                        Toast.makeText(context, resources.getString(R.string.usage_reset_done), Toast.LENGTH_SHORT).show()
+                    }
+                )
 
-            SettingsSubScreen.APPEARANCE -> AppearanceSubScreen(
-                state = state,
-                isUncensored = isUncensored,
-                innerPadding = innerPadding,
-                contentPadding = listContentPadding,
-                onThemeModeChange = viewModel::setThemeMode,
-                onDynamicColorChange = viewModel::setDynamicColor,
-                onPaletteChange = viewModel::setColorPalette,
-                onFloatingNavChange = viewModel::setFloatingNavBar,
-                onFollowUpSuggestionsChange = viewModel::setFollowUpSuggestionsEnabled,
-                onLanguageChange = viewModel::setAppLanguage,
-                onFontScaleChange = viewModel::setFontScale,
-                onApplyDpiScale = viewModel::setDpiScale,
-                onSelectAppIcon = { variant -> viewModel.setAppIcon(context, variant) }
-            )
+                SettingsSubScreen.APPEARANCE -> AppearanceSubScreen(
+                    state = state,
+                    isUncensored = isUncensored,
+                    innerPadding = innerPadding,
+                    contentPadding = listContentPadding,
+                    onThemeModeChange = viewModel::setThemeMode,
+                    onDynamicColorChange = viewModel::setDynamicColor,
+                    onPaletteChange = viewModel::setColorPalette,
+                    onFloatingNavChange = viewModel::setFloatingNavBar,
+                    onFollowUpSuggestionsChange = viewModel::setFollowUpSuggestionsEnabled,
+                    onLanguageChange = viewModel::setAppLanguage,
+                    onFontScaleChange = viewModel::setFontScale,
+                    onApplyDpiScale = viewModel::setDpiScale,
+                    onSelectAppIcon = { variant -> viewModel.setAppIcon(context, variant) }
+                )
 
-            SettingsSubScreen.VOICE -> VoiceSubScreen(
-                state = state,
-                isUncensored = isUncensored,
-                innerPadding = innerPadding,
-                contentPadding = listContentPadding,
-                onVoiceLanguageChange = viewModel::setVoiceLanguage,
-                onVoiceEngineChange = viewModel::setVoiceEngineComponent,
-                onAutoSpeakChange = viewModel::setAutoSpeakReplies
-            )
+                SettingsSubScreen.VOICE -> VoiceSubScreen(
+                    state = state,
+                    isUncensored = isUncensored,
+                    innerPadding = innerPadding,
+                    contentPadding = listContentPadding,
+                    onVoiceLanguageChange = viewModel::setVoiceLanguage,
+                    onVoiceEngineChange = viewModel::setVoiceEngineComponent,
+                    onAutoSpeakChange = viewModel::setAutoSpeakReplies
+                )
 
-            SettingsSubScreen.MEMORY_PRIVACY -> MemoryPrivacySubScreen(
-                isUncensored = isUncensored,
-                innerPadding = innerPadding,
-                contentPadding = listContentPadding,
-                onOpenMemories = onOpenMemories,
-                onExportBackup = { showBackupExportDialog = true },
-                onImportBackup = { importBackupLauncher.launch(arrayOf("*/*")) }
-            )
+                SettingsSubScreen.MEMORY_PRIVACY -> MemoryPrivacySubScreen(
+                    state = state,
+                    isUncensored = isUncensored,
+                    isRunningAutoBackup = isRunningAutoBackup,
+                    innerPadding = innerPadding,
+                    contentPadding = listContentPadding,
+                    onOpenMemories = onOpenMemories,
+                    onExportBackup = { showBackupExportDialog = true },
+                    onImportBackup = { importBackupLauncher.launch(arrayOf("*/*")) },
+                    onToggleAutoBackup = { enabled ->
+                        viewModel.setAutoBackupEnabled(context, enabled)
+                    },
+                    onChooseAutoBackupFolder = {
+                        autoBackupFolderLauncher.launch(null)
+                    },
+                    onOpenAutoBackupPassphrase = {
+                        showAutoBackupPassphraseDialog = true
+                    },
+                    onSelectAutoBackupRetention = viewModel::setAutoBackupRetentionCount,
+                    onRunAutoBackupNow = {
+                        if (!isRunningAutoBackup) {
+                            isRunningAutoBackup = true
+                            viewModel.runAutoBackupNow(context) { res ->
+                                isRunningAutoBackup = false
+                                res.fold(
+                                    onSuccess = {
+                                        Toast.makeText(
+                                            context,
+                                            resources.getString(R.string.auto_backup_run_success),
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    },
+                                    onFailure = {
+                                        Toast.makeText(
+                                            context,
+                                            resources.getString(R.string.auto_backup_run_failed),
+                                            Toast.LENGTH_LONG
+                                        ).show()
+                                    }
+                                )
+                            }
+                        }
+                    },
+                    onImportChatGpt = {
+                        chatGptImportLauncher.launch(arrayOf("*/*"))
+                    },
+                    onToggleDataSaver = viewModel::setDataSaverEnabled,
+                    onOpenCrashLogs = {
+                        showCrashLogSheet = true
+                    }
+                )
 
-            SettingsSubScreen.UNCENSORED_LOCK -> UncensoredLockSubScreen(
-                state = state,
-                isUncensored = isUncensored,
-                innerPadding = innerPadding,
-                contentPadding = listContentPadding,
-                onOpenPasswordDialog = { showUncensoredPasswordDialog = true },
-                onToggleBiometric = viewModel::setUncensoredBiometricEnabled,
-                onToggleAutoLock = viewModel::setUncensoredAutoLockOnBackground,
-                onOpenUncensored = onOpenUncensored
-            )
+                SettingsSubScreen.UNCENSORED_LOCK -> UncensoredLockSubScreen(
+                    state = state,
+                    isUncensored = isUncensored,
+                    innerPadding = innerPadding,
+                    contentPadding = listContentPadding,
+                    onOpenPasswordDialog = { showUncensoredPasswordDialog = true },
+                    onToggleBiometric = viewModel::setUncensoredBiometricEnabled,
+                    onToggleAutoLock = viewModel::setUncensoredAutoLockOnBackground,
+                    onOpenUncensored = onOpenUncensored
+                )
+            }
         }
     }
 
@@ -396,6 +506,58 @@ fun SettingsScreen(
                 }
             }
         )
+    }
+
+    if (showAutoBackupPassphraseDialog) {
+        BackupPassphraseDialog(
+            isExport = true,
+            onDismiss = { showAutoBackupPassphraseDialog = false },
+            onConfirm = { passphrase ->
+                showAutoBackupPassphraseDialog = false
+                viewModel.setAutoBackupPassphrase(passphrase)
+                Toast.makeText(
+                    context,
+                    resources.getString(R.string.auto_backup_passphrase_saved),
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
+        )
+    }
+
+    pendingChatGptPreview?.let { preview ->
+        ChatGptImportPreviewDialog(
+            preview = preview,
+            onConfirm = { skipDuplicates ->
+                pendingChatGptPreview = null
+                viewModel.confirmChatGptImport(preview, skipDuplicates) { res ->
+                    res.fold(
+                        onSuccess = { result ->
+                            Toast.makeText(
+                                context,
+                                resources.getString(
+                                    R.string.chatgpt_import_success,
+                                    result.importedConversations,
+                                    result.importedMessages
+                                ),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        },
+                        onFailure = {
+                            Toast.makeText(
+                                context,
+                                resources.getString(R.string.chatgpt_import_failed),
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    )
+                }
+            },
+            onDismiss = { pendingChatGptPreview = null }
+        )
+    }
+
+    if (showCrashLogSheet) {
+        CrashLogSheet(onDismiss = { showCrashLogSheet = false })
     }
 
     pendingImportBytes?.let { rawBytes ->
@@ -455,7 +617,10 @@ fun SettingsScreen(
     }
 
     if (showProviderDialog && !isUncensored) {
-        val initialProvider = editingProvider ?: prefillLanServer?.let { srv ->
+        val liveEditingProvider = editingProvider?.let { ed ->
+            state.providers.firstOrNull { it.id == ed.id } ?: ed
+        }
+        val initialProvider = liveEditingProvider ?: prefillLanServer?.let { srv ->
             ProviderConfig(
                 id = "",
                 name = srv.displayName,
@@ -469,6 +634,15 @@ fun SettingsScreen(
             initial = initialProvider,
             initialPreset = presetForNewProvider,
             defaultPriority = state.providers.size,
+            onAddNamedApiKey = liveEditingProvider?.id?.takeIf { it.isNotBlank() }?.let { pid ->
+                { label, rawKey -> viewModel.addNamedApiKey(pid, label, rawKey) }
+            },
+            onSwitchNamedApiKey = liveEditingProvider?.id?.takeIf { it.isNotBlank() }?.let { pid ->
+                { keyId -> viewModel.switchActiveApiKey(pid, keyId) }
+            },
+            onDeleteNamedApiKey = liveEditingProvider?.id?.takeIf { it.isNotBlank() }?.let { pid ->
+                { keyId -> viewModel.deleteNamedApiKey(pid, keyId) }
+            },
             onDismiss = {
                 showProviderDialog = false
                 prefillLanServer = null
@@ -532,12 +706,15 @@ private fun SettingsHomeList(
     isUncensored: Boolean,
     innerPadding: PaddingValues,
     contentPadding: PaddingValues,
+    onUiModeChange: (com.mrx7014.aivo.core.preferences.UiComplexityMode) -> Unit,
     onOpenSubScreen: (SettingsSubScreen) -> Unit,
     onOpenPersonas: () -> Unit,
     onOpenSavedLibrary: (() -> Unit)?,
+    onReplayGuidedTour: () -> Unit,
     onOpenAbout: (() -> Unit)?,
     onOpenUncensored: (() -> Unit)?
 ) {
+    val isSimpleMode = state.settings.uiComplexityMode == com.mrx7014.aivo.core.preferences.UiComplexityMode.SIMPLE
     val activeProvider = state.providers.firstOrNull { it.id == state.settings.activeProviderId }
         ?: state.providers.firstOrNull()
     val providersSubtitle = if (state.providers.isEmpty()) {
@@ -579,6 +756,62 @@ private fun SettingsHomeList(
             }
         }
 
+        // Simple / Advanced interface mode switcher (never deletes data when hiding advanced tools)
+        if (!isUncensored) {
+            item {
+                Card(
+                    shape = RoundedCornerShape(20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.settings_mode_title),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        SingleChoiceSegmentedButtonRow(
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            val modes = listOf(
+                                com.mrx7014.aivo.core.preferences.UiComplexityMode.SIMPLE to R.string.settings_mode_simple,
+                                com.mrx7014.aivo.core.preferences.UiComplexityMode.ADVANCED to R.string.settings_mode_advanced
+                            )
+                            modes.forEachIndexed { idx, (mode, labelRes) ->
+                                SegmentedButton(
+                                    selected = state.settings.uiComplexityMode == mode,
+                                    onClick = { onUiModeChange(mode) },
+                                    shape = SegmentedButtonDefaults.itemShape(
+                                        index = idx,
+                                        count = modes.size
+                                    )
+                                ) {
+                                    Text(
+                                        text = stringResource(labelRes),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = stringResource(
+                                if (isSimpleMode) R.string.settings_mode_simple_desc
+                                else R.string.settings_mode_advanced_desc
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
         if (!isUncensored) {
             item {
                 SettingsCategoryRow(
@@ -589,34 +822,36 @@ private fun SettingsHomeList(
                     onClick = { onOpenSubScreen(SettingsSubScreen.PROVIDERS) }
                 )
             }
-            item {
-                SettingsCategoryRow(
-                    icon = Icons.Rounded.Face,
-                    title = stringResource(R.string.personas_title),
-                    subtitle = state.personas.firstOrNull { it.id == state.settings.activePersonaId }?.name
-                        ?: stringResource(R.string.personas_subtitle),
-                    isUncensored = false,
-                    onClick = onOpenPersonas
-                )
-            }
-            item {
-                SettingsCategoryRow(
-                    icon = Icons.Rounded.BarChart,
-                    title = stringResource(R.string.settings_usage_title),
-                    subtitle = stringResource(R.string.settings_usage_subtitle),
-                    isUncensored = false,
-                    onClick = { onOpenSubScreen(SettingsSubScreen.USAGE) }
-                )
-            }
-            if (onOpenSavedLibrary != null) {
+            if (!isSimpleMode) {
                 item {
                     SettingsCategoryRow(
-                        icon = Icons.Rounded.Bookmarks,
-                        title = stringResource(R.string.saved_library_title),
-                        subtitle = stringResource(R.string.saved_library_subtitle),
+                        icon = Icons.Rounded.Face,
+                        title = stringResource(R.string.personas_title),
+                        subtitle = state.personas.firstOrNull { it.id == state.settings.activePersonaId }?.name
+                            ?: stringResource(R.string.personas_subtitle),
                         isUncensored = false,
-                        onClick = onOpenSavedLibrary
+                        onClick = onOpenPersonas
                     )
+                }
+                item {
+                    SettingsCategoryRow(
+                        icon = Icons.Rounded.BarChart,
+                        title = stringResource(R.string.settings_usage_title),
+                        subtitle = stringResource(R.string.settings_usage_subtitle),
+                        isUncensored = false,
+                        onClick = { onOpenSubScreen(SettingsSubScreen.USAGE) }
+                    )
+                }
+                if (onOpenSavedLibrary != null) {
+                    item {
+                        SettingsCategoryRow(
+                            icon = Icons.Rounded.Bookmarks,
+                            title = stringResource(R.string.saved_library_title),
+                            subtitle = stringResource(R.string.saved_library_subtitle),
+                            isUncensored = false,
+                            onClick = onOpenSavedLibrary
+                        )
+                    }
                 }
             }
         }
@@ -641,24 +876,38 @@ private fun SettingsHomeList(
             )
         }
 
-        item {
-            SettingsCategoryRow(
-                icon = Icons.Rounded.Shield,
-                title = stringResource(R.string.settings_cat_memory_privacy),
-                subtitle = stringResource(R.string.settings_cat_memory_privacy_subtitle),
-                isUncensored = isUncensored,
-                onClick = { onOpenSubScreen(SettingsSubScreen.MEMORY_PRIVACY) }
-            )
+        if (!isSimpleMode) {
+            item {
+                SettingsCategoryRow(
+                    icon = Icons.Rounded.Shield,
+                    title = stringResource(R.string.settings_cat_memory_privacy),
+                    subtitle = stringResource(R.string.settings_cat_memory_privacy_subtitle),
+                    isUncensored = isUncensored,
+                    onClick = { onOpenSubScreen(SettingsSubScreen.MEMORY_PRIVACY) }
+                )
+            }
+
+            item {
+                SettingsCategoryRow(
+                    icon = Icons.Rounded.Lock,
+                    title = stringResource(R.string.settings_cat_uncensored_lock),
+                    subtitle = lockSubtitle,
+                    isUncensored = isUncensored,
+                    onClick = { onOpenSubScreen(SettingsSubScreen.UNCENSORED_LOCK) }
+                )
+            }
         }
 
-        item {
-            SettingsCategoryRow(
-                icon = Icons.Rounded.Lock,
-                title = stringResource(R.string.settings_cat_uncensored_lock),
-                subtitle = lockSubtitle,
-                isUncensored = isUncensored,
-                onClick = { onOpenSubScreen(SettingsSubScreen.UNCENSORED_LOCK) }
-            )
+        if (!isUncensored) {
+            item {
+                SettingsCategoryRow(
+                    icon = Icons.Rounded.Restore,
+                    title = stringResource(R.string.settings_replay_tour_title),
+                    subtitle = stringResource(R.string.settings_replay_tour_subtitle),
+                    isUncensored = false,
+                    onClick = onReplayGuidedTour
+                )
+            }
         }
 
         if (onOpenAbout != null) {
@@ -1486,15 +1735,30 @@ private fun VoiceSubScreen(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MemoryPrivacySubScreen(
+    state: SettingsUiState,
     isUncensored: Boolean,
+    isRunningAutoBackup: Boolean,
     innerPadding: PaddingValues,
     contentPadding: PaddingValues,
     onOpenMemories: (() -> Unit)?,
     onExportBackup: () -> Unit,
-    onImportBackup: () -> Unit
+    onImportBackup: () -> Unit,
+    onToggleAutoBackup: (Boolean) -> Unit,
+    onChooseAutoBackupFolder: () -> Unit,
+    onOpenAutoBackupPassphrase: () -> Unit,
+    onSelectAutoBackupRetention: (Int) -> Unit,
+    onRunAutoBackupNow: () -> Unit,
+    onImportChatGpt: () -> Unit,
+    onToggleDataSaver: (Boolean) -> Unit,
+    onOpenCrashLogs: () -> Unit
 ) {
+    val cardShape = if (isUncensored) RoundedCornerShape(8.dp) else RoundedCornerShape(20.dp)
+    val settings = state.settings
+    val canEnableAutoBackup = settings.autoBackupFolderUri.isNotBlank() && settings.hasAutoBackupPassphrase
+
     LazyColumn(
         modifier = Modifier
             .fillMaxSize()
@@ -1504,7 +1768,7 @@ private fun MemoryPrivacySubScreen(
     ) {
         item {
             Card(
-                shape = if (isUncensored) RoundedCornerShape(8.dp) else RoundedCornerShape(20.dp),
+                shape = cardShape,
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
             ) {
                 Column(
@@ -1534,7 +1798,7 @@ private fun MemoryPrivacySubScreen(
                             tint = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.size(20.dp)
                         )
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.backup_section_title),
                                 style = MaterialTheme.typography.titleSmall,
@@ -1557,7 +1821,11 @@ private fun MemoryPrivacySubScreen(
                         ) {
                             Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.backup_export_btn))
+                            Text(
+                                text = stringResource(R.string.backup_export_btn),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                         OutlinedButton(
                             onClick = onImportBackup,
@@ -1565,7 +1833,11 @@ private fun MemoryPrivacySubScreen(
                         ) {
                             Icon(Icons.Rounded.Restore, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.backup_import_btn))
+                            Text(
+                                text = stringResource(R.string.backup_import_btn),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                     HorizontalDivider()
@@ -1583,6 +1855,332 @@ private fun MemoryPrivacySubScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+        }
+
+        // Automatic Weekly Encrypted Backup (Item 13)
+        item {
+            Card(
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.auto_backup_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = stringResource(R.string.auto_backup_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.autoBackupEnabled,
+                            enabled = canEnableAutoBackup || settings.autoBackupEnabled,
+                            onCheckedChange = onToggleAutoBackup
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onChooseAutoBackupFolder,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.auto_backup_choose_folder),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = onOpenAutoBackupPassphrase,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Key, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (settings.hasAutoBackupPassphrase) {
+                                    stringResource(R.string.auto_backup_change_passphrase)
+                                } else {
+                                    stringResource(R.string.auto_backup_set_passphrase)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text(
+                            text = if (settings.autoBackupFolderUri.isNotBlank()) {
+                                stringResource(R.string.auto_backup_folder_selected)
+                            } else {
+                                stringResource(R.string.auto_backup_folder_none)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (settings.autoBackupFolderUri.isNotBlank()) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        Text(
+                            text = if (settings.hasAutoBackupPassphrase) {
+                                stringResource(R.string.auto_backup_passphrase_saved)
+                            } else {
+                                stringResource(R.string.auto_backup_passphrase_missing)
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (settings.hasAutoBackupPassphrase) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        if (settings.autoBackupLastRunAt > 0L) {
+                            val formattedDate = remember(settings.autoBackupLastRunAt) {
+                                java.text.DateFormat.getDateTimeInstance(
+                                    java.text.DateFormat.SHORT,
+                                    java.text.DateFormat.SHORT
+                                ).format(java.util.Date(settings.autoBackupLastRunAt))
+                            }
+                            Text(
+                                text = stringResource(R.string.auto_backup_last_run, formattedDate),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.auto_backup_retention_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            listOf(2, 4, 8).forEach { keep ->
+                                FilterChip(
+                                    selected = settings.autoBackupRetentionCount == keep,
+                                    onClick = { onSelectAutoBackupRetention(keep) },
+                                    label = {
+                                        Text(stringResource(R.string.auto_backup_retention_count, keep))
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    FilledTonalButton(
+                        onClick = onRunAutoBackupNow,
+                        enabled = canEnableAutoBackup && !isRunningAutoBackup,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        if (isRunningAutoBackup) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.auto_backup_running))
+                        } else {
+                            Icon(Icons.Rounded.Backup, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(stringResource(R.string.auto_backup_run_now))
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = stringResource(R.string.auto_backup_new_phone_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = stringResource(R.string.auto_backup_new_phone_body),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Import ChatGPT Export (Item 14)
+        item {
+            Card(
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.UploadFile,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.chatgpt_import_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = stringResource(R.string.chatgpt_import_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onImportChatGpt,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.UploadFile, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.chatgpt_import_button))
+                    }
+                }
+            }
+        }
+
+        // Data Saver (Item 20)
+        item {
+            Card(
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Download,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.settings_data_saver_title),
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = stringResource(R.string.settings_data_saver_subtitle),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = settings.dataSaverEnabled,
+                        onCheckedChange = onToggleDataSaver
+                    )
+                }
+            }
+        }
+
+        // Local Redacted Crash Logs (Item 11)
+        item {
+            Card(
+                shape = cardShape,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.BugReport,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.crash_log_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = stringResource(R.string.crash_log_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onOpenCrashLogs,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Rounded.BugReport, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(stringResource(R.string.crash_log_title))
                     }
                 }
             }
@@ -1928,11 +2526,12 @@ private fun DisplayScalingCard(
             ) {
                 OutlinedButton(
                     onClick = {
-                        draftDpiScale = 1.0f
-                        dpiSliderState.value = 1.0f
-                        onApplyDpiScale(1.0f)
+                        draftDpiScale = com.mrx7014.aivo.core.preferences.DEFAULT_DPI_SCALE
+                        dpiSliderState.value = com.mrx7014.aivo.core.preferences.DEFAULT_DPI_SCALE
+                        onApplyDpiScale(com.mrx7014.aivo.core.preferences.DEFAULT_DPI_SCALE)
                     },
-                    enabled = abs(currentDpiScale - 1.0f) >= 0.01f || abs(draftDpiScale - 1.0f) >= 0.01f
+                    enabled = abs(currentDpiScale - com.mrx7014.aivo.core.preferences.DEFAULT_DPI_SCALE) >= 0.01f ||
+                        abs(draftDpiScale - com.mrx7014.aivo.core.preferences.DEFAULT_DPI_SCALE) >= 0.01f
                 ) {
                     Text(stringResource(R.string.action_reset))
                 }

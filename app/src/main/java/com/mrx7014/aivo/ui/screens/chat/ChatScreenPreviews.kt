@@ -106,22 +106,32 @@ private fun PreviewChatScaffold(
     themeMode: ThemeMode = ThemeMode.DARK,
     uncensored: Boolean = false,
     fontScale: Float = 1.0f,
+    dpiScale: Float = com.mrx7014.aivo.core.preferences.DEFAULT_DPI_SCALE,
     messages: List<ChatMessage> = sampleMessages,
     providers: List<ProviderConfig> = sampleProviders,
-    inputText: String = ""
+    selectedProviderIndex: Int = 1,
+    inputText: String = "",
+    webSearchEnabled: Boolean = false,
+    thinkingEnabled: Boolean = false,
+    isGhostMode: Boolean = false
 ) {
+    val activeProvider = providers.getOrNull(selectedProviderIndex) ?: providers.firstOrNull()
     val state = ChatUiState(
         providers = providers,
-        selectedProvider = providers.firstOrNull(),
-        selectedModelId = providers.firstOrNull()?.defaultModel.orEmpty(),
+        selectedProvider = activeProvider,
+        selectedModelId = activeProvider?.defaultModel.orEmpty(),
         messages = messages,
-        uncensoredMode = uncensored
+        uncensoredMode = uncensored,
+        chatWebSearchEnabled = webSearchEnabled,
+        chatThinkingEnabled = thinkingEnabled,
+        isGhostMode = isGhostMode
     )
     AivoTheme(
         themeMode = themeMode,
         dynamicColor = false,
         uncensoredMode = uncensored,
-        fontScale = fontScale
+        fontScale = fontScale,
+        dpiScale = dpiScale
     ) {
         Scaffold(
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -190,8 +200,10 @@ private fun PreviewChatScaffold(
                     onPickPhotos = {},
                     onPickFiles = {},
                     onMicClick = {},
+                    onOpenVoiceMode = {},
                     onToggleSearch = {},
-                    onToggleThinking = {}
+                    onToggleThinking = {},
+                    onOpenAskThree = {}
                 )
             }
         ) { innerPadding ->
@@ -237,19 +249,26 @@ private fun PreviewChatScaffold(
     }
 }
 
-@Preview(name = "Chat Narrow 360dp Light", widthDp = 360, heightDp = 760)
+@Preview(name = "Chat Narrow 360dp Light Active Toggles", widthDp = 360, heightDp = 760)
 @Composable
 private fun PreviewChatNarrowLight() {
     PreviewChatScaffold(
         themeMode = ThemeMode.LIGHT,
-        inputText = "Multi-line message\nto verify composer growth\nwith 360dp width."
+        inputText = "Multi-line message\nto verify composer growth\nwith 360dp width.",
+        webSearchEnabled = true,
+        thinkingEnabled = true
     )
 }
 
-@Preview(name = "Chat Narrow 360dp Dark 1.5x", widthDp = 360, heightDp = 760, fontScale = 1.5f)
+@Preview(name = "Chat Narrow 360dp Dark 1.5x Private", widthDp = 360, heightDp = 760, fontScale = 1.5f)
 @Composable
 private fun PreviewChatNarrowDarkLargeFont() {
-    PreviewChatScaffold(themeMode = ThemeMode.DARK, fontScale = 1.5f)
+    PreviewChatScaffold(
+        themeMode = ThemeMode.DARK,
+        fontScale = 1.5f,
+        isGhostMode = true,
+        webSearchEnabled = true
+    )
 }
 
 @Preview(name = "Chat Arabic RTL AMOLED", widthDp = 360, heightDp = 760, locale = "ar")
@@ -257,7 +276,8 @@ private fun PreviewChatNarrowDarkLargeFont() {
 private fun PreviewChatArabicAmoled() {
     PreviewChatScaffold(
         themeMode = ThemeMode.AMOLED,
-        inputText = "اكتب مثال قصير بلغة Kotlin لإنشاء شاشة Compose متجاوبة"
+        inputText = "اكتب مثال قصير بلغة Kotlin لإنشاء شاشة Compose متجاوبة",
+        thinkingEnabled = true
     )
 }
 
@@ -273,7 +293,9 @@ private fun PreviewChatUncensoredEmpty() {
     PreviewChatScaffold(
         themeMode = ThemeMode.DARK,
         uncensored = true,
-        messages = emptyList()
+        messages = emptyList(),
+        webSearchEnabled = true,
+        thinkingEnabled = true
     )
 }
 

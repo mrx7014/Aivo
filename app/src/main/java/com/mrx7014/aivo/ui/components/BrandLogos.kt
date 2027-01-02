@@ -105,6 +105,39 @@ private fun presetToBrand(preset: ProviderPreset): BrandFamily = when (preset) {
     ProviderPreset.CUSTOM -> BrandFamily.CUSTOM
 }
 
+private fun matchProviderBrandOnly(
+    providerName: String?,
+    providerPreset: ProviderPreset? = null
+): BrandFamily? {
+    if (providerPreset != null && providerPreset != ProviderPreset.CUSTOM) {
+        return presetToBrand(providerPreset)
+    }
+    val lower = providerName?.trim()?.lowercase().orEmpty()
+    if (lower.isEmpty()) return null
+    return when {
+        lower.contains("openrouter") -> BrandFamily.OPENROUTER
+        lower.contains("groq") -> BrandFamily.GROQ
+        lower.contains("nvidia") || lower == "nim" || lower.contains("nvidia nim") -> BrandFamily.NVIDIA
+        lower.contains("gemini") || lower.contains("google") -> BrandFamily.GEMINI
+        lower.contains("hugging") || lower == "hf" || lower.contains("hf.space") -> BrandFamily.HUGGINGFACE
+        lower.contains("openai") -> BrandFamily.OPENAI
+        lower.contains("anthropic") || lower.contains("claude") -> BrandFamily.ANTHROPIC
+        lower.contains("deepseek") -> BrandFamily.DEEPSEEK
+        lower.contains("mistral") -> BrandFamily.MISTRAL
+        lower.contains("ollama") -> BrandFamily.OLLAMA
+        lower.contains("perplexity") -> BrandFamily.PERPLEXITY
+        lower.contains("cohere") -> BrandFamily.COHERE
+        lower.contains("xai") || lower.contains("x.ai") || lower.contains("grok") -> BrandFamily.GROK
+        lower.contains("qwen") || lower.contains("dashscope") || lower.contains("alibaba") -> BrandFamily.QWEN
+        lower.contains("zhipu") || lower.contains("z-ai") || lower.contains("glm") -> BrandFamily.ZHIPU_GLM
+        lower.contains("kimi") || lower.contains("moonshot") -> BrandFamily.KIMI
+        lower.contains("meta") -> BrandFamily.META_LLAMA
+        lower.contains("microsoft") || lower.contains("azure") -> BrandFamily.MICROSOFT
+        lower.contains("liquid") -> BrandFamily.LIQUID
+        else -> null
+    }
+}
+
 data class ChatListModelBadge(
     @DrawableRes val logoRes: Int?,
     val tintMonochrome: Boolean,
@@ -114,27 +147,40 @@ data class ChatListModelBadge(
 )
 
 /**
- * Pure, unit-testable resolver for chat list model avatars and display names.
+ * Pure, unit-testable resolver for chat header and chat list provider avatars and model display names.
  *
- * - Matches bundled local model logos first.
- * - Falls back to the model's or provider's first letter when no model logo is bundled or
- *   the chat has no known model.
- * - Returns an empty [ChatListModelBadge.displayName] when the model is unknown so the UI
- *   cleanly hides the second line.
+ * - Always resolves the logo from the **provider** (for example OpenRouter or Groq) rather than
+ *   the underlying model maker.
+ * - Falls back to the provider's (or model's) first letter when using a custom provider without
+ *   a bundled logo.
+ * - Only checks the model ID for a logo when no provider information exists at all (legacy chats).
+ * - Returns an empty [ChatListModelBadge.displayName] when the model is unknown so the UI cleanly
+ *   hides the model subtitle line.
  */
 object ChatListModelBadgeResolver {
-    fun resolve(modelId: String?, providerName: String?): ChatListModelBadge {
+    fun resolve(
+        modelId: String?,
+        providerName: String?,
+        providerPreset: ProviderPreset? = null
+    ): ChatListModelBadge {
         val cleanModelId = modelId?.trim().orEmpty()
+        val cleanProviderName = providerName?.trim().orEmpty()
         val displayName = if (cleanModelId.isNotEmpty()) {
             FriendlyModelName.format(cleanModelId)
         } else {
             ""
         }
-        val brand = if (cleanModelId.isNotEmpty()) matchModelBrandOnly(cleanModelId) else null
+        val hasProviderInfo = providerPreset != null || cleanProviderName.isNotEmpty()
+        val providerBrand = matchProviderBrandOnly(cleanProviderName, providerPreset)
+        val brand = when {
+            providerBrand != null -> providerBrand
+            !hasProviderInfo && cleanModelId.isNotEmpty() -> matchModelBrandOnly(cleanModelId)
+            else -> null
+        }
         val fallbackLetter = if (brand?.logoRes == null) {
-            firstLetterOf(displayName)
+            firstLetterOf(cleanProviderName)
+                ?: firstLetterOf(displayName)
                 ?: firstLetterOf(cleanModelId)
-                ?: firstLetterOf(providerName)
         } else {
             null
         }
@@ -156,19 +202,20 @@ object ChatListModelBadgeResolver {
 }
 
 /**
- * Circular 40dp model avatar for the chat list using locally bundled brand drawables
- * with a clean first-letter fallback for unknown or custom models.
+ * Circular provider avatar for the chat list and chat header using locally bundled provider brand
+ * drawables with a clean first-letter fallback for custom or legacy providers.
  */
 @Composable
 fun ChatListModelAvatar(
     modelId: String?,
     providerName: String?,
+    providerPreset: ProviderPreset? = null,
     isUncensored: Boolean = false,
     size: Dp = 40.dp,
     modifier: Modifier = Modifier
 ) {
-    val badge = remember(modelId, providerName) {
-        ChatListModelBadgeResolver.resolve(modelId, providerName)
+    val badge = remember(modelId, providerName, providerPreset) {
+        ChatListModelBadgeResolver.resolve(modelId, providerName, providerPreset)
     }
     val surfaceColor = if (isUncensored) {
         DarkwebSurfaceLow
@@ -203,7 +250,7 @@ fun ChatListModelAvatar(
             badge.logoRes != null -> {
                 Image(
                     painter = painterResource(badge.logoRes),
-                    contentDescription = badge.displayName.ifBlank { null },
+                    contentDescription = providerName?.takeIf { it.isNotBlank() } ?: badge.displayName.ifBlank { null },
                     contentScale = ContentScale.Fit,
                     colorFilter = if (badge.tintMonochrome) ColorFilter.tint(monoTint) else null,
                     modifier = Modifier

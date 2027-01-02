@@ -65,7 +65,10 @@ import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.domain.model.SearchSource
 import com.mrx7014.aivo.domain.model.SpaceConfig
 import com.mrx7014.aivo.domain.model.TermuxProposal
+import com.mrx7014.aivo.ui.components.AivoMotion
+import com.mrx7014.aivo.ui.components.LocalReduceMotion
 import com.mrx7014.aivo.ui.components.ProviderLogoBadge
+import com.mrx7014.aivo.ui.components.animateMessageEntrance
 import com.mrx7014.aivo.ui.screens.spaces.SpaceModeBadge
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebBorder
@@ -103,6 +106,12 @@ internal fun ChatMessageList(
     onRegenerateMessage: (ChatMessage) -> Unit,
     onRegenerateWithAnotherModel: (ChatMessage) -> Unit,
     onRetryInterruptedMessage: (ChatMessage) -> Unit,
+    onContinueTruncatedMessage: (ChatMessage) -> Unit = {},
+    onToggleMessagePinned: (ChatMessage) -> Unit = {},
+    onOpenStudyMode: (ChatMessage) -> Unit = {},
+    onSaveCodeBlock: ((language: String, code: String) -> Unit)? = null,
+    onDiffCodeBlock: ((message: ChatMessage, language: String, code: String) -> Unit)? = null,
+    onSaveAllCodeZip: ((ChatMessage) -> Unit)? = null,
     onTryAnotherModel: () -> Unit,
     onSelectBranch: (ChatMessage, Int) -> Unit,
     onChooseContinueWithReply: (ChatMessage) -> Unit = {},
@@ -438,6 +447,7 @@ internal fun ChatMessageList(
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 items(state.messages, key = { it.id }) { msg ->
+                    val reduceMotion = LocalReduceMotion.current
                     val isLastReply = msg.id == lastAssistantId
                     val actionsVisible = isLastReply || expandedActionMessageId == msg.id
                     val replyFollowUps = if (isLastReply && !state.isStreaming && !msg.isError && !msg.isInterrupted) {
@@ -445,53 +455,80 @@ internal fun ChatMessageList(
                     } else {
                         emptyList()
                     }
-                    ChatMessageBubble(
-                        message = msg,
-                        isUncensored = isUncensored,
-                        isGhostMode = state.isGhostMode,
-                        isStreaming = state.isStreaming,
-                        isSpeaking = speakingMessageId == msg.id,
-                        isBookmarked = msg.id in state.bookmarkedMessageIds,
-                        actionsExpanded = actionsVisible,
-                        highlightQuery = highlightQuery,
-                        isActiveSearchMatch = activeSearchMatchMessageId == msg.id,
-                        canSwitchModel = canSwitchModel,
-                        isAskThreeGroup = msg.branchGroupId != null && msg.branchGroupId == state.askThreeActiveGroupId && msg.branchTotal >= 3,
-                        onChooseContinueWithReply = { onChooseContinueWithReply(msg) },
-                        followUpSuggestions = replyFollowUps,
-                        onSelectFollowUp = onSendStarterPrompt,
-                        onToggleActions = { onToggleMessageActions(msg, isLastReply) },
-                        onShowInfo = { onShowMessageInfo(msg) },
-                        onEditUserMessage = { onEditUserMessage(msg) },
-                        onRegenerate = { onRegenerateMessage(msg) },
-                        onRegenerateWithAnotherModel = { onRegenerateWithAnotherModel(msg) },
-                        onRetryInterrupted = { onRetryInterruptedMessage(msg) },
-                        onTryAnotherModel = onTryAnotherModel,
-                        onOpenProviderSettings = onOpenSettings,
-                        onSelectBranch = { targetIdx -> onSelectBranch(msg, targetIdx) },
-                        onToggleSpeak = { onToggleSpeak(msg) },
-                        onAskAbout = { onAskAbout(msg) },
-                        onToggleBookmark = { onToggleBookmark(msg) },
-                        onBookmarkCodeBlock = { lang, code -> onBookmarkCodeBlock(msg, lang, code) },
-                        onOpenSources = onOpenSources,
-                        onSaveAsMemory = { onSaveAsMemory(msg) },
-                        onApproveMemoryProposal = { proposalId, content, category ->
-                            onApproveMemoryProposal(msg.id, proposalId, content, category)
-                        },
-                        onDismissMemoryProposal = { proposalId ->
-                            onDismissMemoryProposal(msg.id, proposalId)
-                        },
-                        onRunTermuxProposal = { proposal -> onRunTermuxProposal(msg, proposal) },
-                        onDismissTermuxProposal = { proposalId ->
-                            onDismissTermuxProposal(msg.id, proposalId)
-                        }
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateItem(
+                                fadeInSpec = AivoMotion.shortTween(reduceMotion),
+                                placementSpec = AivoMotion.listPlacementSpec(reduceMotion),
+                                fadeOutSpec = AivoMotion.shortTween(reduceMotion)
+                            )
+                            .animateMessageEntrance(messageKey = msg.id, reduceMotion = reduceMotion)
+                    ) {
+                        ChatMessageBubble(
+                            message = msg,
+                            isUncensored = isUncensored,
+                            isGhostMode = state.isGhostMode,
+                            isStreaming = state.isStreaming,
+                            isSpeaking = speakingMessageId == msg.id,
+                            isBookmarked = msg.id in state.bookmarkedMessageIds,
+                            actionsExpanded = actionsVisible,
+                            highlightQuery = highlightQuery,
+                            isActiveSearchMatch = activeSearchMatchMessageId == msg.id,
+                            canSwitchModel = canSwitchModel,
+                            isAskThreeGroup = msg.branchGroupId != null && msg.branchGroupId == state.askThreeActiveGroupId && msg.branchTotal >= 3,
+                            onChooseContinueWithReply = { onChooseContinueWithReply(msg) },
+                            followUpSuggestions = replyFollowUps,
+                            onSelectFollowUp = onSendStarterPrompt,
+                            onToggleActions = { onToggleMessageActions(msg, isLastReply) },
+                            onShowInfo = { onShowMessageInfo(msg) },
+                            onEditUserMessage = { onEditUserMessage(msg) },
+                            onRegenerate = { onRegenerateMessage(msg) },
+                            onRegenerateWithAnotherModel = { onRegenerateWithAnotherModel(msg) },
+                            onRetryInterrupted = { onRetryInterruptedMessage(msg) },
+                            onContinueTruncated = { onContinueTruncatedMessage(msg) },
+                            onTogglePinned = { onToggleMessagePinned(msg) },
+                            onOpenStudyMode = { onOpenStudyMode(msg) },
+                            onSaveCodeBlock = onSaveCodeBlock,
+                            onDiffCodeBlock = onDiffCodeBlock?.let { cb ->
+                                val hasPriorCode = state.messages
+                                    .takeWhile { it.id != msg.id }
+                                    .any { prev ->
+                                        com.mrx7014.aivo.core.export.CodeFileSaver.extractCodeFiles(prev.content).isNotEmpty()
+                                    }
+                                if (hasPriorCode) { lang, code -> cb(msg, lang, code) } else null
+                            },
+                            onSaveAllCodeZip = onSaveAllCodeZip?.let { cb -> { cb(msg) } },
+                            onTryAnotherModel = onTryAnotherModel,
+                            onOpenProviderSettings = onOpenSettings,
+                            onSelectBranch = { targetIdx -> onSelectBranch(msg, targetIdx) },
+                            onToggleSpeak = { onToggleSpeak(msg) },
+                            onAskAbout = { onAskAbout(msg) },
+                            onToggleBookmark = { onToggleBookmark(msg) },
+                            onBookmarkCodeBlock = { lang, code -> onBookmarkCodeBlock(msg, lang, code) },
+                            onOpenSources = onOpenSources,
+                            onSaveAsMemory = { onSaveAsMemory(msg) },
+                            onApproveMemoryProposal = { proposalId, content, category ->
+                                onApproveMemoryProposal(msg.id, proposalId, content, category)
+                            },
+                            onDismissMemoryProposal = { proposalId ->
+                                onDismissMemoryProposal(msg.id, proposalId)
+                            },
+                            onRunTermuxProposal = { proposal -> onRunTermuxProposal(msg, proposal) },
+                            onDismissTermuxProposal = { proposalId ->
+                                onDismissTermuxProposal(msg.id, proposalId)
+                            }
+                        )
+                    }
                 }
             }
 
             // Floating "Jump to latest" pill whenever auto-follow is paused away from bottom
+            val reduceMotion = com.mrx7014.aivo.ui.components.LocalReduceMotion.current
             AnimatedVisibility(
                 visible = !autoFollow && canScrollDown,
+                enter = com.mrx7014.aivo.ui.components.AivoMotion.floatingPillEnter(reduceMotion),
+                exit = com.mrx7014.aivo.ui.components.AivoMotion.floatingPillExit(reduceMotion),
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 12.dp)

@@ -24,11 +24,34 @@ interface FolderDao {
     @Query("SELECT * FROM folders ORDER BY createdAt ASC")
     suspend fun getAll(): List<FolderEntity>
 
+    @Query("SELECT * FROM folders WHERE id = :id LIMIT 1")
+    suspend fun getById(id: String): FolderEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(folder: FolderEntity)
 
     @Query("UPDATE folders SET name = :name, colorHex = :colorHex WHERE id = :id")
     suspend fun update(id: String, name: String, colorHex: Long)
+
+    @Query(
+        """
+        UPDATE folders
+        SET name = :name,
+            colorHex = :colorHex,
+            systemPrompt = :systemPrompt,
+            defaultProviderId = :defaultProviderId,
+            defaultModelId = :defaultModelId
+        WHERE id = :id
+        """
+    )
+    suspend fun updateFull(
+        id: String,
+        name: String,
+        colorHex: Long,
+        systemPrompt: String,
+        defaultProviderId: String?,
+        defaultModelId: String?
+    )
 
     @Query("DELETE FROM folders WHERE id = :id")
     suspend fun deleteById(id: String)
@@ -50,6 +73,9 @@ interface ProviderDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(provider: ProviderEntity)
+
+    @Query("UPDATE providers SET encryptedApiKey = :encryptedApiKey, namedApiKeysJson = :namedApiKeysJson WHERE id = :id")
+    suspend fun updateApiKeys(id: String, encryptedApiKey: String, namedApiKeysJson: String)
 
     @Query("DELETE FROM providers WHERE id = :id")
     suspend fun deleteById(id: String)
@@ -222,6 +248,15 @@ interface MessageDao {
 
     @Query("SELECT COALESCE(MAX(branchIndex), -1) FROM messages WHERE conversationId = :conversationId AND branchGroupId = :branchGroupId")
     suspend fun getMaxBranchIndex(conversationId: String, branchGroupId: String): Int
+
+    @Query("UPDATE messages SET isPinned = :pinned WHERE id = :id")
+    suspend fun setPinned(id: String, pinned: Boolean)
+
+    @Query("UPDATE messages SET isPendingOffline = 0 WHERE id = :id")
+    suspend fun clearPendingOffline(id: String)
+
+    @Query("SELECT * FROM messages WHERE conversationId = :conversationId AND isPendingOffline = 1 ORDER BY createdAt ASC")
+    suspend fun getPendingOffline(conversationId: String): List<MessageEntity>
 
     @Query("DELETE FROM messages WHERE conversationId = :conversationId AND createdAt > :afterTimestamp")
     suspend fun deleteAfter(conversationId: String, afterTimestamp: Long)

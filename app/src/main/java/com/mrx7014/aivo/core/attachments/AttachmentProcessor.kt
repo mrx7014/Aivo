@@ -19,13 +19,35 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.math.max
 
+data class ImageCompressionSpec(
+    val maxDimension: Int,
+    val jpegQuality: Int
+)
+
 /**
  * Pure helper for reading and validating text file attachments without Android framework dependencies.
  */
 object AttachmentContentHelper {
     const val MAX_TEXT_BYTES = 180_000
     const val MAX_IMAGE_DIMENSION = 1280
+    const val DATA_SAVER_IMAGE_DIMENSION = 1024
+    const val DATA_SAVER_JPEG_QUALITY = 68
+    const val FULL_QUALITY_IMAGE_DIMENSION = 2048
+    const val FULL_QUALITY_JPEG_QUALITY = 92
     const val MAX_FILE_SIZE_BYTES = 25L * 1024L * 1024L // 25 MB per file cap
+
+    fun imageCompressionSpec(dataSaverEnabled: Boolean): ImageCompressionSpec =
+        if (dataSaverEnabled) {
+            ImageCompressionSpec(
+                maxDimension = DATA_SAVER_IMAGE_DIMENSION,
+                jpegQuality = DATA_SAVER_JPEG_QUALITY
+            )
+        } else {
+            ImageCompressionSpec(
+                maxDimension = FULL_QUALITY_IMAGE_DIMENSION,
+                jpegQuality = FULL_QUALITY_JPEG_QUALITY
+            )
+        }
 
     fun isLikelyBinary(bytes: ByteArray): Boolean {
         if (bytes.isEmpty()) return false
@@ -71,29 +93,37 @@ object AttachmentContentHelper {
 class AttachmentProcessor @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
-    suspend fun processImageUri(uri: Uri): Result<MessageAttachment> = withContext(Dispatchers.IO) {
+    suspend fun processImageUri(
+        uri: Uri,
+        dataSaverEnabled: Boolean = true
+    ): Result<MessageAttachment> = withContext(Dispatchers.IO) {
         runCatching {
             val meta = queryMetadata(uri)
             if (meta.second > AttachmentContentHelper.MAX_FILE_SIZE_BYTES) {
                 throw IllegalArgumentException("FILE_TOO_LARGE")
             }
 
+            val spec = AttachmentContentHelper.imageCompressionSpec(dataSaverEnabled)
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, bounds)
             } ?: error("Cannot open image stream")
 
-            val sampleSize = AttachmentContentHelper.calculateSampleSize(bounds.outWidth, bounds.outHeight)
+            val sampleSize = AttachmentContentHelper.calculateSampleSize(
+                bounds.outWidth,
+                bounds.outHeight,
+                maxDim = spec.maxDimension
+            )
             val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
             val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
                 BitmapFactory.decodeStream(stream, null, decodeOpts)
             } ?: error("Cannot decode image")
 
-            val scaled = scaleDownIfNeeded(decoded, AttachmentContentHelper.MAX_IMAGE_DIMENSION)
+            val scaled = scaleDownIfNeeded(decoded, spec.maxDimension)
             if (scaled !== decoded) decoded.recycle()
 
             val out = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
+            scaled.compress(Bitmap.CompressFormat.JPEG, spec.jpegQuality, out)
             scaled.recycle()
             val jpegBytes = out.toByteArray()
 
@@ -117,7 +147,7 @@ class AttachmentProcessor @Inject constructor(
 
     /**
      * Streams and processes ANY user-selected file:
-     * - Images -> scaled JPEG vision attachment
+     * - Images -> scaled JPEG vision attachment (honoring Data Saver compression toggle)
      * - PDF -> text extraction (+ page-1 vision fallback for scanned PDFs)
      * - DOCX / XLSX / PPTX -> structured Office text extraction
      * - ZIP / APK / JAR -> safe listing + readable text excerpts (zip-bomb & path-traversal guarded)
@@ -125,10 +155,13 @@ class AttachmentProcessor @Inject constructor(
      * - Audio, video, and other binaries -> metadata-only attachment with `isMetadataOnly = true`
      *   (never silently rejected; UI clearly tells the user the binary content will not be read).
      */
-    suspend fun processFileUri(uri: Uri): Result<MessageAttachment> = withContext(Dispatchers.IO) {
+    suspend fun processFileUri(
+        uri: Uri,
+        dataSaverEnabled: Boolean = true
+    ): Result<MessageAttachment> = withContext(Dispatchers.IO) {
         val mime = context.contentResolver.getType(uri).orEmpty()
         if (mime.startsWith("image/", ignoreCase = true)) {
-            return@withContext processImageUri(uri)
+            return@withContext processImageUri(uri, dataSaverEnabled)
         }
         runCatching {
             val meta = queryMetadata(uri)

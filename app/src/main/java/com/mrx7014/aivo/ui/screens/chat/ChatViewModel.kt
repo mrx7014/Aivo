@@ -83,6 +83,11 @@ enum class ChatNotice {
     ATTACHMENT_METADATA_ONLY,
     ATTACHMENT_TOO_LARGE,
     ATTACHMENT_READ_ERROR,
+    OFFLINE_SAVED_PENDING,
+    OCR_INSERTED,
+    OCR_EMPTY,
+    OCR_FAILED,
+    FOLDER_MOVED,
     MEMORY_SAVED,
     BOOKMARK_SAVED,
     BOOKMARK_REMOVED,
@@ -118,6 +123,12 @@ data class ChatUiState(
     val selectedPersona: Persona? = null,
     val pendingAttachments: List<MessageAttachment> = emptyList(),
     val isProcessingAttachment: Boolean = false,
+    val isRunningOcr: Boolean = false,
+    val githubFetchLoading: Boolean = false,
+    val githubPreview: com.mrx7014.aivo.core.network.GitHubFetchedPreview? = null,
+    val githubErrorKey: String? = null,
+    val studyModeState: StudyModeUiState = StudyModeUiState.Idle,
+    val suggestedFolder: com.mrx7014.aivo.domain.model.ChatFolder? = null,
     val voiceLanguage: String = "auto",
     val voiceEngineComponent: String = "",
     val autoSpeakReplies: Boolean = false,
@@ -137,11 +148,17 @@ data class ChatUiState(
         com.mrx7014.aivo.core.preferences.UncensoredModelsDefaults.XORTRON,
     val queueStatusText: String? = null,
     val isStreaming: Boolean = false,
+    val isOnline: Boolean = true,
+    val pendingOfflineMessages: List<ChatMessage> = emptyList(),
+    val offlinePendingBannerDismissed: Boolean = false,
+    val pinnedMessages: List<ChatMessage> = emptyList(),
     val notice: ChatNotice? = null,
     val customNoticeText: String? = null,
     val autoSpeakCandidate: ChatMessage? = null,
     val activeProviderLimitEvaluation: UsageLimitEvaluation? = null,
-    val activeProviderLimitWarning: UsageLimitEvaluation? = null
+    val activeProviderLimitWarning: UsageLimitEvaluation? = null,
+    val isSimpleMode: Boolean = false,
+    val dismissedHintIds: Set<String> = emptySet()
 )
 
 private data class ChatConfigBundle(
@@ -158,11 +175,20 @@ private data class ChatConfigBundle(
 
 private data class ChatEphemeralState(
     val isProcessingAttachment: Boolean = false,
+    val isRunningOcr: Boolean = false,
+    val githubFetchLoading: Boolean = false,
+    val githubPreview: com.mrx7014.aivo.core.network.GitHubFetchedPreview? = null,
+    val githubErrorKey: String? = null,
+    val studyModeState: StudyModeUiState = StudyModeUiState.Idle,
+    val suggestedFolderByConvId: Map<String, com.mrx7014.aivo.domain.model.ChatFolder> = emptyMap(),
+    val dismissedFolderSuggestionConvIds: Set<String> = emptySet(),
     val isSummarizingForNewChat: Boolean = false,
     val askThreeCompletedCount: Int? = null,
     val askThreeActiveGroupId: String? = null,
     val followUpsForMessageId: String? = null,
     val followUpSuggestions: List<String> = emptyList(),
+    val isOnline: Boolean = true,
+    val offlinePendingBannerDismissedForKey: String? = null,
     val notice: ChatNotice? = null,
     val customNoticeText: String? = null,
     val autoSpeakCandidate: ChatMessage? = null
@@ -195,6 +221,9 @@ class ChatViewModel @Inject constructor(
     private val activityLogStore: ActivityLogStore,
     private val termuxRunner: TermuxRunner,
     private val endpointTester: EndpointTester,
+    private val connectivityObserver: com.mrx7014.aivo.core.network.ConnectivityObserver,
+    private val gitHubLinkFetcher: com.mrx7014.aivo.core.network.GitHubLinkFetcher,
+    private val onDeviceOcrEngine: com.mrx7014.aivo.core.ocr.OnDeviceOcrEngine,
     private val preferences: AppPreferences,
     private val draftStore: ChatDraftStore
 ) : ViewModel() {
@@ -217,7 +246,7 @@ class ChatViewModel @Inject constructor(
     private val pendingSpaceIdFlow = MutableStateFlow<String?>(null)
     private val pendingModelOverrideFlow = MutableStateFlow<Pair<String, String>?>(null)
     private val liveModelsByProviderFlow = MutableStateFlow<Map<String, List<AiModel>>>(emptyMap())
-    private val ephemeralFlow = MutableStateFlow(ChatEphemeralState())
+    private val ephemeralFlow = MutableStateFlow(ChatEphemeralState(isOnline = connectivityObserver.isOnline.value))
 
     private var followUpJob: Job? = null
     private var lastFollowUpRequestedMsgId: String? = null
@@ -228,6 +257,21 @@ class ChatViewModel @Inject constructor(
     private var preGhostModelOverride: Pair<String, String>? = null
 
     init {
+        viewModelScope.launch {
+            connectivityObserver.isOnline.collect { online ->
+                ephemeralFlow.update { prev ->
+                    prev.copy(
+                        isOnline = online,
+                        // Re-show the confirmation banner automatically when device comes back online
+                        offlinePendingBannerDismissedForKey = if (!prev.isOnline && online) {
+                            null
+                        } else {
+                            prev.offlinePendingBannerDismissedForKey
+                        }
+                    )
+                }
+            }
+        }
         viewModelScope.launch {
             personaRepository.ensureDefaultPersonas()
             // Enforce Gemini API 2-year chat history retention cap on startup
@@ -387,10 +431,16 @@ class ChatViewModel @Inject constructor(
         val activeGeminiFailure = activeConvKey?.let { genBundle.geminiGroundingFailures[it] }
         val streaming = activeGen?.streamingMessage
         val mergedMessages = if (streaming != null) {
-            baseMessages.filter { it.id != streaming.id } + streaming
+            if (baseMessages.any { it.id == streaming.id }) {
+                baseMessages.map { if (it.id == streaming.id) streaming else it }
+            } else {
+                baseMessages + streaming
+            }
         } else {
             baseMessages
         }
+        val pendingOffline = mergedMessages.filter { it.role == MessageRole.USER && it.isPendingOffline }
+        val pinnedMsgs = mergedMessages.filter { it.isPinned && !it.isError }
 
         val activeDraftKey = ChatDraftStore.keyFor(
             conversationId = if (isGhost) null else (conv?.id ?: conversationIdFlow.value),
@@ -427,6 +477,16 @@ class ChatViewModel @Inject constructor(
             emptyList()
         }
 
+        val activeSuggestedFolder = if (
+            !isGhost && !settings.uncensoredMode &&
+            conv != null && conv.folderId == null &&
+            conv.id !in ephemeral.dismissedFolderSuggestionConvIds
+        ) {
+            ephemeral.suggestedFolderByConvId[conv.id]
+        } else {
+            null
+        }
+
         ChatUiState(
             conversation = if (isGhost) null else conv,
             messages = mergedMessages,
@@ -451,6 +511,12 @@ class ChatViewModel @Inject constructor(
             selectedPersona = selectedPersona,
             pendingAttachments = activeDraft.attachments,
             isProcessingAttachment = ephemeral.isProcessingAttachment,
+            isRunningOcr = ephemeral.isRunningOcr,
+            githubFetchLoading = ephemeral.githubFetchLoading,
+            githubPreview = ephemeral.githubPreview,
+            githubErrorKey = ephemeral.githubErrorKey,
+            studyModeState = ephemeral.studyModeState,
+            suggestedFolder = activeSuggestedFolder,
             voiceLanguage = settings.voiceLanguage,
             voiceEngineComponent = settings.voiceEngineComponent,
             autoSpeakReplies = settings.autoSpeakReplies,
@@ -469,17 +535,27 @@ class ChatViewModel @Inject constructor(
             activeUncensoredModel = settings.activeUncensoredModel,
             queueStatusText = activeGen?.queueStatusText,
             isStreaming = activeGen != null || ephemeral.askThreeCompletedCount != null,
+            isOnline = ephemeral.isOnline,
+            pendingOfflineMessages = pendingOffline,
+            offlinePendingBannerDismissed = ephemeral.offlinePendingBannerDismissedForKey == activeDraftKey,
+            pinnedMessages = pinnedMsgs,
             notice = ephemeral.notice,
             customNoticeText = ephemeral.customNoticeText,
             autoSpeakCandidate = ephemeral.autoSpeakCandidate,
             activeProviderLimitEvaluation = activeLimitEval,
-            activeProviderLimitWarning = activeLimitWarning
+            activeProviderLimitWarning = activeLimitWarning,
+            isSimpleMode = settings.uiComplexityMode == com.mrx7014.aivo.core.preferences.UiComplexityMode.SIMPLE,
+            dismissedHintIds = settings.dismissedHintIds
         )
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = ChatUiState()
     )
+
+    fun dismissHint(hintId: String) {
+        viewModelScope.launch { preferences.dismissHint(hintId) }
+    }
 
     fun selectPersona(persona: Persona) {
         viewModelScope.launch {
@@ -938,11 +1014,14 @@ class ChatViewModel @Inject constructor(
         }
     }
 
-    fun attachSharedUri(uri: Uri, mimeType: String?) {
+    fun attachSharedUri(uri: Uri, mimeType: String?) = attachSharedUris(listOf(uri), mimeType)
+
+    fun attachSharedUris(uris: List<Uri>, mimeType: String?) {
+        if (uris.isEmpty()) return
         if (mimeType?.startsWith("image/", ignoreCase = true) == true) {
-            attachImage(uri)
+            attachImages(uris)
         } else {
-            attachFile(uri)
+            attachFiles(uris)
         }
     }
 
@@ -1180,10 +1259,11 @@ class ChatViewModel @Inject constructor(
         val targetDraftKey = currentDraftKey()
         viewModelScope.launch {
             ephemeralFlow.update { it.copy(isProcessingAttachment = true) }
+            val dataSaver = preferences.settingsFlow.first().dataSaverEnabled
             var notice: ChatNotice? = null
             val added = mutableListOf<MessageAttachment>()
             for (uri in uris) {
-                attachmentProcessor.processImageUri(uri).fold(
+                attachmentProcessor.processImageUri(uri, dataSaverEnabled = dataSaver).fold(
                     onSuccess = { att -> added.add(att) },
                     onFailure = { err ->
                         notice = if (err.message == "FILE_TOO_LARGE") {
@@ -1213,11 +1293,12 @@ class ChatViewModel @Inject constructor(
         val targetDraftKey = currentDraftKey()
         viewModelScope.launch {
             ephemeralFlow.update { it.copy(isProcessingAttachment = true) }
+            val dataSaver = preferences.settingsFlow.first().dataSaverEnabled
             var notice: ChatNotice? = null
             var customNotice: String? = null
             val added = mutableListOf<MessageAttachment>()
             for (uri in uris) {
-                attachmentProcessor.processFileUri(uri).fold(
+                attachmentProcessor.processFileUri(uri, dataSaverEnabled = dataSaver).fold(
                     onSuccess = { att ->
                         added.add(att)
                         if (att.isMetadataOnly) {
@@ -1404,6 +1485,14 @@ class ChatViewModel @Inject constructor(
                     preferences.recordRecentModel(providerId, modelId)
                 }
 
+                val online = connectivityObserver.refreshNow()
+                val isLocalEndpoint = !state.uncensoredMode && activeSpace == null &&
+                    state.selectedProvider?.baseUrl?.let { raw ->
+                        val host = runCatching { java.net.URI(raw).host.orEmpty() }.getOrDefault("")
+                        com.mrx7014.aivo.data.remote.LocalNetworkScanner.isPrivateOrLoopbackHost(host)
+                    } == true
+                val shouldQueueOffline = !online && !isLocalEndpoint
+
                 if (isGhostModeFlow.value) {
                     val userMsg = ChatMessage(
                         id = UUID.randomUUID().toString(),
@@ -1411,10 +1500,20 @@ class ChatViewModel @Inject constructor(
                         role = MessageRole.USER,
                         content = trimmed,
                         attachments = attachments,
+                        isPendingOffline = shouldQueueOffline,
                         createdAt = System.currentTimeMillis()
                     )
                     val updatedHistory = generationManager.ghostMessages.value + userMsg
                     generationManager.setGhostMessages(updatedHistory)
+                    if (shouldQueueOffline) {
+                        ephemeralFlow.update {
+                            it.copy(
+                                offlinePendingBannerDismissedForKey = null,
+                                notice = ChatNotice.OFFLINE_SAVED_PENDING
+                            )
+                        }
+                        return@withContext
+                    }
                     generationManager.startGeneration(
                         conversationId = GenerationManager.GHOST_CONVERSATION_ID,
                         providerId = providerId,
@@ -1467,9 +1566,19 @@ class ChatViewModel @Inject constructor(
                     role = MessageRole.USER,
                     content = trimmed,
                     attachments = attachments,
+                    isPendingOffline = shouldQueueOffline,
                     createdAt = System.currentTimeMillis()
                 )
                 chatRepository.saveMessage(userMsg)
+                if (shouldQueueOffline) {
+                    ephemeralFlow.update {
+                        it.copy(
+                            offlinePendingBannerDismissedForKey = null,
+                            notice = ChatNotice.OFFLINE_SAVED_PENDING
+                        )
+                    }
+                    return@withContext
+                }
                 generationManager.startGeneration(
                     conversationId = convId,
                     providerId = providerId,
@@ -1478,6 +1587,96 @@ class ChatViewModel @Inject constructor(
                     spaceId = spaceId ?: existing?.spaceId,
                     isGhost = false
                 )
+            }
+        }
+    }
+
+    /**
+     * Explicitly triggered ONLY when the user taps "Send now" on the back-online confirmation banner.
+     * Never called automatically when connectivity returns.
+     */
+    fun sendPendingOfflineMessages() {
+        val state = uiState.value
+        val pending = state.pendingOfflineMessages
+        if (pending.isEmpty()) return
+        val activeKey = if (state.isGhostMode) GenerationManager.GHOST_CONVERSATION_ID else state.conversation?.id ?: return
+        if (generationManager.isGenerating(activeKey)) return
+
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                val activeSpace = if (state.uncensoredMode) null else state.activeSpace
+                val providerId = if (state.uncensoredMode || activeSpace != null) null else state.selectedProvider?.id
+                val modelId = when {
+                    state.uncensoredMode -> state.activeUncensoredModel.name
+                    activeSpace != null -> activeSpace.openaiModelId?.takeIf { it.isNotBlank() } ?: activeSpace.name
+                    else -> state.selectedModelId.ifBlank { null }
+                }
+                if (state.isGhostMode) {
+                    val cleared = generationManager.ghostMessages.value.map { msg ->
+                        if (msg.isPendingOffline) msg.copy(isPendingOffline = false) else msg
+                    }
+                    generationManager.setGhostMessages(cleared)
+                    generationManager.startGeneration(
+                        conversationId = GenerationManager.GHOST_CONVERSATION_ID,
+                        providerId = providerId,
+                        modelId = modelId,
+                        persona = state.selectedPersona,
+                        spaceId = activeSpace?.id,
+                        isGhost = true,
+                        inMemoryHistory = cleared
+                    )
+                } else {
+                    pending.forEach { msg ->
+                        chatRepository.clearMessagePendingOffline(msg.id)
+                    }
+                    generationManager.startGeneration(
+                        conversationId = activeKey,
+                        providerId = providerId,
+                        modelId = modelId,
+                        persona = state.selectedPersona,
+                        spaceId = activeSpace?.id,
+                        isGhost = false
+                    )
+                }
+            }
+        }
+    }
+
+    fun dismissOfflinePendingBanner() {
+        ephemeralFlow.update { it.copy(offlinePendingBannerDismissedForKey = currentDraftKey()) }
+    }
+
+    fun continueTruncatedMessage(message: ChatMessage) {
+        val state = uiState.value
+        val activeKey = if (state.isGhostMode) GenerationManager.GHOST_CONVERSATION_ID else message.conversationId
+        if (generationManager.isGenerating(activeKey)) return
+        val providerId = if (state.uncensoredMode || state.activeSpace != null) null else state.selectedProvider?.id
+        val modelId = when {
+            state.uncensoredMode -> state.activeUncensoredModel.name
+            else -> message.modelId?.takeIf { it.isNotBlank() } ?: state.selectedModelId.ifBlank { null }
+        }
+        generationManager.startContinuation(
+            conversationId = activeKey,
+            targetMessage = message,
+            providerId = providerId,
+            modelId = modelId,
+            persona = state.selectedPersona,
+            isGhost = state.isGhostMode,
+            inMemoryHistory = if (state.isGhostMode) generationManager.ghostMessages.value else null
+        )
+    }
+
+    fun toggleMessagePinned(message: ChatMessage) {
+        val nextPinned = !message.isPinned
+        viewModelScope.launch {
+            if (isGhostModeFlow.value) {
+                generationManager.setGhostMessages(
+                    generationManager.ghostMessages.value.map {
+                        if (it.id == message.id) it.copy(isPinned = nextPinned) else it
+                    }
+                )
+            } else {
+                chatRepository.setMessagePinned(message.id, nextPinned)
             }
         }
     }
@@ -1720,6 +1919,176 @@ class ChatViewModel @Inject constructor(
                 chatRepository.updateModelSelection(convId, saved.id, resolvedModel)
             }
             onSaved()
+        }
+    }
+
+    // --- Phase 5: GitHub link preview, On-device OCR, Study mode, Local folder suggestion ---
+
+    private var lastStudyTargetMessage: ChatMessage? = null
+
+    fun fetchGitHubPreview(rawUrl: String) {
+        ephemeralFlow.update {
+            it.copy(githubFetchLoading = true, githubPreview = null, githubErrorKey = null)
+        }
+        viewModelScope.launch {
+            gitHubLinkFetcher.fetchPreview(rawUrl).fold(
+                onSuccess = { preview ->
+                    ephemeralFlow.update {
+                        it.copy(
+                            githubFetchLoading = false,
+                            githubPreview = preview,
+                            githubErrorKey = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    ephemeralFlow.update {
+                        it.copy(
+                            githubFetchLoading = false,
+                            githubPreview = null,
+                            githubErrorKey = err.message ?: "FETCH_FAILED"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun clearGitHubPreview() {
+        ephemeralFlow.update {
+            it.copy(githubFetchLoading = false, githubPreview = null, githubErrorKey = null)
+        }
+    }
+
+    fun attachGitHubPreview(preview: com.mrx7014.aivo.core.network.GitHubFetchedPreview) {
+        val formatted = preview.formatAsUntrustedDataBlock()
+        val attachment = MessageAttachment(
+            id = UUID.randomUUID().toString(),
+            type = com.mrx7014.aivo.domain.model.AttachmentType.FILE,
+            displayName = preview.title.take(80),
+            mimeType = "text/plain",
+            sizeBytes = formatted.toByteArray(Charsets.UTF_8).size.toLong(),
+            localPathOrUri = preview.parsed.canonicalUrl,
+            textContent = formatted,
+            isMetadataOnly = false
+        )
+        draftStore.addAttachments(currentDraftKey(), listOf(attachment))
+        clearGitHubPreview()
+    }
+
+    fun runOnDeviceOcr(uri: Uri, onExtracted: (String) -> Unit) {
+        if (ephemeralFlow.value.isRunningOcr) return
+        ephemeralFlow.update { it.copy(isRunningOcr = true) }
+        viewModelScope.launch {
+            onDeviceOcrEngine.extractText(uri).fold(
+                onSuccess = { text ->
+                    ephemeralFlow.update {
+                        it.copy(
+                            isRunningOcr = false,
+                            notice = if (text.isNotBlank()) ChatNotice.OCR_INSERTED else ChatNotice.OCR_EMPTY,
+                            customNoticeText = null
+                        )
+                    }
+                    if (text.isNotBlank()) {
+                        onExtracted(text)
+                    }
+                },
+                onFailure = {
+                    ephemeralFlow.update {
+                        it.copy(
+                            isRunningOcr = false,
+                            notice = ChatNotice.OCR_FAILED,
+                            customNoticeText = null
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun generateStudyMode(message: ChatMessage) {
+        lastStudyTargetMessage = message
+        ephemeralFlow.update { it.copy(studyModeState = StudyModeUiState.Loading) }
+        viewModelScope.launch {
+            val snap = uiState.value
+            chatRepository.generateStudyDeck(
+                providerId = snap.selectedProvider?.id,
+                modelId = snap.selectedModelId.ifBlank { null },
+                replyText = message.content
+            ).fold(
+                onSuccess = { deck ->
+                    ephemeralFlow.update { it.copy(studyModeState = StudyModeUiState.Ready(deck)) }
+                },
+                onFailure = {
+                    ephemeralFlow.update { it.copy(studyModeState = StudyModeUiState.Error) }
+                }
+            )
+        }
+    }
+
+    fun retryStudyMode() {
+        lastStudyTargetMessage?.let { generateStudyMode(it) }
+    }
+
+    fun dismissStudyMode() {
+        ephemeralFlow.update { it.copy(studyModeState = StudyModeUiState.Idle) }
+    }
+
+    fun evaluateFolderSuggestion() {
+        val snap = uiState.value
+        val conv = snap.conversation ?: return
+        if (snap.isGhostMode || snap.uncensoredMode || conv.folderId != null) return
+        if (conv.id in ephemeralFlow.value.dismissedFolderSuggestionConvIds) return
+        val firstUserText = snap.messages.firstOrNull { it.role == MessageRole.USER }?.content.orEmpty()
+        if (firstUserText.isBlank()) return
+
+        viewModelScope.launch {
+            val folders = chatRepository.observeFolders(isUncensored = false).first()
+            if (folders.isEmpty()) return@launch
+            val existingConvs = chatRepository.observeConversations(query = "", isUncensored = false).first()
+                .filter { it.id != conv.id }
+            val suggestion = com.mrx7014.aivo.core.chat.LocalFolderSuggester.suggestFolder(
+                chatTitle = conv.title,
+                firstUserMessage = firstUserText,
+                folders = folders,
+                existingConversations = existingConvs
+            )
+            ephemeralFlow.update { st ->
+                val updatedMap = st.suggestedFolderByConvId.toMutableMap()
+                if (suggestion != null) {
+                    updatedMap[conv.id] = suggestion.folder
+                } else {
+                    updatedMap.remove(conv.id)
+                }
+                st.copy(suggestedFolderByConvId = updatedMap)
+            }
+        }
+    }
+
+    fun approveSuggestedFolder() {
+        val snap = uiState.value
+        val conv = snap.conversation ?: return
+        val folder = snap.suggestedFolder ?: return
+        viewModelScope.launch {
+            chatRepository.assignFolder(conv.id, folder.id)
+            ephemeralFlow.update { st ->
+                st.copy(
+                    suggestedFolderByConvId = st.suggestedFolderByConvId - conv.id,
+                    dismissedFolderSuggestionConvIds = st.dismissedFolderSuggestionConvIds + conv.id,
+                    notice = ChatNotice.FOLDER_MOVED,
+                    customNoticeText = folder.name
+                )
+            }
+        }
+    }
+
+    fun dismissSuggestedFolder() {
+        val convId = uiState.value.conversation?.id ?: return
+        ephemeralFlow.update { st ->
+            st.copy(
+                suggestedFolderByConvId = st.suggestedFolderByConvId - convId,
+                dismissedFolderSuggestionConvIds = st.dismissedFolderSuggestionConvIds + convId
+            )
         }
     }
 }

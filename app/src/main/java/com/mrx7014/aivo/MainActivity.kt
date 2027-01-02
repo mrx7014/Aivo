@@ -33,6 +33,7 @@ import com.mrx7014.aivo.ui.navigation.IncomingLaunchAction
 import com.mrx7014.aivo.ui.theme.AivoTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -43,6 +44,9 @@ class MainActivity : AppCompatActivity() {
 
     @Inject
     lateinit var searchChallengeCoordinator: SearchChallengeCoordinator
+
+    @Inject
+    lateinit var updateChecker: com.mrx7014.aivo.core.update.UpdateChecker
 
     private val incomingActionFlow = MutableStateFlow<IncomingLaunchAction?>(null)
 
@@ -59,6 +63,12 @@ class MainActivity : AppCompatActivity() {
             val activeSearchChallenge by searchChallengeCoordinator.activeChallenge.collectAsStateWithLifecycle()
             val settings = loadedSettings ?: UserSettings()
             val windowSizeClass = calculateWindowSizeClass(this)
+            val activityScope = androidx.compose.runtime.rememberCoroutineScope()
+
+            var availableUpdate by remember { mutableStateOf<com.mrx7014.aivo.core.update.AppReleaseUpdate?>(null) }
+            var showWhatsNewSheet by remember { mutableStateOf(false) }
+            var checkedAutoUpdateThisSession by remember { mutableStateOf(false) }
+            var evaluatedWhatsNewThisSession by remember { mutableStateOf(false) }
 
             val systemDark = isSystemInDarkTheme()
             val useDarkBars = settings.uncensoredMode || when (settings.themeMode) {
@@ -96,6 +106,69 @@ class MainActivity : AppCompatActivity() {
             var darkwebBootTrigger by remember { mutableIntStateOf(0) }
 
             val isStartupLoading = loadedSettings == null
+
+            // Show What's New once after each update (never overlapping fresh-install Guided Tour)
+            LaunchedEffect(loadedSettings) {
+                val loaded = loadedSettings ?: return@LaunchedEffect
+                if (evaluatedWhatsNewThisSession) return@LaunchedEffect
+                evaluatedWhatsNewThisSession = true
+                val currentCode = BuildConfig.VERSION_CODE
+                val lastSeen = loaded.lastSeenWhatsNewVersionCode
+                if (lastSeen == 0 && !loaded.hasCompletedGuidedTour) {
+                    preferences.setLastSeenWhatsNewVersionCode(currentCode)
+                } else if (lastSeen in 1 until currentCode) {
+                    showWhatsNewSheet = true
+                    preferences.setLastSeenWhatsNewVersionCode(currentCode)
+                }
+            }
+
+            // Daily GitHub Releases update check (at most once per 24h, can be turned off, no silent install)
+            LaunchedEffect(loadedSettings?.autoUpdateCheckEnabled, loadedSettings?.lastUpdateCheckAt) {
+                val loaded = loadedSettings ?: return@LaunchedEffect
+                if (checkedAutoUpdateThisSession) return@LaunchedEffect
+                checkedAutoUpdateThisSession = true
+                if (com.mrx7014.aivo.core.update.UpdateChecker.shouldRunAutomaticCheck(
+                        enabled = loaded.autoUpdateCheckEnabled,
+                        lastCheckedAtMs = loaded.lastUpdateCheckAt
+                    )
+                ) {
+                    preferences.setLastUpdateCheckAt(System.currentTimeMillis())
+                    val result = updateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)
+                    if (result is com.mrx7014.aivo.core.update.UpdateCheckResult.UpdateAvailable) {
+                        availableUpdate = result.update
+                    }
+                }
+            }
+
+            val runManualUpdateCheck: () -> Unit = {
+                activityScope.launch {
+                    android.widget.Toast.makeText(
+                        this@MainActivity,
+                        getString(R.string.update_checking),
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
+                    preferences.setLastUpdateCheckAt(System.currentTimeMillis())
+                    when (val result = updateChecker.checkLatestRelease(BuildConfig.VERSION_NAME)) {
+                        is com.mrx7014.aivo.core.update.UpdateCheckResult.UpdateAvailable -> {
+                            availableUpdate = result.update
+                        }
+                        com.mrx7014.aivo.core.update.UpdateCheckResult.UpToDate -> {
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                getString(R.string.update_up_to_date, BuildConfig.VERSION_NAME),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                        is com.mrx7014.aivo.core.update.UpdateCheckResult.Error -> {
+                            android.widget.Toast.makeText(
+                                this@MainActivity,
+                                getString(R.string.update_check_failed),
+                                android.widget.Toast.LENGTH_SHORT
+                            ).show()
+                        }
+                    }
+                }
+            }
 
             LaunchedEffect(
                 loadedSettings?.uncensoredMode,
@@ -155,6 +228,33 @@ class MainActivity : AppCompatActivity() {
                     windowSizeClass = windowSizeClass,
                     appIcon = settings.appIcon,
                     floatingNavBar = settings.floatingNavBar,
+                    isSimpleMode = settings.uiComplexityMode == com.mrx7014.aivo.core.preferences.UiComplexityMode.SIMPLE,
+                    showGuidedTour = loadedSettings != null && !settings.hasCompletedGuidedTour && incomingAction == null && !showWhatsNewSheet,
+                    guidedTourMuted = settings.guidedTourMuted,
+                    dismissedHintIds = settings.dismissedHintIds,
+                    autoUpdateCheckEnabled = settings.autoUpdateCheckEnabled,
+                    onToggleAutoUpdateCheck = { enabled ->
+                        activityScope.launch {
+                            preferences.setAutoUpdateCheckEnabled(enabled)
+                        }
+                    },
+                    onCheckForUpdatesNow = runManualUpdateCheck,
+                    onShowWhatsNew = { showWhatsNewSheet = true },
+                    onToggleGuidedTourMute = {
+                        activityScope.launch {
+                            preferences.setGuidedTourMuted(!settings.guidedTourMuted)
+                        }
+                    },
+                    onCompleteGuidedTour = {
+                        activityScope.launch {
+                            preferences.setGuidedTourCompleted(true)
+                        }
+                    },
+                    onDismissHint = { hintId ->
+                        activityScope.launch {
+                            preferences.dismissHint(hintId)
+                        }
+                    },
                     activeUncensoredModelName = settings.activeUncensoredModel.name,
                     autoLockOnBackground = settings.uncensoredAutoLockOnBackground,
                     backgroundLockTick = backgroundLockTick,
@@ -166,6 +266,24 @@ class MainActivity : AppCompatActivity() {
                     darkwebBootIsShort = darkwebBootIsShort,
                     onDismissDarkwebBoot = { showDarkwebBoot = false }
                 )
+
+                if (showWhatsNewSheet && !settings.uncensoredMode) {
+                    com.mrx7014.aivo.ui.components.WhatsNewSheet(
+                        onDismiss = { showWhatsNewSheet = false }
+                    )
+                }
+
+                availableUpdate?.let { update ->
+                    com.mrx7014.aivo.ui.components.UpdateAvailableDialog(
+                        update = update,
+                        onOpenDownload = { url ->
+                            runCatching {
+                                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            }
+                        },
+                        onDismiss = { availableUpdate = null }
+                    )
+                }
 
                 activeSearchChallenge?.let { req ->
                     SearchChallengeSheet(
@@ -232,16 +350,24 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             Intent.ACTION_SEND -> {
-                val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()
+                val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
+                val rawText = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
+                val combinedText = when {
+                    rawText.isNotBlank() && subject.isNotBlank() && !rawText.contains(subject, ignoreCase = true) ->
+                        "$subject\n$rawText"
+                    rawText.isNotBlank() -> rawText
+                    subject.isNotBlank() -> subject
+                    else -> null
+                }
                 val streamUri: Uri? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
                 } else {
                     @Suppress("DEPRECATION")
                     intent.getParcelableExtra(Intent.EXTRA_STREAM)
                 }
-                if (streamUri == null && !text.isNullOrBlank()) {
+                if (streamUri == null && !combinedText.isNullOrBlank()) {
                     val spaceLink = com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
-                        .extractSpaceLinkFromSharedText(text)
+                        .extractSpaceLinkFromSharedText(combinedText)
                     if (spaceLink != null) {
                         incomingActionFlow.value = IncomingLaunchAction(
                             id = System.nanoTime(),
@@ -250,23 +376,33 @@ class MainActivity : AppCompatActivity() {
                         )
                         return
                     }
-                    val firstUrl = com.mrx7014.aivo.core.preferences.HuggingFaceUrlParser
-                        .extractFirstUrl(text)
-                    if (firstUrl != null) {
-                        incomingActionFlow.value = IncomingLaunchAction(
-                            id = System.nanoTime(),
-                            sharedText = text,
-                            sharedNonSpaceUrl = firstUrl,
-                            isExternalShortcut = true
-                        )
-                        return
-                    }
                 }
-                if (!text.isNullOrBlank() || streamUri != null) {
+                if (!combinedText.isNullOrBlank() || streamUri != null) {
+                    incomingActionFlow.value = IncomingLaunchAction(
+                        id = System.nanoTime(),
+                        sharedText = combinedText,
+                        sharedUri = streamUri,
+                        sharedUris = listOfNotNull(streamUri),
+                        sharedMime = intent.type,
+                        openNewChat = true,
+                        isExternalShortcut = true
+                    )
+                }
+            }
+            Intent.ACTION_SEND_MULTIPLE -> {
+                val text = intent.getStringExtra(Intent.EXTRA_TEXT)?.trim()?.takeIf { it.isNotBlank() }
+                val streamUris: List<Uri> = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java).orEmpty()
+                } else {
+                    @Suppress("DEPRECATION")
+                    intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+                }.take(8)
+                if (!text.isNullOrBlank() || streamUris.isNotEmpty()) {
                     incomingActionFlow.value = IncomingLaunchAction(
                         id = System.nanoTime(),
                         sharedText = text,
-                        sharedUri = streamUri,
+                        sharedUri = streamUris.firstOrNull(),
+                        sharedUris = streamUris,
                         sharedMime = intent.type,
                         openNewChat = true,
                         isExternalShortcut = true

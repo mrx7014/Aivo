@@ -2,15 +2,10 @@ package com.mrx7014.aivo.ui.screens.models
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Psychology
-import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -19,7 +14,6 @@ import androidx.compose.ui.unit.dp
 import com.mrx7014.aivo.core.preferences.ThemeMode
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.ui.components.ProviderPresetLogoCard
-import com.mrx7014.aivo.ui.screens.chat.RemovableActiveOptionChip
 import com.mrx7014.aivo.ui.theme.AivoTheme
 
 @Preview(name = "Models Header 360dp EN Light", widthDp = 360, showBackground = true)
@@ -56,35 +50,6 @@ private fun ProviderPresetCardsPreview() {
                         onClick = {}
                     )
                 }
-            }
-        }
-    }
-}
-
-@Preview(name = "Composer Removable Chips 360dp EN & Uncensored", widthDp = 360, showBackground = true)
-@Preview(name = "Composer Removable Chips 360dp AR 1.5x", widthDp = 360, locale = "ar", fontScale = 1.5f, uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
-@Composable
-private fun ComposerRemovableChipsPreview() {
-    AivoTheme(themeMode = ThemeMode.DARK, dynamicColor = false) {
-        Surface {
-            Column(
-                modifier = Modifier.padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                RemovableActiveOptionChip(
-                    icon = Icons.Rounded.Public,
-                    label = "Search",
-                    isUncensored = false,
-                    enabled = true,
-                    onRemove = {}
-                )
-                RemovableActiveOptionChip(
-                    icon = Icons.Rounded.Psychology,
-                    label = "Thinking",
-                    isUncensored = true,
-                    enabled = true,
-                    onRemove = {}
-                )
             }
         }
     }

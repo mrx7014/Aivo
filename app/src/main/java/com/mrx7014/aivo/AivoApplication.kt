@@ -11,6 +11,7 @@ class AivoApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        com.mrx7014.aivo.core.crash.CrashLogManager.install(this)
         registerActivityLifecycleCallbacks(object : ActivityLifecycleCallbacks {
             override fun onActivityStarted(activity: Activity) {
                 startedActivities.incrementAndGet()

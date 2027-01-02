@@ -17,9 +17,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.CompareArrows
 import androidx.compose.material.icons.rounded.BookmarkAdd
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -95,7 +97,9 @@ fun MarkdownText(
     modifier: Modifier = Modifier,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     highlightQuery: String = "",
-    onBookmarkCodeBlock: ((language: String, code: String) -> Unit)? = null
+    onBookmarkCodeBlock: ((language: String, code: String) -> Unit)? = null,
+    onSaveCodeBlock: ((language: String, code: String) -> Unit)? = null,
+    onDiffCodeBlock: ((language: String, code: String) -> Unit)? = null
 ) {
     val blocks = remember(markdown) { MarkdownParser.parse(markdown) }
     val uriHandler = LocalUriHandler.current
@@ -149,6 +153,12 @@ fun MarkdownText(
                             code = block.code,
                             highlightQuery = highlightQuery,
                             onBookmark = onBookmarkCodeBlock?.let { cb ->
+                                { cb(block.language, block.code) }
+                            },
+                            onSave = onSaveCodeBlock?.let { cb ->
+                                { cb(block.language, block.code) }
+                            },
+                            onDiff = onDiffCodeBlock?.let { cb ->
                                 { cb(block.language, block.code) }
                             }
                         )
@@ -385,7 +395,9 @@ private fun CodeBlockCard(
     language: String,
     code: String,
     highlightQuery: String = "",
-    onBookmark: (() -> Unit)? = null
+    onBookmark: (() -> Unit)? = null,
+    onSave: (() -> Unit)? = null,
+    onDiff: (() -> Unit)? = null
 ) {
     @Suppress("DEPRECATION")
     val clipboard = LocalClipboardManager.current
@@ -504,6 +516,26 @@ private fun CodeBlockCard(
                                 Text(
                                     text = stringResource(R.string.action_preview),
                                     style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                        if (onDiff != null) {
+                            IconButton(onClick = onDiff) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.CompareArrows,
+                                    contentDescription = stringResource(R.string.code_diff_action_cd),
+                                    tint = palette.comment,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        if (onSave != null) {
+                            IconButton(onClick = onSave) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = stringResource(R.string.code_save_action_cd),
+                                    tint = palette.comment,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }

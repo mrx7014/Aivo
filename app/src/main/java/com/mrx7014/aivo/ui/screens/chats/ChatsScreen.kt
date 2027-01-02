@@ -38,6 +38,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.DriveFileMove
 import androidx.compose.material.icons.rounded.Add
@@ -123,11 +124,13 @@ import com.mrx7014.aivo.ui.components.ChatListModelAvatar
 import com.mrx7014.aivo.ui.components.ChatListModelBadgeResolver
 import com.mrx7014.aivo.ui.components.ChatListSkeleton
 import com.mrx7014.aivo.ui.components.LocalReduceMotion
+import com.mrx7014.aivo.ui.components.TourTargetId
 import com.mrx7014.aivo.ui.components.aivoSharedBounds
 import com.mrx7014.aivo.ui.components.aivoSharedElement
 import com.mrx7014.aivo.ui.components.rememberCollapsibleControlsVisible
 import com.mrx7014.aivo.ui.components.sharedChatLogoKey
 import com.mrx7014.aivo.ui.components.sharedChatTitleKey
+import com.mrx7014.aivo.ui.components.tourSpotlightTarget
 import com.mrx7014.aivo.ui.theme.DarkwebBlood
 import com.mrx7014.aivo.ui.theme.DarkwebBorder
 import com.mrx7014.aivo.ui.theme.DarkwebCrimson
@@ -156,6 +159,7 @@ fun ChatsScreen(
     onOpenGhostChat: () -> Unit = {},
     onOpenSavedLibrary: () -> Unit = {},
     appIcon: AppIconVariant = AppIconVariant.DEFAULT,
+    isSimpleMode: Boolean = false,
     extraBottomPadding: androidx.compose.ui.unit.Dp = 0.dp,
     viewModel: ChatsViewModel = hiltViewModel()
 ) {
@@ -331,7 +335,7 @@ fun ChatsScreen(
                     }
                 },
                 actions = {
-                    if (!isUncensored) {
+                    if (!isUncensored && !isSimpleMode) {
                         IconButton(onClick = onOpenSavedLibrary) {
                             Icon(
                                 imageVector = Icons.Rounded.Bookmarks,
@@ -348,7 +352,11 @@ fun ChatsScreen(
                             1.dp,
                             if (isUncensored) DarkwebCrimson else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                         ),
-                        modifier = Modifier.padding(end = 8.dp)
+                        modifier = Modifier
+                            .padding(end = 8.dp)
+                            .let { mod ->
+                                mod.tourTargetPrivate()
+                            }
                     ) {
                         Row(
                             modifier = Modifier
@@ -374,8 +382,7 @@ fun ChatsScreen(
             )
         },
         bottomBar = {
-            // Item 28 & 31: One-hand bottom dock holding Search + the single primary "New chat" CTA.
-            // Adapts cleanly to floating nav bar, standard nav bar, and open keyboard without overlap.
+            // One-hand bottom dock holding Search + the single primary "New chat" CTA.
             Surface(
                 color = if (isUncensored) DarkwebSurface.copy(alpha = 0.94f)
                 else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -435,7 +442,9 @@ fun ChatsScreen(
                                 ButtonDefaults.buttonColors()
                             },
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                            modifier = Modifier.heightIn(min = 52.dp)
+                            modifier = Modifier
+                                .heightIn(min = 52.dp)
+                                .tourTargetNewChat()
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Add,
@@ -460,11 +469,11 @@ fun ChatsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Item 27: Collapsing folders filter bar hides on scroll down and returns on scroll up
+            // Collapsing folders filter bar (hidden in Simple mode without deleting folders)
             AnimatedVisibility(
-                visible = filtersVisible,
-                enter = if (reduceMotion) fadeIn(tween(0)) else fadeIn(tween(150)) + expandVertically(tween(180)),
-                exit = if (reduceMotion) fadeOut(tween(0)) else fadeOut(tween(120)) + shrinkVertically(tween(160))
+                visible = !isSimpleMode && filtersVisible,
+                enter = com.mrx7014.aivo.ui.components.AivoMotion.expandEnter(reduceMotion),
+                exit = com.mrx7014.aivo.ui.components.AivoMotion.collapseExit(reduceMotion)
             ) {
                 Row(
                     modifier = Modifier
@@ -600,30 +609,42 @@ fun ChatsScreen(
                             val space = conv.spaceId?.let { state.spacesById[it] }
                             val resolvedProviderName = conv.lastModelProviderName?.takeIf { it.isNotBlank() }
                                 ?: conv.providerId?.let { state.providerNamesById[it] }
-                            SwipeableConversationItem(
-                                conversation = conv,
-                                isUncensored = isUncensored,
-                                onSwipePin = { performSwipePin(conv) },
-                                onSwipeDelete = { performSwipeDelete(conv) }
+                            val resolvedProviderPreset = conv.providerId?.let { state.providerPresetsById[it] }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = com.mrx7014.aivo.ui.components.AivoMotion.shortTween(reduceMotion),
+                                        placementSpec = com.mrx7014.aivo.ui.components.AivoMotion.listPlacementSpec(reduceMotion),
+                                        fadeOutSpec = com.mrx7014.aivo.ui.components.AivoMotion.shortTween(reduceMotion)
+                                    )
                             ) {
-                                ConversationRow(
+                                SwipeableConversationItem(
                                     conversation = conv,
-                                    space = space,
-                                    providerName = resolvedProviderName,
-                                    folder = conv.folderId?.let { foldersById[it] },
-                                    isSelected = conv.id == selectedConversationId,
                                     isUncensored = isUncensored,
-                                    onClick = {
-                                        if (conv.conversationType == ConversationType.SPACE && space != null &&
-                                            (space.effectiveMode == SpaceMode.WEBVIEW || space.effectiveMode == SpaceMode.PENDING)
-                                        ) {
-                                            onOpenSpaceWebView(space.id, conv.id)
-                                        } else {
-                                            onOpenConversation(conv.id)
-                                        }
-                                    },
-                                    onOpenActions = { actionSheetConv = conv }
-                                )
+                                    onSwipePin = { performSwipePin(conv) },
+                                    onSwipeDelete = { performSwipeDelete(conv) }
+                                ) {
+                                    ConversationRow(
+                                        conversation = conv,
+                                        space = space,
+                                        providerName = resolvedProviderName,
+                                        providerPreset = resolvedProviderPreset,
+                                        folder = conv.folderId?.let { foldersById[it] },
+                                        isSelected = conv.id == selectedConversationId,
+                                        isUncensored = isUncensored,
+                                        onClick = {
+                                            if (conv.conversationType == ConversationType.SPACE && space != null &&
+                                                (space.effectiveMode == SpaceMode.WEBVIEW || space.effectiveMode == SpaceMode.PENDING)
+                                            ) {
+                                                onOpenSpaceWebView(space.id, conv.id)
+                                            } else {
+                                                onOpenConversation(conv.id)
+                                            }
+                                        },
+                                        onOpenActions = { actionSheetConv = conv }
+                                    )
+                                }
                             }
                         }
                     }
@@ -641,30 +662,42 @@ fun ChatsScreen(
                             val space = conv.spaceId?.let { state.spacesById[it] }
                             val resolvedProviderName = conv.lastModelProviderName?.takeIf { it.isNotBlank() }
                                 ?: conv.providerId?.let { state.providerNamesById[it] }
-                            SwipeableConversationItem(
-                                conversation = conv,
-                                isUncensored = isUncensored,
-                                onSwipePin = { performSwipePin(conv) },
-                                onSwipeDelete = { performSwipeDelete(conv) }
+                            val resolvedProviderPreset = conv.providerId?.let { state.providerPresetsById[it] }
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .animateItem(
+                                        fadeInSpec = com.mrx7014.aivo.ui.components.AivoMotion.shortTween(reduceMotion),
+                                        placementSpec = com.mrx7014.aivo.ui.components.AivoMotion.listPlacementSpec(reduceMotion),
+                                        fadeOutSpec = com.mrx7014.aivo.ui.components.AivoMotion.shortTween(reduceMotion)
+                                    )
                             ) {
-                                ConversationRow(
+                                SwipeableConversationItem(
                                     conversation = conv,
-                                    space = space,
-                                    providerName = resolvedProviderName,
-                                    folder = conv.folderId?.let { foldersById[it] },
-                                    isSelected = conv.id == selectedConversationId,
                                     isUncensored = isUncensored,
-                                    onClick = {
-                                        if (conv.conversationType == ConversationType.SPACE && space != null &&
-                                            (space.effectiveMode == SpaceMode.WEBVIEW || space.effectiveMode == SpaceMode.PENDING)
-                                        ) {
-                                            onOpenSpaceWebView(space.id, conv.id)
-                                        } else {
-                                            onOpenConversation(conv.id)
-                                        }
-                                    },
-                                    onOpenActions = { actionSheetConv = conv }
-                                )
+                                    onSwipePin = { performSwipePin(conv) },
+                                    onSwipeDelete = { performSwipeDelete(conv) }
+                                ) {
+                                    ConversationRow(
+                                        conversation = conv,
+                                        space = space,
+                                        providerName = resolvedProviderName,
+                                        providerPreset = resolvedProviderPreset,
+                                        folder = conv.folderId?.let { foldersById[it] },
+                                        isSelected = conv.id == selectedConversationId,
+                                        isUncensored = isUncensored,
+                                        onClick = {
+                                            if (conv.conversationType == ConversationType.SPACE && space != null &&
+                                                (space.effectiveMode == SpaceMode.WEBVIEW || space.effectiveMode == SpaceMode.PENDING)
+                                            ) {
+                                                onOpenSpaceWebView(space.id, conv.id)
+                                            } else {
+                                                onOpenConversation(conv.id)
+                                            }
+                                        },
+                                        onOpenActions = { actionSheetConv = conv }
+                                    )
+                                }
                             }
                         }
                     }
@@ -709,10 +742,21 @@ fun ChatsScreen(
         FolderEditorDialog(
             initialName = "",
             initialColor = FOLDER_COLOR_PALETTE.first(),
+            initialSystemPrompt = "",
+            initialDefaultProviderId = null,
+            initialDefaultModelId = null,
+            providers = state.providers,
+            isUncensored = isUncensored,
             isEdit = false,
             onDismiss = { showCreateFolderDialog = false },
-            onSave = { name, color ->
-                viewModel.createFolder(name, color)
+            onSave = { name, color, systemPrompt, defaultProviderId, defaultModelId ->
+                viewModel.createFolder(
+                    name = name,
+                    colorHex = color,
+                    systemPrompt = systemPrompt,
+                    defaultProviderId = defaultProviderId,
+                    defaultModelId = defaultModelId
+                )
                 showCreateFolderDialog = false
             }
         )
@@ -722,14 +766,26 @@ fun ChatsScreen(
         FolderEditorDialog(
             initialName = folder.name,
             initialColor = folder.colorHex,
+            initialSystemPrompt = folder.systemPrompt,
+            initialDefaultProviderId = folder.defaultProviderId,
+            initialDefaultModelId = folder.defaultModelId,
+            providers = state.providers,
+            isUncensored = isUncensored,
             isEdit = true,
             onDismiss = { editingFolder = null },
             onDelete = {
                 viewModel.deleteFolder(folder.id)
                 editingFolder = null
             },
-            onSave = { name, color ->
-                viewModel.renameFolder(folder.id, name, color)
+            onSave = { name, color, systemPrompt, defaultProviderId, defaultModelId ->
+                viewModel.updateFolder(
+                    folderId = folder.id,
+                    name = name,
+                    colorHex = color,
+                    systemPrompt = systemPrompt,
+                    defaultProviderId = defaultProviderId,
+                    defaultModelId = defaultModelId
+                )
                 editingFolder = null
             }
         )
@@ -1051,13 +1107,27 @@ private fun SwipeableConversationItem(
 private fun FolderEditorDialog(
     initialName: String,
     initialColor: Long,
+    initialSystemPrompt: String,
+    initialDefaultProviderId: String?,
+    initialDefaultModelId: String?,
+    providers: List<com.mrx7014.aivo.domain.model.ProviderConfig>,
+    isUncensored: Boolean,
     isEdit: Boolean,
     onDismiss: () -> Unit,
     onDelete: (() -> Unit)? = null,
-    onSave: (String, Long) -> Unit
+    onSave: (
+        name: String,
+        colorHex: Long,
+        systemPrompt: String,
+        defaultProviderId: String?,
+        defaultModelId: String?
+    ) -> Unit
 ) {
     var name by remember { mutableStateOf(initialName) }
     var colorHex by remember { mutableLongStateOf(initialColor) }
+    var systemPrompt by remember { mutableStateOf(initialSystemPrompt) }
+    var selectedProviderId by remember { mutableStateOf(initialDefaultProviderId) }
+    var defaultModelId by remember { mutableStateOf(initialDefaultModelId.orEmpty()) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1069,7 +1139,12 @@ private fun FolderEditorDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -1079,7 +1154,9 @@ private fun FolderEditorDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -1101,11 +1178,95 @@ private fun FolderEditorDialog(
                         )
                     }
                 }
+                OutlinedTextField(
+                    value = systemPrompt,
+                    onValueChange = { systemPrompt = it },
+                    label = { Text(stringResource(R.string.folder_instructions_label)) },
+                    placeholder = { Text(stringResource(R.string.folder_instructions_placeholder)) },
+                    minLines = 2,
+                    maxLines = 5,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (!isUncensored && providers.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = stringResource(R.string.folder_default_model_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = selectedProviderId == null,
+                                onClick = {
+                                    selectedProviderId = null
+                                    defaultModelId = ""
+                                },
+                                label = {
+                                    Text(
+                                        text = stringResource(R.string.folder_default_model_none),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            )
+                            providers.forEach { prov ->
+                                FilterChip(
+                                    selected = selectedProviderId == prov.id,
+                                    onClick = {
+                                        selectedProviderId = prov.id
+                                        if (defaultModelId.isBlank()) {
+                                            defaultModelId = prov.defaultModel
+                                                .ifBlank { prov.preset.suggestedDefaultModel }
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = prov.name,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                        if (selectedProviderId != null) {
+                            val chosenProvider = providers.firstOrNull { it.id == selectedProviderId }
+                            OutlinedTextField(
+                                value = defaultModelId,
+                                onValueChange = { defaultModelId = it },
+                                label = { Text(stringResource(R.string.settings_provider_default_model)) },
+                                placeholder = {
+                                    Text(chosenProvider?.preset?.modelPlaceholder.orEmpty())
+                                },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.folder_precedence_note),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(name, colorHex) },
+                onClick = {
+                    onSave(
+                        name,
+                        colorHex,
+                        systemPrompt.trim(),
+                        selectedProviderId,
+                        defaultModelId.trim().ifBlank { null }
+                    )
+                },
                 enabled = name.isNotBlank()
             ) {
                 Text(stringResource(R.string.action_save))
@@ -1134,6 +1295,7 @@ private fun ConversationRow(
     conversation: Conversation,
     space: SpaceConfig?,
     providerName: String?,
+    providerPreset: com.mrx7014.aivo.domain.model.ProviderPreset? = null,
     folder: ChatFolder?,
     isSelected: Boolean,
     isUncensored: Boolean,
@@ -1142,13 +1304,13 @@ private fun ConversationRow(
 ) {
     val outerLayoutDirection = LocalLayoutDirection.current
     val isSpaceChat = conversation.conversationType == ConversationType.SPACE || space != null
-    val subtitleText = remember(isSpaceChat, space?.name, conversation.modelId, providerName) {
+    val subtitleText = remember(isSpaceChat, space?.name, conversation.modelId, providerName, providerPreset) {
         if (isSpaceChat) {
             space?.name?.takeIf { it.isNotBlank() }
                 ?: providerName?.takeIf { it.isNotBlank() }
                 ?: ""
         } else {
-            ChatListModelBadgeResolver.resolve(conversation.modelId, providerName).displayName
+            ChatListModelBadgeResolver.resolve(conversation.modelId, providerName, providerPreset).displayName
         }
     }
     val activityTimeText = remember(conversation.updatedAt) {
@@ -1214,6 +1376,7 @@ private fun ConversationRow(
                     ChatListModelAvatar(
                         modelId = conversation.modelId,
                         providerName = providerName,
+                        providerPreset = providerPreset,
                         isUncensored = isUncensored,
                         size = 40.dp,
                         modifier = logoSharedModifier
@@ -1322,3 +1485,9 @@ private fun ConversationRow(
         }
     }
 }
+
+private fun Modifier.tourTargetPrivate(): Modifier =
+    tourSpotlightTarget(TourTargetId.PRIVATE_CHAT)
+
+private fun Modifier.tourTargetNewChat(): Modifier =
+    tourSpotlightTarget(TourTargetId.NEW_CHAT)

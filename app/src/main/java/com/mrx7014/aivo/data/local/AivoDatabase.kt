@@ -43,7 +43,7 @@ import com.mrx7014.aivo.data.local.entity.UsageRecordEntity
         UsageLimitEntity::class,
         SavedBookmarkEntity::class
     ],
-    version = 11,
+    version = 12,
     exportSchema = true
 )
 abstract class AivoDatabase : RoomDatabase() {
@@ -285,6 +285,18 @@ abstract class AivoDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE personas ADD COLUMN preferredProviderId TEXT")
                 db.execSQL("ALTER TABLE personas ADD COLUMN preferredModelId TEXT")
+            }
+        }
+
+        val MIGRATION_11_12 = object : Migration(11, 12) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE messages ADD COLUMN isTruncated INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE messages ADD COLUMN isPendingOffline INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE messages ADD COLUMN isPinned INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE folders ADD COLUMN systemPrompt TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE folders ADD COLUMN defaultProviderId TEXT")
+                db.execSQL("ALTER TABLE folders ADD COLUMN defaultModelId TEXT")
+                db.execSQL("ALTER TABLE providers ADD COLUMN namedApiKeysJson TEXT NOT NULL DEFAULT '[]'")
             }
         }
     }

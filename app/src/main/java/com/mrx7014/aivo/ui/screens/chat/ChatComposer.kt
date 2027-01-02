@@ -47,7 +47,9 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
@@ -116,6 +118,7 @@ internal fun ChatComposer(
     activeSpace: SpaceConfig?,
     canSend: Boolean,
     hasPendingImage: Boolean,
+    isSimpleMode: Boolean = false,
     slashQuery: String?,
     matchingTemplates: List<PromptTemplate>,
     attachMenuExpanded: Boolean,
@@ -136,12 +139,19 @@ internal fun ChatComposer(
     onStop: () -> Unit,
     onPickPhotos: () -> Unit,
     onPickFiles: () -> Unit,
+    onPickOcrImage: () -> Unit = {},
+    onOpenGitHubFetch: (String) -> Unit = {},
+    onOcrAttachment: ((com.mrx7014.aivo.domain.model.MessageAttachment) -> Unit)? = null,
     onMicClick: () -> Unit,
     onOpenVoiceMode: (() -> Unit)? = null,
     onToggleSearch: () -> Unit,
     onToggleThinking: () -> Unit,
     onOpenAskThree: () -> Unit = {}
 ) {
+    val detectedGitHubLink = remember(inputText) {
+        com.mrx7014.aivo.core.network.GitHubLinkParser.extractFirstGitHubLink(inputText)
+    }
+
     Surface(
         color = if (isUncensored) DarkwebSurface.copy(alpha = 0.96f) else MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = if (isUncensored) 0.dp else 2.dp
@@ -158,16 +168,24 @@ internal fun ChatComposer(
             if (isUncensored) {
                 HorizontalDivider(thickness = 1.dp, color = DarkwebBorder)
             }
-            if (state.isStreaming || state.isProcessingAttachment) {
+            if (state.isStreaming || state.isProcessingAttachment || state.isRunningOcr) {
                 LinearWavyProgressIndicator(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 2.dp)
                 )
             }
+            if (state.isRunningOcr) {
+                Text(
+                    text = stringResource(R.string.ocr_running),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+                )
+            }
 
-            // Slash-command `/` prompt templates picker
-            AnimatedVisibility(visible = slashQuery != null) {
+            // Slash-command `/` prompt templates picker (hidden in Simple mode)
+            AnimatedVisibility(visible = !isSimpleMode && slashQuery != null) {
                 SlashTemplatePopup(
                     templates = matchingTemplates,
                     isUncensored = isUncensored,
@@ -325,15 +343,55 @@ internal fun ChatComposer(
                     state.pendingAttachments.forEach { att ->
                         PendingAttachmentChip(
                             attachment = att,
-                            onRemove = { onRemoveAttachment(att.id) }
+                            onRemove = { onRemoveAttachment(att.id) },
+                            onOcrExtract = onOcrAttachment?.let { cb -> { cb(att) } }
                         )
+                    }
+                }
+            }
+
+            // Detected GitHub file/commit/issue/PR URL preview chip (Item 23)
+            AnimatedVisibility(visible = !isSimpleMode && detectedGitHubLink != null) {
+                detectedGitHubLink?.let { ghLink ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Surface(
+                            onClick = { onOpenGitHubFetch(ghLink.canonicalUrl) },
+                            shape = RoundedCornerShape(99.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Code,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "${stringResource(R.string.github_detected_chip)} · ${ghLink.owner}/${ghLink.repo}",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }
 
             // Billing disclosure when Search is active on a direct Gemini API model
             AnimatedVisibility(
-                visible = !isUncensored && activeSpace == null && state.chatWebSearchEnabled && state.isDirectGeminiActive
+                visible = !isSimpleMode && !isUncensored && activeSpace == null && state.chatWebSearchEnabled && state.isDirectGeminiActive
             ) {
                 Row(
                     modifier = Modifier
@@ -430,8 +488,11 @@ internal fun ChatComposer(
                     value = inputText,
                     onValueChange = onInputTextChange,
                     placeholder = stringResource(
-                        if (isUncensored) R.string.chat_darkweb_placeholder
-                        else R.string.chat_input_placeholder_slash
+                        when {
+                            isUncensored -> R.string.chat_darkweb_placeholder
+                            isSimpleMode -> R.string.chat_input_placeholder
+                            else -> R.string.chat_input_placeholder_slash
+                        }
                     ),
                     isUncensored = isUncensored,
                     isStreaming = state.isStreaming,
@@ -441,158 +502,97 @@ internal fun ChatComposer(
                 )
 
                 val showAttachControl = activeSpace == null || activeSpace.supportsAttachments
-                val showSearchControl = activeSpace == null || activeSpace.supportsSearch
-                val showThinkingControl = activeSpace == null || activeSpace.supportsThinking
-                val showAddMenuControl = showAttachControl || showSearchControl || showThinkingControl
+                val showSearchControl = !isSimpleMode && (activeSpace == null || activeSpace.supportsSearch)
+                val showThinkingControl = !isSimpleMode && (activeSpace == null || activeSpace.supportsThinking)
+                val showAskThreeControl = !isSimpleMode && !isUncensored && activeSpace == null && !state.isGhostMode && state.providers.isNotEmpty()
 
+                // Compact icon-only bottom action bar: guaranteed <= 304dp for all 6 x 48dp controls (fits 360dp cleanly).
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (showAddMenuControl) {
-                        if (isUncensored) {
-                            Surface(
-                                shape = RoundedCornerShape(8.dp),
-                                color = DarkwebSurfaceLow,
-                                border = BorderStroke(1.dp, DarkwebBorder),
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                IconButton(
-                                    onClick = { onAttachMenuExpandedChange(true) },
-                                    enabled = !state.isStreaming && canSend
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = stringResource(R.string.composer_add_menu_desc),
-                                        tint = DarkwebTextPrimary,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-                        } else {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-                                modifier = Modifier.size(48.dp)
-                            ) {
-                                IconButton(
-                                    onClick = { onAttachMenuExpandedChange(true) },
-                                    enabled = !state.isStreaming && canSend
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Add,
-                                        contentDescription = stringResource(R.string.composer_add_menu_desc),
-                                        tint = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.size(22.dp)
-                                    )
-                                }
-                            }
-                        }
+                    if (showAttachControl) {
+                        ComposerCircleIconButton(
+                            icon = Icons.Rounded.Add,
+                            contentDescription = stringResource(R.string.composer_add_menu_desc),
+                            selected = attachMenuExpanded,
+                            isUncensored = isUncensored,
+                            enabled = !state.isStreaming && canSend,
+                            bordered = true,
+                            onClick = { onAttachMenuExpandedChange(true) }
+                        )
                     }
 
-                    // Active options shown as compact removable chips (scrollable so icons never clip)
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        if (showSearchControl && state.chatWebSearchEnabled) {
-                            RemovableActiveOptionChip(
-                                icon = Icons.Rounded.Public,
-                                label = stringResource(R.string.chat_toggle_search),
-                                isUncensored = isUncensored,
-                                enabled = !state.isStreaming,
-                                onRemove = onToggleSearch
-                            )
-                        }
-                        if (showThinkingControl && state.chatThinkingEnabled) {
-                            RemovableActiveOptionChip(
-                                icon = Icons.Rounded.Psychology,
-                                label = stringResource(R.string.chat_toggle_thinking),
-                                isUncensored = isUncensored,
-                                enabled = !state.isStreaming,
-                                onRemove = onToggleThinking
-                            )
-                        }
+                    if (showAskThreeControl) {
+                        ComposerCircleIconButton(
+                            icon = Icons.Rounded.AutoAwesome,
+                            contentDescription = stringResource(R.string.ask_three_menu_label),
+                            selected = false,
+                            isUncensored = false,
+                            enabled = !state.isStreaming && canSend,
+                            bordered = false,
+                            onClick = onOpenAskThree
+                        )
                     }
 
-                    if (isUncensored) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (voiceState.isListening || voiceState.isProcessing) DarkwebBlood else DarkwebSurfaceLow,
-                            border = BorderStroke(
-                                1.dp,
-                                if (voiceState.isListening || voiceState.isProcessing) DarkwebCrimson else DarkwebBorder
-                            ),
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            IconButton(
-                                onClick = onMicClick,
-                                enabled = !state.isStreaming && !voiceState.isProcessing
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Mic,
-                                    contentDescription = stringResource(R.string.chat_voice_input),
-                                    tint = if (voiceState.isListening || voiceState.isProcessing) DarkwebCrimsonBright else DarkwebTextMuted,
-                                    modifier = Modifier.size(19.dp)
-                                )
-                            }
-                        }
-                    } else {
-                        IconButton(
-                            onClick = onMicClick,
-                            enabled = !state.isStreaming && !voiceState.isProcessing,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Mic,
-                                contentDescription = stringResource(R.string.chat_voice_input),
-                                tint = if (voiceState.isListening || voiceState.isProcessing) {
-                                    MaterialTheme.colorScheme.error
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(20.dp)
-                            )
-                        }
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    if (showSearchControl) {
+                        ComposerCircleIconButton(
+                            icon = Icons.Rounded.Public,
+                            contentDescription = stringResource(R.string.chat_toggle_search),
+                            selected = state.chatWebSearchEnabled,
+                            isUncensored = isUncensored,
+                            enabled = !state.isStreaming,
+                            bordered = state.chatWebSearchEnabled,
+                            onClick = onToggleSearch
+                        )
                     }
+
+                    if (showThinkingControl) {
+                        ComposerCircleIconButton(
+                            icon = Icons.Rounded.Psychology,
+                            contentDescription = stringResource(R.string.chat_toggle_thinking),
+                            selected = state.chatThinkingEnabled,
+                            isUncensored = isUncensored,
+                            enabled = !state.isStreaming,
+                            bordered = state.chatThinkingEnabled,
+                            onClick = onToggleThinking
+                        )
+                    }
+
+                    ComposerCircleIconButton(
+                        icon = Icons.Rounded.Mic,
+                        contentDescription = stringResource(R.string.chat_voice_input),
+                        selected = voiceState.isListening || voiceState.isProcessing,
+                        isUncensored = isUncensored,
+                        isErrorAccent = voiceState.isListening || voiceState.isProcessing,
+                        enabled = !state.isStreaming && !voiceState.isProcessing,
+                        bordered = isUncensored || voiceState.isListening || voiceState.isProcessing,
+                        onClick = onMicClick
+                    )
 
                     if (onOpenVoiceMode != null && !isUncensored && activeSpace == null) {
-                        IconButton(
-                            onClick = onOpenVoiceMode,
+                        ComposerCircleIconButton(
+                            icon = Icons.Rounded.GraphicEq,
+                            contentDescription = stringResource(R.string.voice_mode_open_desc),
+                            selected = false,
+                            isUncensored = false,
                             enabled = !state.isStreaming && canSend,
-                            modifier = Modifier.size(48.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.GraphicEq,
-                                contentDescription = stringResource(R.string.voice_mode_open_desc),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(21.dp)
-                            )
-                        }
+                            bordered = false,
+                            onClick = onOpenVoiceMode
+                        )
                     }
                 }
             }
         }
     }
 
-    // Item 28: One-hand thumb-reachable bottom sheet for the + composer menu
+    // Attachments & tools sheet opened from the + button
     val showAttachControl = activeSpace == null || activeSpace.supportsAttachments
-    val showSearchControl = activeSpace == null || activeSpace.supportsSearch
-    val showThinkingControl = activeSpace == null || activeSpace.supportsThinking
-    if (attachMenuExpanded) {
+    if (attachMenuExpanded && showAttachControl) {
         ComposerActionsBottomSheet(
-            isUncensored = isUncensored,
-            showAttachControl = showAttachControl,
-            showSearchControl = showSearchControl,
-            showThinkingControl = showThinkingControl,
-            showAskThreeControl = !isUncensored && activeSpace == null && !state.isGhostMode && state.providers.isNotEmpty(),
-            webSearchEnabled = state.chatWebSearchEnabled,
-            thinkingEnabled = state.chatThinkingEnabled,
+            showGitHubFetch = !isSimpleMode,
             onDismiss = { onAttachMenuExpandedChange(false) },
             onPickPhotos = {
                 onAttachMenuExpandedChange(false)
@@ -602,38 +602,88 @@ internal fun ChatComposer(
                 onAttachMenuExpandedChange(false)
                 onPickFiles()
             },
-            onToggleSearch = {
+            onPickOcrImage = {
                 onAttachMenuExpandedChange(false)
-                onToggleSearch()
+                onPickOcrImage()
             },
-            onToggleThinking = {
+            onOpenGitHubFetch = {
                 onAttachMenuExpandedChange(false)
-                onToggleThinking()
-            },
-            onOpenAskThree = {
-                onAttachMenuExpandedChange(false)
-                onOpenAskThree()
+                onOpenGitHubFetch(detectedGitHubLink?.canonicalUrl.orEmpty())
             }
         )
+    }
+}
+
+@Composable
+private fun ComposerCircleIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    selected: Boolean,
+    isUncensored: Boolean,
+    enabled: Boolean,
+    bordered: Boolean = false,
+    isErrorAccent: Boolean = false,
+    onClick: () -> Unit
+) {
+    val shape = if (isUncensored) RoundedCornerShape(8.dp) else CircleShape
+    val containerColor = when {
+        isErrorAccent && isUncensored -> DarkwebBlood
+        isErrorAccent -> MaterialTheme.colorScheme.errorContainer
+        selected && isUncensored -> DarkwebBlood
+        selected -> MaterialTheme.colorScheme.secondaryContainer
+        bordered && isUncensored -> DarkwebSurfaceLow
+        bordered -> MaterialTheme.colorScheme.surfaceContainerHigh
+        else -> Color.Transparent
+    }
+    val contentColor = when {
+        isErrorAccent && isUncensored -> DarkwebCrimsonBright
+        isErrorAccent -> MaterialTheme.colorScheme.onErrorContainer
+        selected && isUncensored -> DarkwebCrimsonBright
+        selected -> MaterialTheme.colorScheme.onSecondaryContainer
+        isUncensored -> DarkwebTextMuted
+        else -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val borderStroke = when {
+        (selected || isErrorAccent) && isUncensored -> BorderStroke(1.dp, DarkwebCrimson)
+        isErrorAccent -> BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f))
+        selected -> BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.55f))
+        bordered && isUncensored -> BorderStroke(1.dp, DarkwebBorder)
+        bordered -> BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f))
+        else -> null
+    }
+
+    IconButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.size(48.dp)
+    ) {
+        Surface(
+            shape = shape,
+            color = containerColor,
+            border = borderStroke,
+            modifier = Modifier.size(38.dp)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = if (enabled) contentColor else contentColor.copy(alpha = 0.38f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
     }
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun ComposerActionsBottomSheet(
-    isUncensored: Boolean,
-    showAttachControl: Boolean,
-    showSearchControl: Boolean,
-    showThinkingControl: Boolean,
-    showAskThreeControl: Boolean,
-    webSearchEnabled: Boolean,
-    thinkingEnabled: Boolean,
+    showGitHubFetch: Boolean,
     onDismiss: () -> Unit,
     onPickPhotos: () -> Unit,
     onPickFiles: () -> Unit,
-    onToggleSearch: () -> Unit,
-    onToggleThinking: () -> Unit,
-    onOpenAskThree: () -> Unit
+    onPickOcrImage: () -> Unit,
+    onOpenGitHubFetch: () -> Unit
 ) {
     androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -652,45 +702,26 @@ private fun ComposerActionsBottomSheet(
             )
             HorizontalDivider(modifier = Modifier.padding(bottom = 4.dp))
 
-            if (showAttachControl) {
+            ComposerSheetActionRow(
+                icon = Icons.Rounded.Image,
+                label = stringResource(R.string.chat_attach_photos),
+                onClick = onPickPhotos
+            )
+            ComposerSheetActionRow(
+                icon = Icons.AutoMirrored.Rounded.InsertDriveFile,
+                label = stringResource(R.string.chat_attach_files),
+                onClick = onPickFiles
+            )
+            ComposerSheetActionRow(
+                icon = Icons.Rounded.DocumentScanner,
+                label = stringResource(R.string.ocr_action_label),
+                onClick = onPickOcrImage
+            )
+            if (showGitHubFetch) {
                 ComposerSheetActionRow(
-                    icon = Icons.Rounded.Image,
-                    label = stringResource(R.string.chat_attach_photos),
-                    onClick = onPickPhotos
-                )
-                ComposerSheetActionRow(
-                    icon = Icons.AutoMirrored.Rounded.InsertDriveFile,
-                    label = stringResource(R.string.chat_attach_files),
-                    onClick = onPickFiles
-                )
-            }
-            if (showAttachControl && (showSearchControl || showThinkingControl)) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-            }
-            if (showSearchControl) {
-                ComposerSheetActionRow(
-                    icon = Icons.Rounded.Public,
-                    label = stringResource(R.string.composer_menu_web_search),
-                    active = webSearchEnabled,
-                    isUncensored = isUncensored,
-                    onClick = onToggleSearch
-                )
-            }
-            if (showThinkingControl) {
-                ComposerSheetActionRow(
-                    icon = Icons.Rounded.Psychology,
-                    label = stringResource(R.string.composer_menu_thinking),
-                    active = thinkingEnabled,
-                    isUncensored = isUncensored,
-                    onClick = onToggleThinking
-                )
-            }
-            if (showAskThreeControl) {
-                HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-                ComposerSheetActionRow(
-                    icon = Icons.Rounded.AutoAwesome,
-                    label = stringResource(R.string.ask_three_menu_label),
-                    onClick = onOpenAskThree
+                    icon = Icons.Rounded.Code,
+                    label = stringResource(R.string.github_fetch_action),
+                    onClick = onOpenGitHubFetch
                 )
             }
         }
@@ -744,59 +775,6 @@ private fun ComposerSheetActionRow(
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                 )
             }
-        }
-    }
-}
-
-@Composable
-internal fun RemovableActiveOptionChip(
-    icon: ImageVector,
-    label: String,
-    isUncensored: Boolean,
-    enabled: Boolean,
-    onRemove: () -> Unit
-) {
-    val shape = RoundedCornerShape(if (isUncensored) 8.dp else 99.dp)
-    val containerColor = if (isUncensored) DarkwebBlood else MaterialTheme.colorScheme.secondaryContainer
-    val borderColor = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.outlineVariant
-    val contentColor = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onSecondaryContainer
-
-    Surface(
-        onClick = onRemove,
-        enabled = enabled,
-        shape = shape,
-        color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        modifier = Modifier.heightIn(min = 38.dp)
-    ) {
-        Row(
-            modifier = Modifier.padding(start = 10.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(15.dp)
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = if (isUncensored) FontFamily.Monospace else FontFamily.Default
-                ),
-                color = contentColor,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
-            Icon(
-                imageVector = Icons.Rounded.Close,
-                contentDescription = stringResource(R.string.composer_chip_remove_desc, label),
-                tint = contentColor.copy(alpha = 0.85f),
-                modifier = Modifier.size(15.dp)
-            )
         }
     }
 }
@@ -1106,14 +1084,7 @@ internal fun InlineSendStopInputBox(
                     AnimatedContent(
                         targetState = isStreaming,
                         transitionSpec = {
-                            if (reduceMotion) {
-                                fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                            } else {
-                                (fadeIn(tween(150)) + scaleIn(initialScale = 0.78f, animationSpec = tween(150)))
-                                    .togetherWith(
-                                        fadeOut(tween(120)) + scaleOut(targetScale = 0.78f, animationSpec = tween(120))
-                                    )
-                            }
+                            com.mrx7014.aivo.ui.components.AivoMotion.sendStopTransition(reduceMotion)
                         },
                         label = "inline_send_stop_swap"
                     ) { streaming ->

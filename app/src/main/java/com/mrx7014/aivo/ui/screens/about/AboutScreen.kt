@@ -82,6 +82,10 @@ private const val FONT_OFL_ASSET_PATH = "licenses/IBM_PLEX_SANS_ARABIC_OFL.txt"
 @Composable
 fun AboutScreen(
     appIcon: AppIconVariant,
+    autoUpdateCheckEnabled: Boolean = true,
+    onToggleAutoUpdateCheck: (Boolean) -> Unit = {},
+    onCheckForUpdatesNow: () -> Unit = {},
+    onShowWhatsNew: () -> Unit = {},
     onBack: () -> Unit
 ) {
     val isUncensored = LocalUncensoredMode.current
@@ -90,6 +94,7 @@ fun AboutScreen(
     val cardShape = if (isUncensored) RoundedCornerShape(6.dp) else RoundedCornerShape(24.dp)
     val cardBorder = if (isUncensored) BorderStroke(1.dp, DarkwebBorder) else null
     var showFontLicenseDialog by remember { mutableStateOf(false) }
+    var showCrashLogSheet by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = if (isUncensored) Color.Transparent else MaterialTheme.colorScheme.background,
@@ -183,6 +188,92 @@ fun AboutScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            // Updates, What's New, and Local Crash Logs card
+            item {
+                Card(
+                    shape = cardShape,
+                    border = cardBorder,
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isUncensored) DarkwebSurface.copy(alpha = 0.90f)
+                        else MaterialTheme.colorScheme.surfaceContainerLow
+                    )
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.update_check_auto_label),
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = stringResource(R.string.update_check_auto_desc),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            androidx.compose.material3.Switch(
+                                checked = autoUpdateCheckEnabled,
+                                onCheckedChange = onToggleAutoUpdateCheck
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp)
+                                .padding(bottom = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            androidx.compose.material3.FilledTonalButton(
+                                onClick = onCheckForUpdatesNow,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Download,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.update_check_now_btn))
+                            }
+                        }
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        AboutLinkRow(
+                            icon = Icons.Rounded.Code,
+                            title = stringResource(R.string.whats_new_menu_title),
+                            subtitle = stringResource(R.string.whats_new_menu_subtitle),
+                            isUncensored = isUncensored,
+                            onClick = onShowWhatsNew
+                        )
+                        HorizontalDivider(modifier = Modifier.padding(horizontal = 16.dp))
+                        val crashCount = remember(showCrashLogSheet) {
+                            com.mrx7014.aivo.core.crash.CrashLogManager.listLogs(context).size
+                        }
+                        AboutLinkRow(
+                            icon = Icons.Rounded.BugReport,
+                            title = stringResource(R.string.crash_log_title),
+                            subtitle = if (crashCount > 0) {
+                                stringResource(R.string.crash_log_count, crashCount)
+                            } else {
+                                stringResource(R.string.crash_log_subtitle)
+                            },
+                            isUncensored = isUncensored,
+                            onClick = { showCrashLogSheet = true }
                         )
                     }
                 }
@@ -309,6 +400,12 @@ fun AboutScreen(
                     Text(stringResource(R.string.action_close))
                 }
             }
+        )
+    }
+
+    if (showCrashLogSheet) {
+        com.mrx7014.aivo.ui.screens.settings.CrashLogSheet(
+            onDismiss = { showCrashLogSheet = false }
         )
     }
 }

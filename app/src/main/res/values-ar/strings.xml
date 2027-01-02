@@ -1022,4 +1022,184 @@
     <string name="about_font_license_title">الخط العربي</string>
     <string name="about_font_license_subtitle">IBM Plex Sans Arabic · رخصة SIL OFL 1.1</string>
     <string name="about_font_license_dialog_title">IBM Plex Sans Arabic — رخصة SIL OFL 1.1</string>
+
+    <!-- Simple / Advanced Mode -->
+    <string name="settings_mode_title">وضع الواجهة</string>
+    <string name="settings_mode_simple">بسيط</string>
+    <string name="settings_mode_advanced">متقدم</string>
+    <string name="settings_mode_simple_desc">يعرض المحادثة واختيار النموذج والمرفقات والصوت فقط. إخفاء الميزات لا يحذف بياناتك أبداً.</string>
+    <string name="settings_mode_advanced_desc">يعرض كل الأدوات: البحث والتفكير واسأل 3 نماذج والحلبة والمساحات والشخصيات والاستخدام والخصوصية.</string>
+
+    <!-- Guided Tour & One-Time Hints -->
+    <string name="tour_skip">تخطي</string>
+    <string name="tour_back">السابق</string>
+    <string name="tour_next">التالي</string>
+    <string name="tour_done">ابدأ الآن</string>
+    <string name="tour_step_counter">%1$d / %2$d</string>
+    <string name="tour_mute_cd">كتم أصوات الجولة</string>
+    <string name="tour_unmute_cd">تفعيل أصوات الجولة</string>
+    <string name="tour_step_new_chat_title">ابدأ محادثة جديدة</string>
+    <string name="tour_step_new_chat_body">اضغط «جديد» لبدء محادثة فوراً، أو ابحث في محادثاتك السابقة من الشريط المجاور.</string>
+    <string name="tour_step_private_title">محادثة خاصة في أي وقت</string>
+    <string name="tour_step_private_body">افتح جلسة خاصة تبقى في الذاكرة فقط ولا تُحفظ على الجهاز أبداً.</string>
+    <string name="tour_step_models_title">استكشف النماذج</string>
+    <string name="tour_step_models_body">تصفّح النماذج المجانية ونماذج مزوّديك، وقارن السرعة في الحلبة، واحفظ المفضلة.</string>
+    <string name="tour_step_settings_title">المزوّدون والتفضيلات</string>
+    <string name="tour_step_settings_body">أضف مفاتيح API، خصّص المظهر والصوت والنسخ الاحتياطي، أو بدّل بين الوضع البسيط والمتقدم.</string>
+    <string name="settings_replay_tour_title">الجولة التعريفية</string>
+    <string name="settings_replay_tour_subtitle">إعادة عرض الجولة السريعة وتلميحات الشاشات</string>
+    <string name="hint_chat_title">تلميحات سريعة للمحادثة</string>
+    <string name="hint_chat_body">اضغط اسم النموذج بالأعلى لتغييره لهذه المحادثة فقط. استخدم أزرار الأسفل للمرفقات والبحث والتفكير والصوت.</string>
+    <string name="hint_models_title">استكشاف النماذج وإعدادها</string>
+    <string name="hint_models_body">صفّ النماذج حسب الكل أو المجاني أو المدفوع. الضغط على «استخدام» يضبط المزوّد مباشرة من نفس الشاشة.</string>
+    <string name="hint_got_it">فهمت</string>
+
+    <!-- GitHub Releases Update Check -->
+    <string name="update_check_title">تحديثات التطبيق</string>
+    <string name="update_check_auto_label">التحقق يومياً من GitHub Releases</string>
+    <string name="update_check_auto_desc">يتحقق مرة واحدة يومياً على الأكثر ويفتح صفحة التحميل باختيارك فقط دون أي تثبيت صامت.</string>
+    <string name="update_check_now_btn">تحقق الآن</string>
+    <string name="update_checking">جارٍ التحقق من التحديثات…</string>
+    <string name="update_up_to_date">لديك أحدث إصدار بالفعل (v%1$s).</string>
+    <string name="update_check_failed">تعذّر التحقق من التحديثات حالياً.</string>
+    <string name="update_available_title">يتوفر تحديث جديد · %1$s</string>
+    <string name="update_available_notes_empty">إصلاحات وتحسينات في الأداء.</string>
+    <string name="update_download_btn">فتح التحميل</string>
+    <string name="update_later_btn">لاحقاً</string>
+
+    <!-- Local Crash Log -->
+    <string name="crash_log_title">سجل الأعطال</string>
+    <string name="crash_log_subtitle">يُحفظ محلياً فقط مع إخفاء مفاتيح API والأسرار تلقائياً</string>
+    <string name="crash_log_empty">لا توجد سجلات أعطال مسجّلة.</string>
+    <string name="crash_log_copy">نسخ</string>
+    <string name="crash_log_copied">تم نسخ سجل العطل.</string>
+    <string name="crash_log_share">مشاركة</string>
+    <string name="crash_log_clear_all">حذف الكل</string>
+    <string name="crash_log_count">%1$d سجل محفوظ</string>
+
+    <!-- Automatic Weekly Encrypted Backup -->
+    <string name="auto_backup_title">نسخ احتياطي أسبوعي تلقائي</string>
+    <string name="auto_backup_subtitle">يشفّر المحادثات والذكريات والمساحات والشخصيات وتصويتات الحلبة والاستخدام أسبوعياً في مجلد من اختيارك.</string>
+    <string name="auto_backup_enable">تفعيل النسخ الأسبوعي</string>
+    <string name="auto_backup_choose_folder">اختيار المجلد</string>
+    <string name="auto_backup_folder_selected">تم اختيار المجلد</string>
+    <string name="auto_backup_folder_none">لم يتم اختيار مجلد</string>
+    <string name="auto_backup_set_passphrase">تعيين عبارة المرور</string>
+    <string name="auto_backup_change_passphrase">تغيير عبارة المرور</string>
+    <string name="auto_backup_passphrase_saved">عبارة المرور محمية عبر Android Keystore</string>
+    <string name="auto_backup_passphrase_missing">عيّن عبارة مرور أولاً</string>
+    <string name="auto_backup_retention_label">الاحتفاظ بآخر النسخ</string>
+    <string name="auto_backup_retention_count">%1$d نسخ</string>
+    <string name="auto_backup_run_now">نسخ الآن</string>
+    <string name="auto_backup_running">جارٍ إنشاء النسخة…</string>
+    <string name="auto_backup_run_success">تم حفظ النسخة الاحتياطية في مجلدك.</string>
+    <string name="auto_backup_run_failed">فشل النسخ الاحتياطي. تحقق من صلاحية المجلد وعبارة المرور.</string>
+    <string name="auto_backup_last_run">آخر نسخ تلقائي: %1$s</string>
+    <string name="auto_backup_new_phone_title">كيف تعمل الاستعادة على هاتف جديد</string>
+    <string name="auto_backup_new_phone_body">تُشفّر عبارة المرور داخل Android Keystore لهذا الهاتف لتشغيل النسخ الأسبوعي تلقائياً. ولأن مفاتيح Keystore لا تنتقل لهاتف جديد، احتفظ بنسخة من عبارة المرور في مكان آمن. على هاتفك الجديد انقل ملف .aivo-backup وافتح الإعدادات ← الذاكرة والخصوصية ← استيراد نسخة احتياطية وأدخل نفس العبارة.</string>
+
+    <!-- Import ChatGPT Export -->
+    <string name="chatgpt_import_title">استيراد بيانات ChatGPT</string>
+    <string name="chatgpt_import_subtitle">استيراد ملف conversations.json مباشرة أو من داخل ملف ZIP المُصدَّر</string>
+    <string name="chatgpt_import_button">استيراد من ChatGPT</string>
+    <string name="chatgpt_import_preview_title">معاينة استيراد ChatGPT</string>
+    <string name="chatgpt_import_summary">%1$d محادثة · %2$d رسالة</string>
+    <string name="chatgpt_import_duplicates">%1$d مكررة موجودة مسبقاً في Aivo</string>
+    <string name="chatgpt_import_skip_duplicates">تخطي المكررات</string>
+    <string name="chatgpt_import_sample_header">عيّنة من المحادثات</string>
+    <string name="chatgpt_import_confirm">استيراد %1$d محادثة</string>
+    <string name="chatgpt_import_success">تم استيراد %1$d محادثة و%2$d رسالة.</string>
+    <string name="chatgpt_import_failed">تعذّرت قراءة ملف ChatGPT. اختر أرشيف ZIP أو ملف conversations.json.</string>
+    <string name="chatgpt_import_empty">لم يتم العثور على محادثات صالحة في الملف.</string>
+
+    <!-- What's New Sheet -->
+    <string name="whats_new_title">الجديد في Aivo %1$s</string>
+    <string name="whats_new_menu_title">ما الجديد</string>
+    <string name="whats_new_menu_subtitle">استعرض أبرز إضافات هذا الإصدار</string>
+    <string name="whats_new_item_1_title">شريط محادثة أوضح وأسرع</string>
+    <string name="whats_new_item_1_body">شعار المزوّد في القائمة والهيدر، زر الخاص كأيقونة، وأزرار البحث والتفكير واسأل 3 نماذج مباشرة في الأسفل.</string>
+    <string name="whats_new_item_2_title">الوضع البسيط أو المتقدم</string>
+    <string name="whats_new_item_2_body">بدّل بين واجهة مركّزة وكاملة الأدوات في أي وقت دون حذف أي بيانات.</string>
+    <string name="whats_new_item_3_title">النسخ الاحتياطي واستيراد ChatGPT والأدوات</string>
+    <string name="whats_new_item_3_body">نسخ أسبوعي مشفّر عبر Keystore، استيراد ChatGPT، سجل أعطال محلي، فروقات الكود، تثبيت الرسائل، وOCR محلي.</string>
+    <string name="whats_new_continue">متابعة</string>
+
+    <!-- Phase 4: Continue cut-off replies, Offline pending, Pin messages, Data saver, Code diff, Save code -->
+    <string name="chat_continue_btn">متابعة</string>
+    <string name="chat_truncated_badge">وصل الرد إلى حد الطول</string>
+    <string name="chat_offline_saved_pending">تم الحفظ كمعلّق بدون اتصال. سينتظر تأكيدك عند عودة الإنترنت.</string>
+    <string name="chat_pending_offline_chip">معلّق · بدون اتصال</string>
+    <string name="chat_offline_back_online_title">عاد الاتصال · %1$d رسالة معلّقة</string>
+    <string name="chat_offline_send_now">إرسال الآن</string>
+    <string name="chat_offline_keep_pending">إبقاؤها معلّقة</string>
+    <string name="chat_pin_message_cd">تثبيت الرسالة</string>
+    <string name="chat_unpin_message_cd">إلغاء تثبيت الرسالة</string>
+    <string name="chat_pinned_message_badge">مثبّتة</string>
+    <string name="chat_pinned_bar_label">المثبّتة (%1$d/%2$d)</string>
+    <string name="chat_pinned_sheet_title">الرسائل المثبّتة</string>
+    <string name="settings_data_saver_title">توفير البيانات</string>
+    <string name="settings_data_saver_subtitle">ضغط الصور الكبيرة قبل رفعها لتوفير استهلاك البيانات</string>
+    <string name="code_diff_action_cd">مقارنة مع الكود السابق</string>
+    <string name="code_diff_title">فروقات الكود</string>
+    <string name="code_diff_added_badge">+%1$d مضاف</string>
+    <string name="code_diff_removed_badge">-%1$d محذوف</string>
+    <string name="code_diff_identical">نسختا الكود متطابقتان تماماً.</string>
+    <string name="code_save_action_cd">حفظ ملف الكود</string>
+    <string name="code_save_zip_btn">حفظ كل الأكواد (.zip)</string>
+    <string name="code_save_success">تم حفظ %1$s</string>
+    <string name="code_save_failed">تعذّر حفظ ملف الكود.</string>
+
+    <!-- Phase 5: Template variables, Folder instructions, GitHub links, Multiple API keys, OCR, Study mode, Folder suggestion -->
+    <string name="template_vars_title">تعبئة متغيّرات القالب</string>
+    <string name="template_vars_preview">معاينة</string>
+    <string name="template_vars_insert">إدراج</string>
+    <string name="folder_instructions_label">تعليمات المجلد (اختياري)</string>
+    <string name="folder_instructions_placeholder">أمر نظام مخصّص يُطبّق على محادثات هذا المجلد…</string>
+    <string name="folder_default_model_label">النموذج الافتراضي (اختياري)</string>
+    <string name="folder_default_model_none">استخدام الافتراضي للتطبيق / الشخصية</string>
+    <string name="folder_precedence_note">تعليمات المجلد ونموذجه الافتراضي لها الأولوية على إعدادات الشخصية في محادثات هذا المجلد.</string>
+    <string name="github_fetch_action">جلب رابط GitHub</string>
+    <string name="github_fetch_title">جلب محتوى من GitHub</string>
+    <string name="github_fetch_url_label">رابط ملف أو commit أو issue أو PR في GitHub</string>
+    <string name="github_fetch_url_placeholder">https://github.com/owner/repo/blob/main/file.kt</string>
+    <string name="github_fetch_btn">معاينة الرابط</string>
+    <string name="github_fetching">جارٍ الجلب…</string>
+    <string name="github_untrusted_notice">يُغلَّف محتوى GitHub كبيانات خارجية فقط وليس كتعليمات للنموذج.</string>
+    <string name="github_truncated_notice">تم قصّ المحتوى للالتزام بالحد الآمن للحجم.</string>
+    <string name="github_attach_btn">إرفاق بالمحادثة</string>
+    <string name="github_fetch_invalid">أدخل رابط https://github.com صالح لملف أو commit أو issue أو PR.</string>
+    <string name="github_fetch_error">تعذّر جلب رابط GitHub (تحقّق أن المستودع عام أو من حد الطلبات).</string>
+    <string name="github_detected_chip">معاينة رابط GitHub</string>
+    <string name="named_keys_section_title">مفاتيح API المسمّاة</string>
+    <string name="named_keys_manual_note">مشفّرة بـ Android Keystore. التبديل يدوي فقط ولا يتم التدوير التلقائي أبداً.</string>
+    <string name="named_keys_active_badge">نشط</string>
+    <string name="named_keys_switch_btn">استخدام</string>
+    <string name="named_keys_label_hint">اسم المفتاح (مثلاً: عمل، شخصي)</string>
+    <string name="named_keys_value_hint">الصق مفتاح API</string>
+    <string name="named_keys_add_btn">إضافة مفتاح</string>
+    <string name="ocr_action_label">استخراج النص من صورة (OCR)</string>
+    <string name="ocr_chip_cd">استخراج النص عبر OCR</string>
+    <string name="ocr_running">جارٍ قراءة النص العربي والإنجليزي محلياً…</string>
+    <string name="ocr_empty">لم يتم العثور على نص مقروء في هذه الصورة.</string>
+    <string name="ocr_failed">تعذّر على محرك OCR المحلي قراءة الصورة.</string>
+    <string name="ocr_inserted">تم استخراج النص محلياً وإضافته لحقل الكتابة.</string>
+    <string name="study_mode_action_cd">وضع المذاكرة (بطاقات واختبار)</string>
+    <string name="study_mode_title">وضع المذاكرة</string>
+    <string name="study_mode_tab_flashcards">البطاقات</string>
+    <string name="study_mode_tab_quiz">اختبار</string>
+    <string name="study_mode_generating">جارٍ إعداد البطاقات والاختبار…</string>
+    <string name="study_mode_failed">تعذّر إنشاء محتوى المذاكرة من هذا الرد.</string>
+    <string name="study_mode_tap_flip">اضغط لقلب البطاقة</string>
+    <string name="study_mode_front">السؤال</string>
+    <string name="study_mode_back">الإجابة</string>
+    <string name="study_mode_prev">السابق</string>
+    <string name="study_mode_next">التالي</string>
+    <string name="study_mode_score">النتيجة: %1$d / %2$d</string>
+    <string name="study_mode_correct">إجابة صحيحة!</string>
+    <string name="study_mode_incorrect">غير صحيحة</string>
+    <string name="study_mode_restart">إعادة الاختبار</string>
+    <string name="folder_suggest_title">مجلد مقترح: %1$s</string>
+    <string name="folder_suggest_move">نقل</string>
+    <string name="folder_suggest_dismiss">تجاهل</string>
+    <string name="folder_moved_toast">تم نقل المحادثة إلى %1$s</string>
 </resources>

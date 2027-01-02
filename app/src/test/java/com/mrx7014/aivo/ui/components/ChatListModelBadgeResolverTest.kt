@@ -1,6 +1,9 @@
 package com.mrx7014.aivo.ui.components
 
 import com.mrx7014.aivo.R
+import com.mrx7014.aivo.core.preferences.DEFAULT_DPI_SCALE
+import com.mrx7014.aivo.core.preferences.UserSettings
+import com.mrx7014.aivo.domain.model.ProviderPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -10,62 +13,97 @@ import org.junit.Test
 class ChatListModelBadgeResolverTest {
 
     @Test
-    fun resolvesBundledLogosForKnownModelFamilies() {
-        val gemini = ChatListModelBadgeResolver.resolve("gemini-2.5-flash", "Google")
-        assertEquals(R.drawable.ic_brand_gemini, gemini.logoRes)
-        assertNull(gemini.fallbackLetter)
-        assertTrue(gemini.displayName.contains("Gemini", ignoreCase = true))
+    fun resolvesProviderLogoInsteadOfModelMakerLogo() {
+        val deepseekOnOpenRouter = ChatListModelBadgeResolver.resolve(
+            modelId = "deepseek/deepseek-r1-0528:free",
+            providerName = "OpenRouter",
+            providerPreset = ProviderPreset.OPENROUTER
+        )
+        assertEquals(R.drawable.ic_brand_openrouter, deepseekOnOpenRouter.logoRes)
+        assertTrue(deepseekOnOpenRouter.tintMonochrome)
+        assertNull(deepseekOnOpenRouter.fallbackLetter)
+        assertTrue(deepseekOnOpenRouter.displayName.contains("DeepSeek", ignoreCase = true))
 
-        val llama = ChatListModelBadgeResolver.resolve("meta-llama/llama-3.3-70b-instruct:free", "OpenRouter")
-        assertEquals(R.drawable.ic_brand_meta, llama.logoRes)
-        assertNull(llama.fallbackLetter)
-        assertTrue(llama.displayName.contains("Llama", ignoreCase = true))
+        val llamaOnGroq = ChatListModelBadgeResolver.resolve(
+            modelId = "meta-llama/llama-3.3-70b-versatile",
+            providerName = "Groq",
+            providerPreset = ProviderPreset.GROQ
+        )
+        assertEquals(R.drawable.ic_brand_groq, llamaOnGroq.logoRes)
+        assertNull(llamaOnGroq.fallbackLetter)
+        assertTrue(llamaOnGroq.displayName.contains("Llama", ignoreCase = true))
 
-        val deepseek = ChatListModelBadgeResolver.resolve("deepseek/deepseek-r1-0528:free", "OpenRouter")
-        assertEquals(R.drawable.ic_brand_deepseek, deepseek.logoRes)
-        assertNull(deepseek.fallbackLetter)
+        val claudeOnOpenRouterByName = ChatListModelBadgeResolver.resolve(
+            modelId = "anthropic/claude-3.5-sonnet",
+            providerName = "OpenRouter"
+        )
+        assertEquals(R.drawable.ic_brand_openrouter, claudeOnOpenRouterByName.logoRes)
+        assertNull(claudeOnOpenRouterByName.fallbackLetter)
 
-        val gpt = ChatListModelBadgeResolver.resolve("openai/gpt-4o-mini", "OpenAI")
-        assertEquals(R.drawable.ic_brand_openai, gpt.logoRes)
-        assertTrue(gpt.tintMonochrome)
-        assertNull(gpt.fallbackLetter)
+        val geminiOnGoogle = ChatListModelBadgeResolver.resolve(
+            modelId = "gemini-2.5-flash",
+            providerName = "Google Gemini",
+            providerPreset = ProviderPreset.GOOGLE
+        )
+        assertEquals(R.drawable.ic_brand_gemini, geminiOnGoogle.logoRes)
+        assertNull(geminiOnGoogle.fallbackLetter)
 
-        val claude = ChatListModelBadgeResolver.resolve("anthropic/claude-3.5-sonnet", "OpenRouter")
-        assertEquals(R.drawable.ic_brand_anthropic, claude.logoRes)
-        assertNull(claude.fallbackLetter)
+        val nimLlama = ChatListModelBadgeResolver.resolve(
+            modelId = "meta/llama-3.1-405b-instruct",
+            providerName = "NVIDIA NIM",
+            providerPreset = ProviderPreset.NVIDIA
+        )
+        assertEquals(R.drawable.ic_brand_nvidia, nimLlama.logoRes)
+        assertNull(nimLlama.fallbackLetter)
 
-        val groqCompound = ChatListModelBadgeResolver.resolve("groq/compound-mini", "Groq")
-        assertEquals(R.drawable.ic_brand_groq, groqCompound.logoRes)
+        val openaiDirect = ChatListModelBadgeResolver.resolve(
+            modelId = "gpt-4o-mini",
+            providerName = "OpenAI"
+        )
+        assertEquals(R.drawable.ic_brand_openai, openaiDirect.logoRes)
+        assertTrue(openaiDirect.tintMonochrome)
     }
 
     @Test
-    fun usesModelsFirstLetterWhenModelHasNoBundledLogo() {
-        val custom = ChatListModelBadgeResolver.resolve("xortron-v2", "Aivo Dark")
-        assertNull(custom.logoRes)
-        assertEquals("X", custom.fallbackLetter)
-        assertTrue(custom.displayName.isNotBlank())
+    fun usesCustomProviderFirstLetterInsteadOfModelMakerLogo() {
+        val customGateway = ChatListModelBadgeResolver.resolve(
+            modelId = "deepseek/deepseek-r1",
+            providerName = "My Local Gateway",
+            providerPreset = ProviderPreset.CUSTOM
+        )
+        assertNull(customGateway.logoRes)
+        assertEquals("M", customGateway.fallbackLetter)
+        assertTrue(customGateway.displayName.contains("DeepSeek", ignoreCase = true))
 
-        val arcee = ChatListModelBadgeResolver.resolve("arcee-ai/trinity-mini:free", "OpenRouter")
-        assertNull(arcee.logoRes)
-        assertEquals("T", arcee.fallbackLetter)
-        assertEquals("Trinity Mini", arcee.displayName)
+        val aivoDark = ChatListModelBadgeResolver.resolve("xortron-v2", "Aivo Dark")
+        assertNull(aivoDark.logoRes)
+        assertEquals("A", aivoDark.fallbackLetter)
+        assertTrue(aivoDark.displayName.isNotBlank())
     }
 
     @Test
-    fun hidesSecondLineAndUsesProviderFirstLetterForOldChatsWithUnknownModel() {
-        val oldChat = ChatListModelBadgeResolver.resolve(modelId = null, providerName = "Groq")
-        assertNull(oldChat.logoRes)
-        assertEquals("", oldChat.displayName)
-        assertEquals("G", oldChat.fallbackLetter)
+    fun hidesSecondLineAndUsesProviderLogoForOldChatsWithUnknownModel() {
+        val oldGroq = ChatListModelBadgeResolver.resolve(modelId = null, providerName = "Groq")
+        assertEquals(R.drawable.ic_brand_groq, oldGroq.logoRes)
+        assertEquals("", oldGroq.displayName)
+        assertNull(oldGroq.fallbackLetter)
 
-        val blankModel = ChatListModelBadgeResolver.resolve(modelId = "   ", providerName = "openrouter")
-        assertNull(blankModel.logoRes)
-        assertEquals("", blankModel.displayName)
-        assertEquals("O", blankModel.fallbackLetter)
+        val customBlankModel = ChatListModelBadgeResolver.resolve(modelId = "   ", providerName = "Custom Box")
+        assertNull(customBlankModel.logoRes)
+        assertEquals("", customBlankModel.displayName)
+        assertEquals("C", customBlankModel.fallbackLetter)
     }
 
     @Test
-    fun handlesArabicModelAndProviderNamesCleanly() {
+    fun handlesLegacyChatsWithMissingProviderAndArabicNames() {
+        val legacyKimi = ChatListModelBadgeResolver.resolve(
+            modelId = "moonshotai/kimi-k2-instruct",
+            providerName = null
+        )
+        assertEquals(R.drawable.ic_brand_kimi, legacyKimi.logoRes)
+        assertTrue(legacyKimi.needsDarkLightModeBackdrop)
+        assertNotNull(legacyKimi.displayName)
+
         val arabicCustom = ChatListModelBadgeResolver.resolve(modelId = "نموذج مخصص", providerName = null)
         assertNull(arabicCustom.logoRes)
         assertEquals("ن", arabicCustom.fallbackLetter)
@@ -78,10 +116,10 @@ class ChatListModelBadgeResolverTest {
     }
 
     @Test
-    fun kimiFlagsDarkBackdropForLightModeContrast() {
-        val kimi = ChatListModelBadgeResolver.resolve("moonshotai/kimi-k2-instruct", "Groq")
-        assertEquals(R.drawable.ic_brand_kimi, kimi.logoRes)
-        assertTrue(kimi.needsDarkLightModeBackdrop)
-        assertNotNull(kimi.displayName)
+    fun defaultRelativeUiScaleIsNinetyPercent() {
+        assertEquals(0.90f, DEFAULT_DPI_SCALE, 0.0001f)
+        assertEquals(0.90f, UserSettings().dpiScale, 0.0001f)
+        // Relative scale: 420 dpi * 0.90 = 378 dpi
+        assertEquals(378, kotlin.math.round(420 * DEFAULT_DPI_SCALE).toInt())
     }
 }

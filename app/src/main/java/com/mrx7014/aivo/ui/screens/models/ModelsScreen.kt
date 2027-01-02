@@ -133,6 +133,9 @@ fun ModelsScreen(
     onOpenConversation: (String) -> Unit = {},
     onOpenArena: (presetModelId: String?) -> Unit = {},
     onOpenSpaceTarget: (SpaceOpenTarget) -> Unit = {},
+    isSimpleMode: Boolean = false,
+    showOneTimeHint: Boolean = false,
+    onDismissOneTimeHint: () -> Unit = {},
     extraBottomPadding: Dp = 0.dp,
     viewModel: ModelsViewModel = hiltViewModel()
 ) {
@@ -150,6 +153,12 @@ fun ModelsScreen(
     var selectedModelDetails by remember { mutableStateOf<AiModel?>(null) }
     var topModelsVisibleCount by remember { mutableIntStateOf(VerifiedFreeModels.ALL.size) }
     var spacesVisibleCount by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(isSimpleMode, state.activeTab) {
+        if (isSimpleMode && (state.activeTab == ModelsTab.TOP_MODELS || state.activeTab == ModelsTab.SPACES)) {
+            viewModel.selectTab(ModelsTab.VERIFIED_FREE)
+        }
+    }
 
     val imeOpen = WindowInsets.ime.getBottom(density) > 0
     val activeListState = when (state.activeTab) {
@@ -169,13 +178,20 @@ fun ModelsScreen(
         viewModel.consumeToast()
     }
 
-    // Tab order: Explore, Top, Spaces, Saved
-    val segments = listOf(
-        ModelsTab.VERIFIED_FREE to R.string.models_segment_explore,
-        ModelsTab.TOP_MODELS to R.string.models_segment_top,
-        ModelsTab.SPACES to R.string.models_segment_spaces,
-        ModelsTab.FAVORITES to R.string.models_segment_favorites
-    )
+    // Tab order: Explore, Top, Spaces, Saved (Simple mode shows Explore and Saved only)
+    val segments = if (isSimpleMode) {
+        listOf(
+            ModelsTab.VERIFIED_FREE to R.string.models_segment_explore,
+            ModelsTab.FAVORITES to R.string.models_segment_favorites
+        )
+    } else {
+        listOf(
+            ModelsTab.VERIFIED_FREE to R.string.models_segment_explore,
+            ModelsTab.TOP_MODELS to R.string.models_segment_top,
+            ModelsTab.SPACES to R.string.models_segment_spaces,
+            ModelsTab.FAVORITES to R.string.models_segment_favorites
+        )
+    }
 
     val visibleItemCount = when (state.activeTab) {
         ModelsTab.VERIFIED_FREE -> state.exploreModels.size
@@ -199,7 +215,7 @@ fun ModelsScreen(
         },
         bottomBar = {
             if (showBottomSearchDock) {
-                // Item 28: One-hand thumb-reachable bottom search dock adapting cleanly to floating nav & keyboard
+                // One-hand thumb-reachable bottom search dock adapting cleanly to floating nav & keyboard
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
                     tonalElevation = 2.dp
@@ -249,11 +265,18 @@ fun ModelsScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            // Item 27: Segmented tab switch collapses on scroll down and returns immediately on scroll up
+            com.mrx7014.aivo.ui.components.OneTimeScreenHintCard(
+                visible = showOneTimeHint,
+                title = stringResource(R.string.hint_models_title),
+                body = stringResource(R.string.hint_models_body),
+                onDismiss = onDismissOneTimeHint
+            )
+
+            // Segmented tab switch collapses on scroll down and returns immediately on scroll up
             AnimatedVisibility(
                 visible = filtersVisible,
-                enter = if (reduceMotion) fadeIn(tween(0)) else fadeIn(tween(150)) + expandVertically(tween(180)),
-                exit = if (reduceMotion) fadeOut(tween(0)) else fadeOut(tween(120)) + shrinkVertically(tween(160))
+                enter = com.mrx7014.aivo.ui.components.AivoMotion.expandEnter(reduceMotion),
+                exit = com.mrx7014.aivo.ui.components.AivoMotion.collapseExit(reduceMotion)
             ) {
                 SingleChoiceSegmentedButtonRow(
                     modifier = Modifier
@@ -280,64 +303,71 @@ fun ModelsScreen(
 
             val listExtraBottom = if (showBottomSearchDock) 0.dp else extraBottomPadding
 
-            when (state.activeTab) {
-                ModelsTab.VERIFIED_FREE -> ExploreModelsTab(
-                    state = state,
-                    listState = exploreListState,
-                    filtersVisible = filtersVisible,
-                    reduceMotion = reduceMotion,
-                    extraBottomPadding = listExtraBottom,
-                    onSelectPriceFilter = viewModel::selectPriceFilter,
-                    onSyncConfiguredProviders = viewModel::refreshConfiguredProviderCatalogs,
-                    onVerifyOpenRouterLive = viewModel::verifyOpenRouterLive,
-                    onToggleFavorite = viewModel::toggleFavorite,
-                    onOpenDetails = { selectedModelDetails = it },
-                    onUseModel = { model ->
-                        viewModel.useModel(
-                            preset = model.providerPreset,
-                            modelId = model.id,
-                            modelDisplayName = model.displayName,
-                            explicitProviderId = model.providerId,
-                            activeConversationId = activeConversationId,
-                            onReadyForChat = onOpenConversation
-                        )
-                    }
-                )
-                ModelsTab.TOP_MODELS -> TopModelsContent(
-                    onOpenConversation = onOpenConversation,
-                    onOpenArena = onOpenArena,
-                    extraBottomPadding = listExtraBottom,
-                    onShowToast = { msg ->
-                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
-                    },
-                    onVisibleCountChanged = { topModelsVisibleCount = it }
-                )
-                ModelsTab.SPACES -> SpacesSection(
-                    filterQuery = state.searchQuery,
-                    extraBottomPadding = listExtraBottom,
-                    onOpenSpaceTarget = onOpenSpaceTarget,
-                    onShowToast = { msg ->
-                        coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
-                    },
-                    onVisibleCountChanged = { spacesVisibleCount = it }
-                )
-                ModelsTab.FAVORITES -> FavoritesTab(
-                    favorites = state.favorites,
-                    listState = favoritesListState,
-                    extraBottomPadding = listExtraBottom,
-                    onToggleFavorite = viewModel::toggleFavorite,
-                    onOpenDetails = { selectedModelDetails = it },
-                    onUseModel = { model ->
-                        viewModel.useModel(
-                            preset = model.providerPreset,
-                            modelId = model.id,
-                            modelDisplayName = model.displayName,
-                            explicitProviderId = model.providerId,
-                            activeConversationId = activeConversationId,
-                            onReadyForChat = onOpenConversation
-                        )
-                    }
-                )
+            androidx.compose.animation.AnimatedContent(
+                targetState = state.activeTab,
+                transitionSpec = { com.mrx7014.aivo.ui.components.AivoMotion.tabTransition(reduceMotion) },
+                label = "models_tab_transition",
+                modifier = Modifier.weight(1f)
+            ) { activeTab ->
+                when (activeTab) {
+                    ModelsTab.VERIFIED_FREE -> ExploreModelsTab(
+                        state = state,
+                        listState = exploreListState,
+                        filtersVisible = filtersVisible,
+                        reduceMotion = reduceMotion,
+                        extraBottomPadding = listExtraBottom,
+                        onSelectPriceFilter = viewModel::selectPriceFilter,
+                        onSyncConfiguredProviders = viewModel::refreshConfiguredProviderCatalogs,
+                        onVerifyOpenRouterLive = viewModel::verifyOpenRouterLive,
+                        onToggleFavorite = viewModel::toggleFavorite,
+                        onOpenDetails = { selectedModelDetails = it },
+                        onUseModel = { model ->
+                            viewModel.useModel(
+                                preset = model.providerPreset,
+                                modelId = model.id,
+                                modelDisplayName = model.displayName,
+                                explicitProviderId = model.providerId,
+                                activeConversationId = activeConversationId,
+                                onReadyForChat = onOpenConversation
+                            )
+                        }
+                    )
+                    ModelsTab.TOP_MODELS -> TopModelsContent(
+                        onOpenConversation = onOpenConversation,
+                        onOpenArena = onOpenArena,
+                        extraBottomPadding = listExtraBottom,
+                        onShowToast = { msg ->
+                            coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                        },
+                        onVisibleCountChanged = { topModelsVisibleCount = it }
+                    )
+                    ModelsTab.SPACES -> SpacesSection(
+                        filterQuery = state.searchQuery,
+                        extraBottomPadding = listExtraBottom,
+                        onOpenSpaceTarget = onOpenSpaceTarget,
+                        onShowToast = { msg ->
+                            coroutineScope.launch { snackbarHostState.showSnackbar(msg) }
+                        },
+                        onVisibleCountChanged = { spacesVisibleCount = it }
+                    )
+                    ModelsTab.FAVORITES -> FavoritesTab(
+                        favorites = state.favorites,
+                        listState = favoritesListState,
+                        extraBottomPadding = listExtraBottom,
+                        onToggleFavorite = viewModel::toggleFavorite,
+                        onOpenDetails = { selectedModelDetails = it },
+                        onUseModel = { model ->
+                            viewModel.useModel(
+                                preset = model.providerPreset,
+                                modelId = model.id,
+                                modelDisplayName = model.displayName,
+                                explicitProviderId = model.providerId,
+                                activeConversationId = activeConversationId,
+                                onReadyForChat = onOpenConversation
+                            )
+                        }
+                    )
+                }
             }
         }
     }

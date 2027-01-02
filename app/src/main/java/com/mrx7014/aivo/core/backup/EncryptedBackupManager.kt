@@ -45,6 +45,9 @@ data class BackupFolderDto(
     val name: String,
     val colorHex: Long = 0xFF00A896L,
     val isUncensored: Boolean = false,
+    val systemPrompt: String = "",
+    val defaultProviderId: String? = null,
+    val defaultModelId: String? = null,
     val createdAt: Long
 )
 
@@ -131,6 +134,9 @@ data class BackupMessageDto(
     val isGeminiGrounded: Boolean = false,
     val groundingExpiresAt: Long? = null,
     val isInterrupted: Boolean = false,
+    val isTruncated: Boolean = false,
+    val isPendingOffline: Boolean = false,
+    val isPinned: Boolean = false,
     val isError: Boolean = false,
     val createdAt: Long
 )
@@ -322,7 +328,16 @@ class EncryptedBackupManager @Inject constructor(
 
             val settings = preferences.settingsFlow.first()
             val folders = folderDao.getAll().map {
-                BackupFolderDto(it.id, it.name, it.colorHex, it.isUncensored, it.createdAt)
+                BackupFolderDto(
+                    id = it.id,
+                    name = it.name,
+                    colorHex = it.colorHex,
+                    isUncensored = it.isUncensored,
+                    systemPrompt = it.systemPrompt,
+                    defaultProviderId = it.defaultProviderId,
+                    defaultModelId = it.defaultModelId,
+                    createdAt = it.createdAt
+                )
             }
             val spaces = spaceDao.getAll().map { s ->
                 BackupSpaceDto(
@@ -416,6 +431,9 @@ class EncryptedBackupManager @Inject constructor(
                         isGeminiGrounded = it.isGeminiGrounded,
                         groundingExpiresAt = cappedExpiry,
                         isInterrupted = it.isInterrupted,
+                        isTruncated = it.isTruncated,
+                        isPendingOffline = it.isPendingOffline,
+                        isPinned = it.isPinned,
                         isError = it.isError,
                         createdAt = it.createdAt
                     )
@@ -513,6 +531,9 @@ class EncryptedBackupManager @Inject constructor(
                         name = f.name,
                         colorHex = f.colorHex,
                         isUncensored = f.isUncensored,
+                        systemPrompt = f.systemPrompt,
+                        defaultProviderId = f.defaultProviderId,
+                        defaultModelId = f.defaultModelId,
                         createdAt = f.createdAt
                     )
                 )
@@ -622,6 +643,9 @@ class EncryptedBackupManager @Inject constructor(
                         isGeminiGrounded = m.isGeminiGrounded,
                         groundingExpiresAt = effectiveExpiry,
                         isInterrupted = m.isInterrupted,
+                        isTruncated = m.isTruncated,
+                        isPendingOffline = m.isPendingOffline,
+                        isPinned = m.isPinned,
                         isError = m.isError,
                         createdAt = m.createdAt
                     )

@@ -37,17 +37,21 @@ import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ChevronLeft
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.FormatQuote
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Psychology
 import androidx.compose.material.icons.rounded.Public
+import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.StopCircle
 import androidx.compose.material.icons.rounded.SwapHoriz
@@ -152,6 +156,12 @@ internal fun ChatMessageBubble(
     onRegenerate: () -> Unit,
     onRegenerateWithAnotherModel: () -> Unit,
     onRetryInterrupted: () -> Unit,
+    onContinueTruncated: () -> Unit = {},
+    onTogglePinned: () -> Unit = {},
+    onOpenStudyMode: () -> Unit = {},
+    onSaveCodeBlock: ((language: String, code: String) -> Unit)? = null,
+    onDiffCodeBlock: ((language: String, code: String) -> Unit)? = null,
+    onSaveAllCodeZip: (() -> Unit)? = null,
     onTryAnotherModel: () -> Unit,
     onOpenProviderSettings: () -> Unit,
     onSelectBranch: (Int) -> Unit,
@@ -405,6 +415,49 @@ internal fun ChatMessageBubble(
                             color = if (isUncensored) Color.White else MaterialTheme.colorScheme.onPrimaryContainer
                         )
                     }
+                    if (message.isPendingOffline || message.isPinned) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            if (message.isPendingOffline) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CloudOff,
+                                        contentDescription = null,
+                                        tint = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f),
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.chat_pending_offline_chip),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.78f)
+                                    )
+                                }
+                            }
+                            if (message.isPinned) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PushPin,
+                                        contentDescription = null,
+                                        tint = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.chat_pinned_message_badge),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         } else if (message.isError) {
@@ -505,6 +558,14 @@ internal fun ChatMessageBubble(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (message.isPinned) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PushPin,
+                                    contentDescription = stringResource(R.string.chat_pinned_message_badge),
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
                         }
                     }
 
@@ -518,10 +579,53 @@ internal fun ChatMessageBubble(
                             markdown = message.content,
                             textColor = textColor,
                             highlightQuery = highlightQuery,
-                            onBookmarkCodeBlock = if (!isGhostMode) onBookmarkCodeBlock else null
+                            onBookmarkCodeBlock = if (!isGhostMode) onBookmarkCodeBlock else null,
+                            onSaveCodeBlock = onSaveCodeBlock,
+                            onDiffCodeBlock = onDiffCodeBlock
                         )
                     } else if (message.isStreaming) {
                         com.mrx7014.aivo.ui.components.MessageStreamingSkeleton()
+                    }
+
+                    // Cut-off reply Continue action (Item 15)
+                    if (message.isTruncated && !message.isStreaming && !message.isError) {
+                        Surface(
+                            shape = RoundedCornerShape(if (isUncensored) 6.dp else 12.dp),
+                            color = if (isUncensored) DarkwebSurface else MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.78f),
+                            border = BorderStroke(
+                                1.dp,
+                                if (isUncensored) DarkwebBorder else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.chat_truncated_badge),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isUncensored) DarkwebTextPrimary else MaterialTheme.colorScheme.onSecondaryContainer,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                FilledTonalButton(
+                                    onClick = onContinueTruncated,
+                                    enabled = !isStreaming,
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayArrow,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text(
+                                        text = stringResource(R.string.chat_continue_btn),
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     if (message.isInterrupted && !message.isStreaming) {
@@ -587,6 +691,13 @@ internal fun ChatMessageBubble(
                     null
                 }
             }
+            val codeBlockCount = remember(message.content) {
+                if (!isUser && !message.isStreaming && !message.isError) {
+                    com.mrx7014.aivo.core.export.CodeFileSaver.extractCodeFiles(message.content).size
+                } else {
+                    0
+                }
+            }
             var showStandalonePreview by remember(message.id) { mutableStateOf(false) }
             if (showStandalonePreview && standalonePreview != null) {
                 CodePreviewDialog(
@@ -624,22 +735,45 @@ internal fun ChatMessageBubble(
                     }
                 }
 
-                if (standalonePreview != null) {
-                    Row(modifier = Modifier.padding(top = 4.dp)) {
-                        OutlinedButton(
-                            onClick = { showStandalonePreview = true },
-                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.code_preview_reply_btn),
-                                style = MaterialTheme.typography.labelMedium
-                            )
+                if (standalonePreview != null || (codeBlockCount >= 2 && onSaveAllCodeZip != null)) {
+                    FlowRow(
+                        modifier = Modifier.padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (standalonePreview != null) {
+                            OutlinedButton(
+                                onClick = { showStandalonePreview = true },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PlayArrow,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.code_preview_reply_btn),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                        }
+                        if (codeBlockCount >= 2 && onSaveAllCodeZip != null) {
+                            OutlinedButton(
+                                onClick = onSaveAllCodeZip,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.FolderZip,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.code_save_zip_btn),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
                         }
                     }
                 }
@@ -714,6 +848,20 @@ internal fun ChatMessageBubble(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
+                        // Study mode: flashcards & quiz from this reply (Item 26)
+                        if (!isUncensored) {
+                            IconButton(
+                                onClick = onOpenStudyMode,
+                                enabled = !isStreaming
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.School,
+                                    contentDescription = stringResource(R.string.study_mode_action_cd),
+                                    tint = actionTint,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
                         // Bookmark reply into Saved Library (never in Private/Ghost mode)
                         if (!isGhostMode) {
                             IconButton(onClick = onToggleBookmark) {
@@ -732,6 +880,22 @@ internal fun ChatMessageBubble(
                                 )
                             }
                         }
+                    }
+                    // Pin / Unpin message inside this chat (Item 19)
+                    IconButton(onClick = onTogglePinned) {
+                        Icon(
+                            imageVector = Icons.Rounded.PushPin,
+                            contentDescription = stringResource(
+                                if (message.isPinned) R.string.chat_unpin_message_cd
+                                else R.string.chat_pin_message_cd
+                            ),
+                            tint = if (message.isPinned) {
+                                if (isUncensored) DarkwebCrimsonBright else MaterialTheme.colorScheme.primary
+                            } else {
+                                actionTint
+                            },
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                     if (message.content.isNotBlank()) {
                         IconButton(onClick = onSaveAsMemory) {

@@ -8,15 +8,28 @@ import com.mrx7014.aivo.data.remote.HealthCheckResult
 import com.mrx7014.aivo.data.remote.OpenAiCompatibleClient
 import com.mrx7014.aivo.domain.model.ActivityEventType
 import com.mrx7014.aivo.domain.model.HealthStatus
+import com.mrx7014.aivo.domain.model.NamedApiKey
 import com.mrx7014.aivo.domain.model.ProviderConfig
 import com.mrx7014.aivo.domain.model.ProviderPreset
 import com.mrx7014.aivo.domain.model.ProviderWithSecret
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+
+@Serializable
+internal data class StoredNamedApiKey(
+    val id: String,
+    val label: String,
+    val encryptedKey: String,
+    val isActive: Boolean = false,
+    val createdAt: Long = 0L
+)
 
 @Singleton
 class ProviderRepository @Inject constructor(
@@ -26,6 +39,11 @@ class ProviderRepository @Inject constructor(
     private val preferences: AppPreferences,
     private val activityLog: ActivityLogStore
 ) {
+    private val keyJson = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
     fun observeProviders(): Flow<List<ProviderConfig>> =
         providerDao.observeAll().map { list -> list.map { it.toDomain() } }
 
@@ -58,6 +76,16 @@ class ProviderRepository @Inject constructor(
             newApiKey.isBlank() -> ""
             else -> secretCipher.encrypt(newApiKey.trim())
         }
+        val existingKeys = decodeStoredKeys(existing?.namedApiKeysJson.orEmpty())
+        val updatedKeysJson = if (newApiKey != null && newApiKey.isNotBlank() && existingKeys.isNotEmpty()) {
+            // Keep active named key synced if user edited the primary key field directly
+            val updated = existingKeys.map { k ->
+                if (k.isActive) k.copy(encryptedKey = encryptedKey) else k
+            }
+            encodeStoredKeys(updated)
+        } else {
+            existing?.namedApiKeysJson ?: "[]"
+        }
 
         val entity = ProviderEntity(
             id = resolvedId,
@@ -65,6 +93,7 @@ class ProviderRepository @Inject constructor(
             preset = preset.name,
             baseUrl = baseUrl.trim().trimEnd('/'),
             encryptedApiKey = encryptedKey,
+            namedApiKeysJson = updatedKeysJson,
             defaultModel = defaultModel.trim(),
             fallbackEnabled = fallbackEnabled,
             priority = priority,
@@ -81,6 +110,78 @@ class ProviderRepository @Inject constructor(
             preferences.setActiveProviderId(resolvedId)
         }
         return entity.toDomain()
+    }
+
+    /**
+     * Adds an encrypted named API key for [providerId].
+     * Never rotates automatically; if [makeActive] is true, switches immediately on user action.
+     */
+    suspend fun addNamedApiKey(
+        providerId: String,
+        label: String,
+        rawApiKey: String,
+        makeActive: Boolean = true
+    ): ProviderConfig? {
+        val existing = providerDao.getById(providerId) ?: return null
+        val cleanKey = rawApiKey.trim()
+        if (cleanKey.isEmpty()) return existing.toDomain()
+        val cleanLabel = label.trim().ifBlank { "Key" }
+        val encrypted = secretCipher.encrypt(cleanKey)
+        val now = System.currentTimeMillis()
+
+        val currentList = decodeStoredKeys(existing.namedApiKeysJson).toMutableList()
+        // Migrate existing unnamed primary key into the named list on first named-key addition
+        if (currentList.isEmpty() && existing.encryptedApiKey.isNotBlank()) {
+            currentList.add(
+                StoredNamedApiKey(
+                    id = "default-${UUID.randomUUID().toString().take(8)}",
+                    label = "Primary",
+                    encryptedKey = existing.encryptedApiKey,
+                    isActive = !makeActive,
+                    createdAt = now - 1L
+                )
+            )
+        }
+        val newEntry = StoredNamedApiKey(
+            id = "key-${UUID.randomUUID().toString().take(12)}",
+            label = cleanLabel,
+            encryptedKey = encrypted,
+            isActive = makeActive || currentList.isEmpty(),
+            createdAt = now
+        )
+        val updated = if (newEntry.isActive) {
+            currentList.map { it.copy(isActive = false) } + newEntry
+        } else {
+            currentList + newEntry
+        }
+        val activeEncrypted = updated.firstOrNull { it.isActive }?.encryptedKey ?: existing.encryptedApiKey
+        providerDao.updateApiKeys(providerId, activeEncrypted, encodeStoredKeys(updated))
+        return providerDao.getById(providerId)?.toDomain()
+    }
+
+    /**
+     * Manually switches the active API key for [providerId]. Keys are NEVER rotated automatically.
+     */
+    suspend fun switchActiveApiKey(providerId: String, keyId: String): ProviderConfig? {
+        val existing = providerDao.getById(providerId) ?: return null
+        val currentList = decodeStoredKeys(existing.namedApiKeysJson)
+        val target = currentList.firstOrNull { it.id == keyId } ?: return existing.toDomain()
+        val updated = currentList.map { it.copy(isActive = it.id == keyId) }
+        providerDao.updateApiKeys(providerId, target.encryptedKey, encodeStoredKeys(updated))
+        return providerDao.getById(providerId)?.toDomain()
+    }
+
+    suspend fun deleteNamedApiKey(providerId: String, keyId: String): ProviderConfig? {
+        val existing = providerDao.getById(providerId) ?: return null
+        val remaining = decodeStoredKeys(existing.namedApiKeysJson).filterNot { it.id == keyId }
+        val normalized = if (remaining.isNotEmpty() && remaining.none { it.isActive }) {
+            remaining.mapIndexed { idx, item -> item.copy(isActive = idx == 0) }
+        } else {
+            remaining
+        }
+        val activeEncrypted = normalized.firstOrNull { it.isActive }?.encryptedKey ?: ""
+        providerDao.updateApiKeys(providerId, activeEncrypted, encodeStoredKeys(normalized))
+        return providerDao.getById(providerId)?.toDomain()
     }
 
     suspend fun updateDefaultModel(providerId: String, modelId: String) {
@@ -205,6 +306,13 @@ class ProviderRepository @Inject constructor(
         null -> 1
     }
 
+    private fun decodeStoredKeys(rawJson: String): List<StoredNamedApiKey> =
+        if (rawJson.isBlank()) emptyList()
+        else runCatching { keyJson.decodeFromString<List<StoredNamedApiKey>>(rawJson) }.getOrDefault(emptyList())
+
+    private fun encodeStoredKeys(keys: List<StoredNamedApiKey>): String =
+        if (keys.isEmpty()) "[]" else keyJson.encodeToString(keys)
+
     private fun ProviderEntity.toDomain(): ProviderConfig = ProviderConfig(
         id = id,
         name = name,
@@ -212,6 +320,14 @@ class ProviderRepository @Inject constructor(
         baseUrl = baseUrl,
         defaultModel = defaultModel,
         hasApiKey = encryptedApiKey.isNotEmpty(),
+        namedApiKeys = decodeStoredKeys(namedApiKeysJson).map { stored ->
+            NamedApiKey(
+                id = stored.id,
+                label = stored.label,
+                isActive = stored.isActive,
+                createdAt = stored.createdAt
+            )
+        },
         fallbackEnabled = fallbackEnabled,
         priority = priority,
         healthStatus = runCatching { HealthStatus.valueOf(healthStatus) }.getOrDefault(HealthStatus.UNKNOWN),

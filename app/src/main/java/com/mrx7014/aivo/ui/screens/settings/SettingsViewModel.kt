@@ -66,6 +66,7 @@ class SettingsViewModel @Inject constructor(
     private val usageRepository: UsageRepository,
     private val endpointTester: EndpointTester,
     private val backupManager: EncryptedBackupManager,
+    private val chatGptExportImporter: com.mrx7014.aivo.core.backup.ChatGptExportImporter,
     private val localNetworkScanner: LocalNetworkScanner,
     private val preferences: AppPreferences
 ) : ViewModel() {
@@ -213,6 +214,60 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setAutoBackupEnabled(context: Context, enabled: Boolean) {
+        viewModelScope.launch {
+            preferences.setAutoBackupEnabled(enabled)
+            com.mrx7014.aivo.core.backup.AutoBackupScheduler.syncSchedule(context, enabled)
+        }
+    }
+
+    fun setAutoBackupFolderUri(uriString: String) {
+        viewModelScope.launch { preferences.setAutoBackupFolderUri(uriString) }
+    }
+
+    fun setAutoBackupRetentionCount(count: Int) {
+        viewModelScope.launch { preferences.setAutoBackupRetentionCount(count) }
+    }
+
+    fun setAutoBackupPassphrase(passphrase: String) {
+        viewModelScope.launch { preferences.setAutoBackupPassphrase(passphrase) }
+    }
+
+    fun runAutoBackupNow(context: Context, onResult: (Result<String>) -> Unit) {
+        viewModelScope.launch {
+            onResult(
+                com.mrx7014.aivo.core.backup.AutoBackupScheduler.runImmediateBackup(
+                    context = context.applicationContext,
+                    preferences = preferences,
+                    backupManager = backupManager
+                )
+            )
+        }
+    }
+
+    fun previewChatGptExport(
+        bytes: ByteArray,
+        onResult: (Result<com.mrx7014.aivo.core.backup.ChatGptImportPreview>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(chatGptExportImporter.previewExport(bytes))
+        }
+    }
+
+    fun confirmChatGptImport(
+        preview: com.mrx7014.aivo.core.backup.ChatGptImportPreview,
+        skipDuplicates: Boolean,
+        onResult: (Result<com.mrx7014.aivo.core.backup.ChatGptImportResult>) -> Unit
+    ) {
+        viewModelScope.launch {
+            onResult(chatGptExportImporter.importPreview(preview, skipDuplicates))
+        }
+    }
+
+    fun setDataSaverEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setDataSaverEnabled(enabled) }
+    }
+
     fun setUncensoredBiometricEnabled(enabled: Boolean) {
         viewModelScope.launch { preferences.setUncensoredBiometricEnabled(enabled) }
     }
@@ -303,6 +358,24 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun addNamedApiKey(providerId: String, label: String, rawApiKey: String) {
+        viewModelScope.launch {
+            providerRepository.addNamedApiKey(providerId, label, rawApiKey, makeActive = true)
+        }
+    }
+
+    fun switchActiveApiKey(providerId: String, keyId: String) {
+        viewModelScope.launch {
+            providerRepository.switchActiveApiKey(providerId, keyId)
+        }
+    }
+
+    fun deleteNamedApiKey(providerId: String, keyId: String) {
+        viewModelScope.launch {
+            providerRepository.deleteNamedApiKey(providerId, keyId)
+        }
+    }
+
     fun setActiveProvider(id: String) {
         viewModelScope.launch {
             providerRepository.setActiveProvider(id)
@@ -377,6 +450,14 @@ class SettingsViewModel @Inject constructor(
 
     fun setFollowUpSuggestionsEnabled(enabled: Boolean) {
         viewModelScope.launch { preferences.setFollowUpSuggestionsEnabled(enabled) }
+    }
+
+    fun setUiComplexityMode(mode: com.mrx7014.aivo.core.preferences.UiComplexityMode) {
+        viewModelScope.launch { preferences.setUiComplexityMode(mode) }
+    }
+
+    fun replayGuidedTour() {
+        viewModelScope.launch { preferences.resetGuidedTourAndHints() }
     }
 
     fun setUncensoredPassword(

@@ -115,6 +115,9 @@ fun ProviderEditorDialog(
     quickSetupModelId: String? = null,
     quickSetupModelName: String? = null,
     onOpenSpacePreview: ((String) -> Unit)? = null,
+    onAddNamedApiKey: ((label: String, rawKey: String) -> Unit)? = null,
+    onSwitchNamedApiKey: ((keyId: String) -> Unit)? = null,
+    onDeleteNamedApiKey: ((keyId: String) -> Unit)? = null,
     onDismiss: () -> Unit,
     onTest: (
         preset: ProviderPreset,
@@ -471,6 +474,112 @@ fun ProviderEditorDialog(
                             )
                             Spacer(modifier = Modifier.width(6.dp))
                             Text(stringResource(R.string.provider_get_api_key, preset.displayName))
+                        }
+                    }
+
+                    // Item 24: Multiple named API keys (encrypted, manual switching only — never auto-rotates)
+                    if (initial != null && initial.id.isNotBlank() && onAddNamedApiKey != null) {
+                        var newKeyLabel by remember(initial.id) { mutableStateOf("") }
+                        var newKeyValue by remember(initial.id) { mutableStateOf("") }
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.named_keys_section_title),
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = stringResource(R.string.named_keys_manual_note),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                initial.namedApiKeys.forEach { namedKey ->
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Key,
+                                            contentDescription = null,
+                                            tint = if (namedKey.isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = namedKey.label,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = if (namedKey.isActive) FontWeight.SemiBold else FontWeight.Normal,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        if (namedKey.isActive) {
+                                            Surface(
+                                                shape = RoundedCornerShape(99.dp),
+                                                color = MaterialTheme.colorScheme.primaryContainer
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.named_keys_active_badge),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                                )
+                                            }
+                                        } else if (onSwitchNamedApiKey != null) {
+                                            TextButton(onClick = { onSwitchNamedApiKey(namedKey.id) }) {
+                                                Text(stringResource(R.string.named_keys_switch_btn))
+                                            }
+                                        }
+                                        if (onDeleteNamedApiKey != null) {
+                                            TextButton(onClick = { onDeleteNamedApiKey(namedKey.id) }) {
+                                                Text(
+                                                    text = stringResource(R.string.action_delete),
+                                                    color = MaterialTheme.colorScheme.error
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                OutlinedTextField(
+                                    value = newKeyLabel,
+                                    onValueChange = { newKeyLabel = it },
+                                    placeholder = { Text(stringResource(R.string.named_keys_label_hint)) },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedTextField(
+                                    value = newKeyValue,
+                                    onValueChange = { newKeyValue = it },
+                                    placeholder = { Text(stringResource(R.string.named_keys_value_hint)) },
+                                    visualTransformation = PasswordVisualTransformation(),
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                OutlinedButton(
+                                    onClick = {
+                                        val labelTrim = newKeyLabel.trim()
+                                        val keyTrim = newKeyValue.trim()
+                                        if (labelTrim.isNotEmpty() && keyTrim.isNotEmpty()) {
+                                            onAddNamedApiKey(labelTrim, keyTrim)
+                                            newKeyLabel = ""
+                                            newKeyValue = ""
+                                        }
+                                    },
+                                    enabled = newKeyLabel.isNotBlank() && newKeyValue.isNotBlank(),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(stringResource(R.string.named_keys_add_btn))
+                                }
+                            }
                         }
                     }
 

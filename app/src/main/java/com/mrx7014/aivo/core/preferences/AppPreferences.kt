@@ -5,6 +5,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.mrx7014.aivo.core.crypto.SecretCipher
 import com.mrx7014.aivo.core.crypto.SecurityQuestion
@@ -62,6 +64,13 @@ enum class SearchApiProvider {
     CUSTOM
 }
 
+const val DEFAULT_DPI_SCALE = 0.90f
+
+enum class UiComplexityMode {
+    SIMPLE,
+    ADVANCED
+}
+
 data class UserSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val dynamicColor: Boolean = true,
@@ -69,7 +78,7 @@ data class UserSettings(
     val appIcon: AppIconVariant = AppIconVariant.DEFAULT,
     val floatingNavBar: Boolean = false,
     val fontScale: Float = 1.0f,
-    val dpiScale: Float = 1.0f,
+    val dpiScale: Float = DEFAULT_DPI_SCALE,
     val appLanguage: String = "system",
     val activeProviderId: String? = null,
     val activePersonaId: String? = null,
@@ -92,6 +101,19 @@ data class UserSettings(
     val uncensoredAutoLockOnBackground: Boolean = true,
     val hasPlayedDarkBootIntro: Boolean = false,
     val followUpSuggestionsEnabled: Boolean = false,
+    val uiComplexityMode: UiComplexityMode = UiComplexityMode.ADVANCED,
+    val hasCompletedGuidedTour: Boolean = false,
+    val guidedTourMuted: Boolean = false,
+    val dismissedHintIds: Set<String> = emptySet(),
+    val autoUpdateCheckEnabled: Boolean = true,
+    val lastUpdateCheckAt: Long = 0L,
+    val lastSeenWhatsNewVersionCode: Int = 0,
+    val autoBackupEnabled: Boolean = false,
+    val autoBackupFolderUri: String = "",
+    val autoBackupRetentionCount: Int = 4,
+    val autoBackupLastRunAt: Long = 0L,
+    val hasAutoBackupPassphrase: Boolean = false,
+    val dataSaverEnabled: Boolean = true,
     val promptTemplates: List<PromptTemplate> = PromptTemplatesDefaults.DEFAULT_LIST,
     val recentModels: List<RecentModelEntry> = emptyList()
 ) {
@@ -144,6 +166,19 @@ class AppPreferences @Inject constructor(
         val UNCENSORED_AUTO_LOCK_BG = booleanPreferencesKey("uncensored_auto_lock_bg")
         val HAS_PLAYED_DARK_BOOT_INTRO = booleanPreferencesKey("has_played_dark_boot_intro")
         val FOLLOW_UP_SUGGESTIONS_ENABLED = booleanPreferencesKey("follow_up_suggestions_enabled")
+        val UI_COMPLEXITY_MODE = stringPreferencesKey("ui_complexity_mode")
+        val HAS_COMPLETED_GUIDED_TOUR = booleanPreferencesKey("has_completed_guided_tour")
+        val GUIDED_TOUR_MUTED = booleanPreferencesKey("guided_tour_muted")
+        val DISMISSED_HINTS_CSV = stringPreferencesKey("dismissed_hints_csv")
+        val AUTO_UPDATE_CHECK_ENABLED = booleanPreferencesKey("auto_update_check_enabled")
+        val LAST_UPDATE_CHECK_AT = longPreferencesKey("last_update_check_at")
+        val LAST_SEEN_WHATS_NEW_VERSION = intPreferencesKey("last_seen_whats_new_version")
+        val AUTO_BACKUP_ENABLED = booleanPreferencesKey("auto_backup_enabled")
+        val AUTO_BACKUP_FOLDER_URI = stringPreferencesKey("auto_backup_folder_uri")
+        val AUTO_BACKUP_RETENTION_COUNT = intPreferencesKey("auto_backup_retention_count")
+        val AUTO_BACKUP_LAST_RUN_AT = longPreferencesKey("auto_backup_last_run_at")
+        val AUTO_BACKUP_PASSPHRASE_ENC = stringPreferencesKey("auto_backup_passphrase_enc")
+        val DATA_SAVER_ENABLED = booleanPreferencesKey("data_saver_enabled")
         val PROMPT_TEMPLATES_JSON = stringPreferencesKey("prompt_templates_json")
         val RECENT_MODELS_JSON = stringPreferencesKey("recent_models_json")
     }
@@ -174,6 +209,12 @@ class AppPreferences @Inject constructor(
             !prefs[Keys.UNCENSORED_PASS_SALT].isNullOrBlank()
         val templates = decodePromptTemplates(prefs[Keys.PROMPT_TEMPLATES_JSON])
         val recentModels = decodeRecentModels(prefs[Keys.RECENT_MODELS_JSON])
+        val dismissedHints = prefs[Keys.DISMISSED_HINTS_CSV]
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.toSet()
+            .orEmpty()
 
         UserSettings(
             themeMode = prefs[Keys.THEME_MODE]?.let {
@@ -188,7 +229,7 @@ class AppPreferences @Inject constructor(
             } ?: AppIconVariant.DEFAULT,
             floatingNavBar = prefs[Keys.FLOATING_NAV_BAR] ?: false,
             fontScale = (prefs[Keys.FONT_SCALE] ?: 1.0f).coerceIn(0.80f, 1.50f),
-            dpiScale = (prefs[Keys.DPI_SCALE] ?: 1.0f).coerceIn(0.75f, 1.30f),
+            dpiScale = (prefs[Keys.DPI_SCALE] ?: DEFAULT_DPI_SCALE).coerceIn(0.75f, 1.30f),
             appLanguage = prefs[Keys.APP_LANGUAGE] ?: "system",
             activeProviderId = prefs[Keys.ACTIVE_PROVIDER_ID],
             activePersonaId = prefs[Keys.ACTIVE_PERSONA_ID],
@@ -213,9 +254,105 @@ class AppPreferences @Inject constructor(
             uncensoredAutoLockOnBackground = prefs[Keys.UNCENSORED_AUTO_LOCK_BG] ?: true,
             hasPlayedDarkBootIntro = prefs[Keys.HAS_PLAYED_DARK_BOOT_INTRO] ?: false,
             followUpSuggestionsEnabled = prefs[Keys.FOLLOW_UP_SUGGESTIONS_ENABLED] ?: false,
+            uiComplexityMode = prefs[Keys.UI_COMPLEXITY_MODE]?.let {
+                runCatching { UiComplexityMode.valueOf(it) }.getOrDefault(UiComplexityMode.ADVANCED)
+            } ?: UiComplexityMode.ADVANCED,
+            hasCompletedGuidedTour = prefs[Keys.HAS_COMPLETED_GUIDED_TOUR] ?: false,
+            guidedTourMuted = prefs[Keys.GUIDED_TOUR_MUTED] ?: false,
+            dismissedHintIds = dismissedHints,
+            autoUpdateCheckEnabled = prefs[Keys.AUTO_UPDATE_CHECK_ENABLED] ?: true,
+            lastUpdateCheckAt = prefs[Keys.LAST_UPDATE_CHECK_AT] ?: 0L,
+            lastSeenWhatsNewVersionCode = prefs[Keys.LAST_SEEN_WHATS_NEW_VERSION] ?: 0,
+            autoBackupEnabled = prefs[Keys.AUTO_BACKUP_ENABLED] ?: false,
+            autoBackupFolderUri = prefs[Keys.AUTO_BACKUP_FOLDER_URI].orEmpty(),
+            autoBackupRetentionCount = (prefs[Keys.AUTO_BACKUP_RETENTION_COUNT] ?: 4).coerceIn(1, 20),
+            autoBackupLastRunAt = prefs[Keys.AUTO_BACKUP_LAST_RUN_AT] ?: 0L,
+            hasAutoBackupPassphrase = !prefs[Keys.AUTO_BACKUP_PASSPHRASE_ENC].isNullOrBlank(),
+            dataSaverEnabled = prefs[Keys.DATA_SAVER_ENABLED] ?: true,
             promptTemplates = templates,
             recentModels = recentModels
         )
+    }
+
+    suspend fun setAutoUpdateCheckEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_UPDATE_CHECK_ENABLED] = enabled }
+    }
+
+    suspend fun setLastUpdateCheckAt(timestampMs: Long) {
+        dataStore.edit { it[Keys.LAST_UPDATE_CHECK_AT] = timestampMs }
+    }
+
+    suspend fun setLastSeenWhatsNewVersionCode(versionCode: Int) {
+        dataStore.edit { it[Keys.LAST_SEEN_WHATS_NEW_VERSION] = versionCode }
+    }
+
+    suspend fun setAutoBackupEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.AUTO_BACKUP_ENABLED] = enabled }
+    }
+
+    suspend fun setAutoBackupFolderUri(uriString: String) {
+        dataStore.edit { it[Keys.AUTO_BACKUP_FOLDER_URI] = uriString.trim() }
+    }
+
+    suspend fun setAutoBackupRetentionCount(count: Int) {
+        dataStore.edit { it[Keys.AUTO_BACKUP_RETENTION_COUNT] = count.coerceIn(1, 20) }
+    }
+
+    suspend fun setAutoBackupLastRunAt(timestampMs: Long) {
+        dataStore.edit { it[Keys.AUTO_BACKUP_LAST_RUN_AT] = timestampMs }
+    }
+
+    suspend fun setAutoBackupPassphrase(passphrase: String) {
+        dataStore.edit { prefs ->
+            if (passphrase.isBlank()) {
+                prefs.remove(Keys.AUTO_BACKUP_PASSPHRASE_ENC)
+            } else {
+                prefs[Keys.AUTO_BACKUP_PASSPHRASE_ENC] = secretCipher.encrypt(passphrase)
+            }
+        }
+    }
+
+    suspend fun getAutoBackupPassphrase(): String {
+        val enc = dataStore.data.first()[Keys.AUTO_BACKUP_PASSPHRASE_ENC].orEmpty()
+        return if (enc.isBlank()) "" else runCatching { secretCipher.decrypt(enc) }.getOrDefault("")
+    }
+
+    suspend fun setDataSaverEnabled(enabled: Boolean) {
+        dataStore.edit { it[Keys.DATA_SAVER_ENABLED] = enabled }
+    }
+
+    suspend fun setUiComplexityMode(mode: UiComplexityMode) {
+        dataStore.edit { it[Keys.UI_COMPLEXITY_MODE] = mode.name }
+    }
+
+    suspend fun setGuidedTourCompleted(completed: Boolean) {
+        dataStore.edit { it[Keys.HAS_COMPLETED_GUIDED_TOUR] = completed }
+    }
+
+    suspend fun setGuidedTourMuted(muted: Boolean) {
+        dataStore.edit { it[Keys.GUIDED_TOUR_MUTED] = muted }
+    }
+
+    suspend fun dismissHint(hintId: String) {
+        val clean = hintId.trim()
+        if (clean.isEmpty()) return
+        dataStore.edit { prefs ->
+            val current = prefs[Keys.DISMISSED_HINTS_CSV]
+                ?.split(',')
+                ?.map { it.trim() }
+                ?.filter { it.isNotEmpty() }
+                ?.toMutableSet()
+                ?: mutableSetOf()
+            current.add(clean)
+            prefs[Keys.DISMISSED_HINTS_CSV] = current.joinToString(",")
+        }
+    }
+
+    suspend fun resetGuidedTourAndHints() {
+        dataStore.edit { prefs ->
+            prefs[Keys.HAS_COMPLETED_GUIDED_TOUR] = false
+            prefs.remove(Keys.DISMISSED_HINTS_CSV)
+        }
     }
 
     suspend fun setFollowUpSuggestionsEnabled(enabled: Boolean) {

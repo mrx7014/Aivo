@@ -37,9 +37,9 @@ object PromptTemplatesDefaults {
         PromptTemplate(
             id = "tpl-translate",
             command = "translate",
-            title = "Translate (AR ↔ EN)",
-            titleAr = "ترجمة (عربي ↔ إنجليزي)",
-            promptText = "Translate the following naturally between Arabic and English, preserving meaning and tone:\n\n",
+            title = "Translate to {language}",
+            titleAr = "ترجمة إلى {language}",
+            promptText = "Translate the following naturally into {language}, preserving meaning and tone:\n\n",
             isBuiltIn = true
         ),
         PromptTemplate(
@@ -53,9 +53,9 @@ object PromptTemplatesDefaults {
         PromptTemplate(
             id = "tpl-explain",
             command = "explain",
-            title = "Explain Simply",
-            titleAr = "شرح مبسّط",
-            promptText = "Explain the following concept step by step in simple, clear language with an example:\n\n",
+            title = "Explain ({level})",
+            titleAr = "شرح ({level})",
+            promptText = "Explain the following concept for a {level} audience step by step in clear language with an example:\n\n",
             isBuiltIn = true
         ),
         PromptTemplate(

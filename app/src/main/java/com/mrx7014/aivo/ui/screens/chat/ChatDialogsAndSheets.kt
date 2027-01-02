@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material3.AlertDialog
@@ -358,3 +360,161 @@ private fun MessageInfoRow(
         )
     }
 }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PinnedMessagesBottomSheet(
+    pinnedMessages: List<ChatMessage>,
+    isUncensored: Boolean,
+    onJumpToMessage: (String) -> Unit,
+    onUnpinMessage: (ChatMessage) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = if (isUncensored) DarkwebSurface else MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.chat_pinned_sheet_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (isUncensored) DarkwebTextPrimary else MaterialTheme.colorScheme.onSurface
+            )
+            HorizontalDivider(
+                color = if (isUncensored) DarkwebBorder else MaterialTheme.colorScheme.outlineVariant
+            )
+            pinnedMessages.forEach { msg ->
+                val preview = remember(msg.content) {
+                    com.mrx7014.aivo.core.markdown.MarkdownPlainText.toPlainPreview(msg.content, maxLen = 140)
+                }
+                Surface(
+                    onClick = {
+                        onJumpToMessage(msg.id)
+                        onDismiss()
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (isUncensored) DarkwebSurfaceLow else MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = preview,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (isUncensored) DarkwebTextPrimary else MaterialTheme.colorScheme.onSurface,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = { onUnpinMessage(msg) }) {
+                            Text(stringResource(R.string.chat_unpin_message_cd))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Compact fill-in form for prompt templates containing `{variable}` placeholders (Item 21).
+ */
+@Composable
+internal fun TemplateVariablesDialog(
+    template: com.mrx7014.aivo.core.preferences.PromptTemplate,
+    onInsert: (String) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val variables = remember(template.promptText) {
+        com.mrx7014.aivo.core.templates.TemplateVariableParser.extractVariables(template.promptText)
+    }
+    val valuesMap = remember(template.id, variables) {
+        androidx.compose.runtime.mutableStateMapOf<String, String>().apply {
+            variables.forEach { put(it, "") }
+        }
+    }
+    val renderedPreview = remember(template.promptText, valuesMap.toMap()) {
+        com.mrx7014.aivo.core.templates.TemplateVariableParser.render(template.promptText, valuesMap)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.template_vars_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = template.normalizedCommand,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.primary
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                variables.forEach { varName ->
+                    OutlinedTextField(
+                        value = valuesMap[varName].orEmpty(),
+                        onValueChange = { valuesMap[varName] = it },
+                        label = { Text(varName) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                HorizontalDivider()
+                Text(
+                    text = stringResource(R.string.template_vars_preview),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = renderedPreview,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            textDirection = androidx.compose.ui.text.style.TextDirection.Content
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(10.dp)
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onInsert(renderedPreview) }) {
+                Text(stringResource(R.string.template_vars_insert))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.action_cancel))
+            }
+        }
+    )
+}
+

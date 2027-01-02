@@ -29,9 +29,15 @@ object SystemPromptBuilder {
 
     fun build(
         persona: Persona?,
-        activeMemories: List<MemoryEntry> = emptyList()
+        activeMemories: List<MemoryEntry> = emptyList(),
+        folderSystemPrompt: String? = null
     ): String {
         val parts = mutableListOf<String>()
+        val cleanFolderPrompt = folderSystemPrompt?.trim().orEmpty()
+
+        if (cleanFolderPrompt.isNotBlank()) {
+            parts.add("Folder instructions (takes precedence over persona instructions when both are present):\n$cleanFolderPrompt")
+        }
 
         if (persona != null) {
             if (persona.identity.isNotBlank()) {
@@ -47,7 +53,7 @@ object SystemPromptBuilder {
                 val names = persona.allowedTools.joinToString(", ") { it.wireName }
                 parts.add("Allowed tools: $names")
             }
-        } else {
+        } else if (cleanFolderPrompt.isBlank()) {
             parts.add("Identity:\nYou are Aivo, a calm, accurate, and helpful AI assistant. Reply in the same language as the user (including Arabic or English).")
         }
 

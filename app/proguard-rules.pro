@@ -23,3 +23,11 @@
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**
+
+# Tesseract4Android / Leptonica JNI
+-keep class com.googlecode.tesseract.android.** { *; }
+-keep class com.googlecode.leptonica.android.** { *; }
+
+# StudyMode & NamedApiKey serializers
+-keep,includedescriptorclasses class com.mrx7014.aivo.core.study.**$$serializer { *; }
+-keep,includedescriptorclasses class com.mrx7014.aivo.data.repository.**$$serializer { *; }

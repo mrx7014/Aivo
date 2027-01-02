@@ -15,6 +15,7 @@ import androidx.compose.material.icons.rounded.AudioFile
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.FolderZip
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.VideoFile
@@ -60,7 +61,8 @@ internal fun attachmentIconFor(attachment: MessageAttachment): ImageVector {
 @Composable
 internal fun PendingAttachmentChip(
     attachment: MessageAttachment,
-    onRemove: () -> Unit
+    onRemove: () -> Unit,
+    onOcrExtract: (() -> Unit)? = null
 ) {
     val isPdf = attachment.mimeType.equals("application/pdf", ignoreCase = true) ||
         attachment.displayName.endsWith(".pdf", ignoreCase = true)
@@ -74,7 +76,7 @@ internal fun PendingAttachmentChip(
         Row(
             modifier = Modifier.padding(start = 8.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             if (attachment.type == AttachmentType.IMAGE && attachment.localPathOrUri.isNotBlank()) {
                 AsyncImage(
@@ -97,7 +99,7 @@ internal fun PendingAttachmentChip(
                     }
                 )
             }
-            Column(modifier = Modifier.widthIn(max = 156.dp)) {
+            Column(modifier = Modifier.widthIn(max = 144.dp)) {
                 Text(
                     text = attachment.displayName,
                     style = MaterialTheme.typography.labelSmall,
@@ -115,6 +117,16 @@ internal fun PendingAttachmentChip(
                         color = if (attachment.isMetadataOnly) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            if (attachment.type == AttachmentType.IMAGE && attachment.localPathOrUri.isNotBlank() && onOcrExtract != null) {
+                IconButton(onClick = onOcrExtract) {
+                    Icon(
+                        imageVector = androidx.compose.material.icons.Icons.Rounded.DocumentScanner,
+                        contentDescription = stringResource(R.string.ocr_chip_cd),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
             }

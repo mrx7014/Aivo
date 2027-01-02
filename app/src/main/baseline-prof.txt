@@ -1,0 +1,53 @@
+# Aivo Baseline Profile
+# Covers cold startup, chat list rendering, and chat message scrolling hot paths.
+# Compiled into assets/dexopt/baseline.prof on release builds and applied by ProfileInstaller.
+
+HSPLcom/mrx7014/aivo/AivoApplication;->onCreate()V
+HSPLcom/mrx7014/aivo/MainActivity;->onCreate(Landroid/os/Bundle;)V
+HSPLcom/mrx7014/aivo/MainActivity;->handleIncomingIntent(Landroid/content/Intent;)V
+
+Lcom/mrx7014/aivo/AivoApplication;
+Lcom/mrx7014/aivo/MainActivity;
+Lcom/mrx7014/aivo/core/preferences/AppPreferences;
+Lcom/mrx7014/aivo/core/preferences/UserSettings;
+Lcom/mrx7014/aivo/core/crypto/AndroidKeystoreCipher;
+Lcom/mrx7014/aivo/core/crypto/SecretRedactor;
+Lcom/mrx7014/aivo/core/crash/CrashLogManager;
+
+# Room database and core chat repositories
+Lcom/mrx7014/aivo/data/local/AivoDatabase;
+Lcom/mrx7014/aivo/data/local/AivoDatabase_Impl;
+Lcom/mrx7014/aivo/data/local/dao/ConversationDao_Impl;
+Lcom/mrx7014/aivo/data/local/dao/MessageDao_Impl;
+Lcom/mrx7014/aivo/data/local/dao/ProviderDao_Impl;
+Lcom/mrx7014/aivo/data/local/dao/FolderDao_Impl;
+Lcom/mrx7014/aivo/data/local/dao/SpaceDao_Impl;
+Lcom/mrx7014/aivo/data/repository/ChatRepository;
+Lcom/mrx7014/aivo/data/repository/ProviderRepository;
+
+# Navigation, theme, and shared UI
+Lcom/mrx7014/aivo/ui/theme/ThemeKt;
+Lcom/mrx7014/aivo/ui/theme/ColorKt;
+Lcom/mrx7014/aivo/ui/theme/TypeKt;
+Lcom/mrx7014/aivo/ui/navigation/AivoAppKt;
+Lcom/mrx7014/aivo/ui/components/AivoMotion;
+Lcom/mrx7014/aivo/ui/components/BrandLogosKt;
+Lcom/mrx7014/aivo/ui/components/ChatListModelBadgeResolver;
+Lcom/mrx7014/aivo/ui/components/FriendlyModelName;
+
+# Chat list screen & ViewModel
+Lcom/mrx7014/aivo/ui/screens/chats/ChatsScreenKt;
+Lcom/mrx7014/aivo/ui/screens/chats/ChatsViewModel;
+Lcom/mrx7014/aivo/ui/screens/chats/ChatsUiState;
+
+# Chat screen, message list, composer, markdown & code highlighting
+Lcom/mrx7014/aivo/ui/screens/chat/ChatScreenKt;
+Lcom/mrx7014/aivo/ui/screens/chat/ChatHeaderKt;
+Lcom/mrx7014/aivo/ui/screens/chat/ChatMessageListKt;
+Lcom/mrx7014/aivo/ui/screens/chat/ChatMessageItemKt;
+Lcom/mrx7014/aivo/ui/screens/chat/ChatComposerKt;
+Lcom/mrx7014/aivo/ui/screens/chat/ChatViewModel;
+Lcom/mrx7014/aivo/ui/screens/chat/ChatUiState;
+Lcom/mrx7014/aivo/ui/components/MarkdownTextKt;
+Lcom/mrx7014/aivo/core/markdown/MarkdownParser;
+Lcom/mrx7014/aivo/core/markdown/CodeSyntaxHighlighter;
